@@ -78,7 +78,7 @@ export async function voidExpense(actor: Actor, expenseId: string) {
   });
 }
 
-export async function listExpenses(shopId: string, o: { from?: string; to?: string; categoryId?: string } = {}) {
+export async function listExpenses(shopId: string, o: { from?: string; to?: string; categoryId?: string; limit?: number } = {}) {
   const conds = [eq(E.shopId, shopId)];
   if (o.from) conds.push(gte(E.date, o.from));
   if (o.to) conds.push(lte(E.date, o.to));
@@ -90,7 +90,7 @@ export async function listExpenses(shopId: string, o: { from?: string; to?: stri
     .leftJoin(schema.expenseCategories, eq(schema.expenseCategories.id, E.categoryId))
     .where(where)
     .orderBy(desc(E.date), desc(E.createdAt))
-    .limit(500);
+    .limit(o.limit ?? 500);
   const byCategory = await db
     .select({ category: schema.expenseCategories.name, total: sql<number>`sum(${E.amount})::float8` })
     .from(E)

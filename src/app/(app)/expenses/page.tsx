@@ -16,7 +16,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const [cats, list] = await Promise.all([getExpenseCategories(ctx.shop.id), listExpenses(ctx.shop.id, { from, to })]);
   return (
     <>
-      <PageHeader title="খরচ" sub={`এই সময়ে মোট ${tk(list.total)}`} />
+      <PageHeader title="খরচ" sub={`এই সময়ে মোট ${tk(list.total)}`} actions={<a href={`/expenses/export?from=${from}&to=${to}`} className="btn-secondary">Excel</a>} />
       <PageBody className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           <DateFilter from={from} to={to} />

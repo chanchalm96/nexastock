@@ -12,7 +12,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const list = await listPurchases(ctx.shop.id, { from, to, q: sp.q, limit: 200 });
   return (
     <>
-      <PageHeader title="কেনা" actions={<><Link href="/purchases/returns" className="btn-secondary">কেনা ফেরত</Link><Link href="/purchases/new" className="btn-primary">+ নতুন কেনা</Link></>} />
+      <PageHeader title="কেনা" actions={<><a href={`/purchases/export?from=${from}&to=${to}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`} className="btn-secondary">Excel</a><Link href="/purchases/returns" className="btn-secondary">কেনা ফেরত</Link><Link href="/purchases/new" className="btn-primary">+ নতুন কেনা</Link></>} />
       <PageBody className="space-y-4">
         <DateFilter from={from} to={to}>
           <input name="q" defaultValue={sp.q} placeholder="সাপ্লায়ার" className="input w-40" />

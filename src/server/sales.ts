@@ -189,9 +189,10 @@ export async function getSaleByInvoice(shopId: string, invoiceNo: number) {
 
 export async function listSales(
   shopId: string,
-  o: { from?: string; to?: string; q?: string; partyId?: string; status?: "due" | "paid"; limit?: number; offset?: number } = {},
+  o: { from?: string; to?: string; q?: string; partyId?: string; sellerId?: string; status?: "due" | "paid"; limit?: number; offset?: number } = {},
 ) {
   const conds = [eq(S.shopId, shopId)];
+  if (o.sellerId && isUuid(o.sellerId)) conds.push(eq(S.createdBy, o.sellerId));
   if (o.from) conds.push(gte(S.date, o.from));
   if (o.to) conds.push(lte(S.date, o.to));
   if (o.partyId) conds.push(eq(S.partyId, o.partyId));
@@ -206,9 +207,10 @@ export async function listSales(
   }
   const where = and(...conds);
   const rows = await db
-    .select({ sale: S, party: schema.parties.name })
+    .select({ sale: S, party: schema.parties.name, seller: schema.users.name })
     .from(S)
     .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
+    .leftJoin(schema.users, eq(schema.users.id, S.createdBy))
     .where(where)
     .orderBy(desc(S.date), desc(S.invoiceNo))
     .limit(o.limit ?? 50)

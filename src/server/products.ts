@@ -462,3 +462,41 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
   });
   return result;
 }
+
+// ব্রাউজারে রেখে দেওয়ার জন্য পুরো প্রোডাক্ট তালিকা (since দিলে শুধু তার পরে বদলানোগুলো, বন্ধ করাগুলোও)
+export async function productCatalog(shopId: string, o: { since?: Date; showCost: boolean }) {
+  const fields = await getFields(shopId);
+  const keys = fields.filter((f) => f.showInList).map((f) => f.key);
+  const conds = [eq(P.shopId, shopId)];
+  if (o.since) conds.push(sql`${P.updatedAt} > ${o.since.toISOString()}`);
+  else conds.push(eq(P.active, true));
+  const rows = await db
+    .select({
+      id: P.id,
+      name: P.name,
+      code: P.code,
+      unit: P.unit,
+      salePrice: P.salePrice,
+      avgCost: P.avgCost,
+      stock: P.stock,
+      isService: P.isService,
+      active: P.active,
+      attributes: P.attributes,
+      searchText: P.searchText,
+    })
+    .from(P)
+    .where(and(...conds));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    code: r.code,
+    unit: r.unit,
+    salePrice: r.salePrice,
+    purchasePrice: o.showCost ? r.avgCost : undefined,
+    stock: r.stock,
+    isService: r.isService,
+    active: r.active,
+    info: keys.map((k) => r.attributes[k]).filter(Boolean).join(" · "),
+    s: r.searchText,
+  }));
+}

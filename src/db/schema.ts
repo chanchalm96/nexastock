@@ -148,7 +148,7 @@ export const products = pgTable(
     isService: boolean("is_service").notNull().default(false),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [
     index("products_shop_idx").on(t.shopId),

@@ -1,10 +1,7 @@
 import { sql, type SQL, type AnyColumn } from "drizzle-orm";
-import { normalizeDigits } from "./format";
+import { norm } from "./search-text";
 
-// সার্চের লেখা ছোট হাতের, বাংলা অঙ্ক ইংরেজিতে, বাড়তি ফাঁকা বাদ
-export function norm(s: string): string {
-  return normalizeDigits(s).toLowerCase().replace(/\s+/g, " ").trim();
-}
+export { norm };
 
 export function productSearchText(p: {
   name: string;

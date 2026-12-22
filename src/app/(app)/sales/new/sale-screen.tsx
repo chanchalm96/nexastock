@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
@@ -166,6 +167,7 @@ export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; ca
       localStorage.removeItem(storageKey);
     } catch {}
     // নেট সমস্যার সময় আগের অনুরোধটাই সেভ হয়ে গিয়ে থাকলে, পরে করা বদল তাতে নেই
+    syncCatalog(true); // স্টক বদলেছে
     setStatus({ kind: "saved", sale: r.data, changedAfter: !!r.data.duplicate && (r.data.total !== t.total || r.data.due !== t.due) });
     if (print && printWin.current) printWin.current.location.href = `/sales/${r.data.id}/print?auto=1`;
   }

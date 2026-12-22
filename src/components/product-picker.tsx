@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { qtyText, tk } from "@/lib/format";
+import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
 
 export type PickedProduct = {
   id: string;
@@ -30,12 +31,40 @@ export function ProductPicker({ onPick, placeholder = "প্রোডাক্�
   const ref = useRef<HTMLInputElement>(null);
   const ctrl = useRef<AbortController | null>(null);
 
+  // ব্রাউজারে রাখা তালিকা আনা ও পেছনে মাঝে মাঝে মেলানো
+  const [ver, setVer] = useState(0);
   useEffect(() => {
-    const t = setTimeout(async () => {
-      if (!q.trim()) {
-        setItems([]);
+    const off = onCatalogChange(() => setVer((v) => v + 1));
+    syncCatalog();
+    const timer = setInterval(() => syncCatalog(), 2 * 60 * 1000);
+    const onFocus = () => syncCatalog();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      off();
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!q.trim()) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+    // তালিকা রাখা থাকলে সাথে সাথে ফলাফল, নেট লাগে না
+    const local = catalogReady() ? searchCatalog(q) : null;
+    if (local) {
+      setItems(local);
+      setActive(0);
+      setOpen(true);
+      // অন্য ফোনে এইমাত্র যোগ করা প্রোডাক্ট হলে তালিকায় না-ও থাকতে পারে, তখন সার্ভারেও খোঁজো
+      if (local.length) {
+        setLoading(false);
         return;
       }
+    }
+    const t = setTimeout(async () => {
       ctrl.current?.abort();
       const c = new AbortController();
       ctrl.current = c;
@@ -43,18 +72,22 @@ export function ProductPicker({ onPick, placeholder = "প্রোডাক্�
       try {
         const r = await fetch(`/api/products/search?q=${encodeURIComponent(q)}`, { signal: c.signal });
         if (r.ok) {
-          setItems(await r.json());
-          setActive(0);
-          setOpen(true);
+          const found = (await r.json()) as PickedProduct[];
+          if (!local?.length || found.length) {
+            setItems(found);
+            setActive(0);
+            setOpen(true);
+          }
+          if (local && found.length) syncCatalog(true);
         }
       } catch {
-        /* বাতিল হয়েছে */
+        /* বাতিল হয়েছে বা নেট নেই */
       } finally {
         if (ctrl.current === c) setLoading(false);
       }
-    }, 120);
+    }, local ? 300 : 120);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, ver]);
 
   function pick(p: PickedProduct) {
     onPick(p);

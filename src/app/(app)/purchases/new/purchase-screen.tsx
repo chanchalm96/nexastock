@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { moneyInput, parseMoney, parseQty, tk, toBn, todayDhaka } from "@/lib/format";
 import { postJson, uuid } from "@/lib/api-client";
@@ -78,6 +79,7 @@ export function PurchaseScreen({ storageKey }: { storageKey: string }) {
     try {
       localStorage.removeItem(storageKey);
     } catch {}
+    syncCatalog(true); // স্টক ও দাম বদলেছে
     setState({ kind: "done", ...r.data });
   }
 

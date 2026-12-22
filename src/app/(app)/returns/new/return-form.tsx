@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { postJson, uuid } from "@/lib/api-client";
@@ -55,6 +56,7 @@ export function ReturnForm({ sale }: { sale: SaleForReturn | null }) {
       note,
     });
     if (!r.ok) return setState({ kind: "error", msg: r.network ? `${r.error}। আবার চেষ্টা করুন, দুইবার সেভ হবে না।` : r.error });
+    syncCatalog(true); // স্টক বদলেছে
     setState({ kind: "done", no: r.data.returnNo, total: r.data.total, refund: r.data.refund });
   }
 

@@ -42,6 +42,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-dvh">
+      {/* প্রোডাক্ট তালিকা ব্রাউজারে রাখার জন্য কোন দোকান, কেনা দাম দেখা যায় কিনা */}
+      <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={can(ctx.role, "viewCost") ? "1" : "0"} />
       <Sidebar items={items} shopName={ctx.shop.name} userName={ctx.user.name} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
       <div className="min-w-0 flex-1 pb-20 lg:pb-0">
         {banner && (

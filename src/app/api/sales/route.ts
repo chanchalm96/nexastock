@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { actionCtx } from "@/lib/auth";
 import { createSale, type SaleInput } from "@/server/sales";
 import { json } from "../_util";
@@ -7,7 +8,8 @@ export async function POST(req: Request) {
   return json(async () => {
     const ctx = await actionCtx("sell");
     const input = (await req.json()) as SaleInput;
+    if (!can(ctx.role, "viewCost")) input.date = undefined; // কর্মচারী শুধু আজকের তারিখে লেখে
     const r = await createSale({ shopId: ctx.shop.id, userId: ctx.user.id }, input);
-    return { id: r.sale.id, invoiceNo: r.sale.invoiceNo, total: r.sale.total, due: r.sale.due, change: r.change };
+    return { id: r.sale.id, invoiceNo: r.sale.invoiceNo, total: r.sale.total, due: r.sale.due, change: r.change, duplicate: r.duplicate };
   });
 }

@@ -7,6 +7,10 @@ import { createSession, destroySession, hashPassword, verifyPassword } from "@/l
 import { createShop } from "@/lib/shop";
 import { normalizePhone } from "@/lib/format";
 import { BUSINESS_TYPES } from "@/lib/business-types";
+import { clearLoginFails, loginBlocked, noteLoginFail } from "@/lib/login-limit";
+
+// নম্বর না থাকলেও একই সময় লাগুক, যাতে কোন নম্বরে অ্যাকাউন্ট আছে বোঝা না যায়
+const DUMMY_HASH = "$2b$10$mcWegNNWr7zI8Eo.q2dGv.HG47EmCzxsZsiituEBLiuYcwPaVo8mG";
 
 export type FormState = { error?: string } | undefined;
 
@@ -14,10 +18,14 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   const phone = normalizePhone(String(form.get("phone") ?? ""));
   const password = String(form.get("password") ?? "");
   if (!phone) return { error: "সঠিক মোবাইল নম্বর দিন (০১ দিয়ে শুরু, ১১ অঙ্ক)" };
+  if (loginBlocked(phone)) return { error: "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।" };
   const [user] = await db.select().from(schema.users).where(eq(schema.users.phone, phone)).limit(1);
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+  const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok) {
+    noteLoginFail(phone);
     return { error: "মোবাইল নম্বর বা পাসওয়ার্ড মিলছে না" };
   }
+  clearLoginFails(phone);
   const members = await db
     .select({ shopId: schema.shopMembers.shopId, active: schema.shopMembers.active })
     .from(schema.shopMembers)
@@ -48,7 +56,15 @@ export async function signupAction(_: FormState, form: FormData): Promise<FormSt
     .insert(schema.users)
     .values({ name: ownerName, phone, passwordHash: await hashPassword(password) })
     .returning();
-  const shop = await createShop({ name: shopName, businessType: type, phone, ownerId: user.id });
+  let shop;
+  try {
+    shop = await createShop({ name: shopName, businessType: type, phone, ownerId: user.id });
+  } catch (e) {
+    // দোকান তৈরি না হলে ইউজারও মুছে দাও, যাতে আবার সাইন আপ করা যায়
+    await db.delete(schema.users).where(eq(schema.users.id, user.id));
+    console.error(e);
+    return { error: "দোকান তৈরি করা যায়নি, আবার চেষ্টা করুন" };
+  }
   await createSession(user.id, shop.id);
   redirect("/?welcome=1");
 }

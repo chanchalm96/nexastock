@@ -2,7 +2,7 @@ import { and, desc, eq, lt, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { ActionError } from "./errors";
-import { isDate, postCash } from "./ledger";
+import { isDate, postCash, entryDate } from "./ledger";
 import type { Actor } from "./types";
 
 const C = schema.cashEntries;
@@ -31,7 +31,7 @@ export async function adjustCash(
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new ActionError("টাকার অংক লিখুন");
   if (input.direction !== "in" && input.direction !== "out") throw new ActionError("যোগ না কমানো বেছে নিন");
-  const date = isDate(input.date) ? input.date : todayDhaka();
+  const date = entryDate(input.date);
   await db.transaction(async (tx) => {
     await postCash(tx, actor, { date, method: input.method || "cash", direction: input.direction, amount, kind: "adjust", note: input.note?.trim() || undefined });
   });

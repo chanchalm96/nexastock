@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { ActionError, onceMoreIfClash } from "./errors";
-import { isDate, isUuid, postCash } from "./ledger";
+import { isDate, isUuid, postCash, entryDate } from "./ledger";
 import type { Actor } from "./types";
 
 const E = schema.expenses;
@@ -26,7 +26,7 @@ export async function createExpense(
   if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new ActionError("টাকার অংক লিখুন");
-  const date = isDate(input.date) ? input.date : todayDhaka();
+  const date = entryDate(input.date);
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(E).where(and(eq(E.shopId, actor.shopId), eq(E.clientKey, input.clientKey)));
     if (dup) return dup;

@@ -1,4 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
+import { todayDhaka } from "@/lib/format";
+import { ActionError } from "./errors";
 import { schema, type Tx } from "@/db";
 import type { CashKind, LedgerKind } from "@/db/schema";
 import type { Actor } from "./types";
@@ -47,3 +49,11 @@ export async function postCash(
 
 export const isUuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+// এন্ট্রির তারিখ: না দিলে আজ। আগামী দিনের তারিখ নেওয়া হয় না।
+export function entryDate(d: unknown): string {
+  const today = todayDhaka();
+  if (!isDate(d)) return today;
+  if (d > today) throw new ActionError("আগামী দিনের তারিখ দেওয়া যাবে না");
+  return d;
+}

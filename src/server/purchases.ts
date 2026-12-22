@@ -4,7 +4,7 @@ import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
 import { ActionError, onceMoreIfClash } from "./errors";
-import { isDate, isUuid, postCash, postLedger } from "./ledger";
+import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import type { Actor } from "./types";
 
@@ -38,7 +38,7 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
     if (!(i.qty > 0)) throw new ActionError("পরিমাণ শূন্যের বেশি হতে হবে");
     if (!(i.price >= 0)) throw new ActionError("কেনা দাম ঠিক নেই");
   }
-  const date = isDate(input.date) ? input.date : todayDhaka();
+  const date = entryDate(input.date);
   const subtotal = items.reduce((s, i) => s + Math.round(i.qty * i.price), 0);
   const discount = Math.max(0, Math.round(input.discount ?? 0));
   if (discount > subtotal) throw new ActionError("ছাড় বিলের চেয়ে বেশি হতে পারে না");

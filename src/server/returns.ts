@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
 import { ActionError, onceMoreIfClash } from "./errors";
-import { isDate, isUuid, postCash, postLedger } from "./ledger";
+import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import { newAvgCost } from "./purchases";
 import type { Actor } from "./types";
@@ -25,7 +25,7 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
   if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
   const items = (input.items ?? []).filter((i) => i && i.qty > 0);
   if (!items.length) throw new ActionError("কোন মাল ফেরত হচ্ছে সেটা দিন");
-  const date = isDate(input.date) ? input.date : todayDhaka();
+  const date = entryDate(input.date);
 
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(R).where(and(eq(R.shopId, actor.shopId), eq(R.clientKey, input.clientKey)));

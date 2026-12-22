@@ -1,5 +1,6 @@
 "use server";
 
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as svc from "@/server/parties";
@@ -29,7 +30,7 @@ export async function recordPaymentAction(input: Parameters<typeof svc.recordPar
     const party = await svc.getParty(c.shop.id, input.partyId);
     // সাপ্লায়ারকে টাকা দেওয়া ম্যানেজার/মালিকের কাজ
     if (party?.type === "supplier") await actionCtx("purchase");
-    const p = await svc.recordPartyPayment(actor(c), input);
+    const p = await svc.recordPartyPayment(actor(c), can(c.role, "viewCost") ? input : { ...input, date: undefined });
     revalidatePath("/dues");
     revalidatePath(`/parties/${input.partyId}`);
     return { receiptNo: p.receiptNo };

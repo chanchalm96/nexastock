@@ -37,8 +37,8 @@ type Draft = {
   updatedAt: number;
 };
 
-type Saved = { id: string; invoiceNo: number; total: number; due: number; change: number };
-type Status = { kind: "idle" } | { kind: "saving" } | { kind: "failed"; error: string; network?: boolean } | { kind: "saved"; sale: Saved };
+type Saved = { id: string; invoiceNo: number; total: number; due: number; change: number; duplicate?: boolean };
+type Status = { kind: "idle" } | { kind: "saving" } | { kind: "failed"; error: string; network?: boolean } | { kind: "saved"; sale: Saved; changedAfter?: boolean };
 
 function emptyDraft(): Draft {
   return {
@@ -165,7 +165,8 @@ export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; ca
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    setStatus({ kind: "saved", sale: r.data });
+    // নেট সমস্যার সময় আগের অনুরোধটাই সেভ হয়ে গিয়ে থাকলে, পরে করা বদল তাতে নেই
+    setStatus({ kind: "saved", sale: r.data, changedAfter: !!r.data.duplicate && (r.data.total !== t.total || r.data.due !== t.due) });
     if (print && printWin.current) printWin.current.location.href = `/sales/${r.data.id}/print?auto=1`;
   }
 
@@ -201,6 +202,11 @@ export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; ca
           <div className="text-slate-600">মোট {tk(s.total)}{s.due > 0 && <> · বাকি {tk(s.due)}</>}</div>
           {s.change > 0 && <div className="rounded-lg bg-amber-50 p-3 text-2xl font-bold text-amber-700">ফেরত দিন {tk(s.change)}</div>}
         </div>
+        {status.changedAfter && (
+          <p className="rounded-lg bg-red-50 p-3 text-left text-sm text-red-700">
+            নেট সমস্যার সময় এই বিক্রিটা আগেই সেভ হয়ে গিয়েছিল, তাই পরে করা বদলগুলো এতে নেই। বিস্তারিত দেখে দরকার হলে বাকিটা নতুন বিক্রি হিসেবে লিখুন।
+          </p>
+        )}
         <div className="flex justify-center gap-2">
           <a href={`/sales/${s.id}/print`} target="_blank" className="btn-secondary">🖨 প্রিন্ট</a>
           <button className="btn-primary" autoFocus onClick={startNew}>+ নতুন বিক্রি</button>

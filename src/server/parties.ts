@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { normalizePhone, todayDhaka } from "@/lib/format";
+import { normalizePhone, tk, todayDhaka } from "@/lib/format";
 import { partySearchText, searchWhere } from "@/lib/search";
 import { nextNumber } from "@/lib/counters";
 import { ActionError, onceMoreIfClash } from "./errors";
-import { isDate, postCash, postLedger } from "./ledger";
+import { isDate, postCash, postLedger, entryDate } from "./ledger";
 import type { Actor } from "./types";
 
 const T = schema.parties;
@@ -128,7 +128,7 @@ export async function recordPartyPayment(
   const amount = Math.round(input.amount);
   const discount = Math.max(0, Math.round(input.discount ?? 0));
   if (amount < 0 || amount + discount <= 0) throw new ActionError("টাকার অংক লিখুন");
-  const date = isDate(input.date) ? input.date : todayDhaka();
+  const date = entryDate(input.date);
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx
       .select()
@@ -166,7 +166,7 @@ export async function recordPartyPayment(
       kind: direction === "in" ? "collection" : "supplier_payment",
       amount: direction === "in" ? -effect : effect,
       refId: pay.id,
-      note: discount ? `ছাড় ${discount / 100}` : undefined,
+      note: discount ? `ছাড় ${tk(discount)}` : undefined,
     });
     await postCash(tx, actor, {
       date,

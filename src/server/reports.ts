@@ -88,6 +88,7 @@ const KIND_LABEL: Record<string, string> = {
   sale_return: "বিক্রি ফেরত",
   collection: "বাকি আদায়",
   purchase: "কেনা",
+  purchase_return: "কেনা ফেরত",
   supplier_payment: "সাপ্লায়ারকে দেওয়া",
   expense: "খরচ",
   adjust: "ক্যাশ সমন্বয়",
@@ -105,6 +106,7 @@ export async function dayBook(shopId: string, date: string) {
         invoiceNo: S.invoiceNo,
         billNo: schema.purchases.billNo,
         returnNo: R.returnNo,
+        purchaseReturnNo: schema.purchaseReturns.returnNo,
         receiptNo: schema.partyPayments.receiptNo,
         expenseCategory: schema.expenseCategories.name,
       })
@@ -113,6 +115,7 @@ export async function dayBook(shopId: string, date: string) {
       .leftJoin(S, eq(S.id, C.refId))
       .leftJoin(schema.purchases, eq(schema.purchases.id, C.refId))
       .leftJoin(R, eq(R.id, C.refId))
+      .leftJoin(schema.purchaseReturns, eq(schema.purchaseReturns.id, C.refId))
       .leftJoin(schema.partyPayments, eq(schema.partyPayments.id, C.refId))
       .leftJoin(schema.expenses, eq(schema.expenses.id, C.refId))
       .leftJoin(schema.expenseCategories, eq(schema.expenseCategories.id, schema.expenses.categoryId))
@@ -141,6 +144,7 @@ export async function dayBook(shopId: string, date: string) {
         r.e.kind === "sale" && r.invoiceNo ? `#${r.invoiceNo}` :
         r.e.kind === "purchase" && r.billNo ? `#${r.billNo}` :
         r.e.kind === "sale_return" && r.returnNo ? `#${r.returnNo}` :
+        r.e.kind === "purchase_return" && r.purchaseReturnNo ? `#${r.purchaseReturnNo}` :
         (r.e.kind === "collection" || r.e.kind === "supplier_payment") && r.receiptNo ? `রসিদ #${r.receiptNo}` :
         r.e.kind === "expense" ? r.expenseCategory ?? "" : "",
     })),

@@ -174,7 +174,7 @@ export const stockMoves = pgTable(
   (t) => [index("stock_moves_product_idx").on(t.productId, t.createdAt)],
 );
 
-export type StockKind = "opening" | "sale" | "sale_return" | "purchase" | "adjust";
+export type StockKind = "opening" | "sale" | "sale_return" | "purchase" | "purchase_return" | "adjust";
 
 // ---------- পার্টি (কাস্টমার, সাপ্লায়ার) ও বাকির খাতা ----------
 
@@ -219,6 +219,7 @@ export type LedgerKind =
   | "sale_return"
   | "collection"
   | "purchase"
+  | "purchase_return"
   | "supplier_payment"
   | "adjust";
 
@@ -354,6 +355,43 @@ export const purchaseItems = pgTable("purchase_items", {
   total: money("total"),
 });
 
+// সাপ্লায়ারকে মাল ফেরত দেওয়া: স্টক কমে, টাকা ফেরত পাওয়া যায় বা দেনা কমে
+export const purchaseReturns = pgTable(
+  "purchase_returns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    returnNo: integer("return_no").notNull(),
+    date: date("date").notNull(),
+    partyId: uuid("party_id").notNull().references(() => parties.id),
+    total: money("total"),
+    refund: money("refund"), // সাপ্লায়ার নগদ ফেরত দিল
+    dueAdjusted: money("due_adjusted"), // সাপ্লায়ারের দেনা থেকে কাটা হলো
+    refundMethod: text("refund_method").notNull().default("cash"),
+    note: text("note"),
+    clientKey: uuid("client_key").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("purchase_returns_shop_no").on(t.shopId, t.returnNo),
+    uniqueIndex("purchase_returns_client_key").on(t.shopId, t.clientKey),
+    index("purchase_returns_shop_date").on(t.shopId, t.date),
+  ],
+);
+
+export const purchaseReturnItems = pgTable("purchase_return_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+  returnId: uuid("return_id").notNull().references(() => purchaseReturns.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  qty: qty("qty").notNull(),
+  price: money("price"),
+  total: money("total"),
+  unitCost: money("unit_cost"), // ফেরতের সময়ের গড় কেনা দাম
+});
+
 // ---------- টাকার লেনদেন (ক্যাশ বই) ----------
 
 // প্রতিটা টাকা ঢোকা/বের হওয়া এখানে একটা সারি। হাতে নগদ = cash মেথডের in - out।
@@ -381,6 +419,7 @@ export type CashKind =
   | "sale_return"
   | "collection"
   | "purchase"
+  | "purchase_return"
   | "supplier_payment"
   | "expense"
   | "adjust";

@@ -16,6 +16,7 @@ const KIND: Record<string, string> = {
   sale_return: "মাল ফেরত",
   collection: "বাকি আদায়",
   purchase: "কেনা",
+  purchase_return: "কেনা ফেরত",
   supplier_payment: "টাকা দেওয়া",
   adjust: "সমন্বয়",
 };

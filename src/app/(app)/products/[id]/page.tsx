@@ -12,6 +12,7 @@ const KIND: Record<string, string> = {
   opening: "শুরুর স্টক",
   sale: "বিক্রি",
   sale_return: "বিক্রি ফেরত",
+  purchase_return: "কেনা ফেরত",
   purchase: "কেনা",
   adjust: "স্টক ঠিক করা",
 };

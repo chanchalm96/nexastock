@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireCtx } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { getSale } from "@/server/sales";
+import { isUuid } from "@/server/ledger";
+import { methodLabel } from "@/lib/business-types";
+import { dateText, qtyText, timeText, tk, toBn } from "@/lib/format";
+import { PageBody, PageHeader } from "@/components/page";
+import { VoidButton } from "./void-button";
+
+export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const ctx = await requireCtx("sell");
+  if (!isUuid(id)) notFound();
+  const s = await getSale(ctx.shop.id, id);
+  if (!s) notFound();
+  const sale = s.sale;
+  const showCost = can(ctx.role, "viewCost");
+  const canReturn = !sale.voidedAt && s.items.some((i) => i.qty > i.returnedQty);
+
+  return (
+    <>
+      <PageHeader
+        title={`বিক্রি #${toBn(sale.invoiceNo)}`}
+        sub={`${dateText(sale.date)} · ${timeText(sale.createdAt)}${s.seller ? ` · ${s.seller}` : ""}`}
+        back="/sales"
+        actions={
+          <>
+            <a href={`/sales/${sale.id}/print`} target="_blank" className="btn-secondary">🖨 প্রিন্ট</a>
+            {canReturn && <Link href={`/returns/new?sale=${sale.id}`} className="btn-secondary">মাল ফেরত</Link>}
+            {!sale.voidedAt && can(ctx.role, "deleteRecords") && sale.returnedTotal === 0 && <VoidButton id={sale.id} />}
+          </>
+        }
+      />
+      <PageBody className="max-w-3xl space-y-4">
+        {sale.voidedAt && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">এই বিক্রি বাতিল করা হয়েছে। স্টক, টাকা আর বাকি ফেরত গেছে।</p>}
+        <div className="card p-4">
+          <div className="text-sm text-slate-500">কাস্টমার</div>
+          {s.party ? (
+            <Link href={`/parties/${s.party.id}`} className="font-medium text-brand-700">{s.party.name}</Link>
+          ) : (
+            <div className="font-medium">{sale.customerName || "নগদ বিক্রি"}</div>
+          )}
+        </div>
+        <div className="card overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>প্রোডাক্ট</th>
+                <th className="text-right">পরিমাণ</th>
+                <th className="text-right">দাম</th>
+                <th className="text-right">মোট</th>
+                {showCost && <th className="text-right">লাভ</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {s.items.map((i) => (
+                <tr key={i.id}>
+                  <td>
+                    {i.productId ? <Link href={`/products/${i.productId}`} className="hover:text-brand-700">{i.name}</Link> : i.name}
+                    {i.returnedQty > 0 && <div className="text-xs text-amber-700">ফেরত {qtyText(i.returnedQty)}</div>}
+                  </td>
+                  <td className="text-right">{qtyText(i.qty)} {i.unit}</td>
+                  <td className="text-right">{tk(i.price)}{i.discount > 0 && <div className="text-xs text-slate-500">ছাড় {tk(i.discount)}</div>}</td>
+                  <td className="text-right font-medium">{tk(i.total)}</td>
+                  {showCost && <td className="text-right text-slate-500">{tk(i.total - Math.round(i.qty * i.unitCost))}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="card ml-auto max-w-sm space-y-1 p-4 text-sm">
+          <Row l="মোট">{tk(sale.subtotal)}</Row>
+          {sale.discount > 0 && <Row l="ছাড়">-{tk(sale.discount)}</Row>}
+          {sale.deliveryFee > 0 && <Row l="ডেলিভারি">{tk(sale.deliveryFee)}</Row>}
+          <div className="flex justify-between border-t border-slate-200 pt-1 text-base font-semibold"><span>সর্বমোট</span><span>{tk(sale.total)}</span></div>
+          {s.payments.filter((p) => p.direction === "in").map((p) => <Row key={p.id} l={`জমা (${methodLabel(p.method)})`}>{tk(p.amount)}</Row>)}
+          {sale.due > 0 && <Row l="বাকি"><span className="font-semibold text-amber-700">{tk(sale.due)}</span></Row>}
+          {sale.returnedTotal > 0 && <Row l="ফেরত মাল">{tk(sale.returnedTotal)}</Row>}
+          {showCost && <Row l="লাভ (ছাড় বাদে)">{tk(sale.total - sale.deliveryFee - sale.costTotal)}</Row>}
+        </div>
+        {sale.note && <p className="text-sm text-slate-600">নোট: {sale.note}</p>}
+      </PageBody>
+    </>
+  );
+}
+
+function Row({ l, children }: { l: string; children: React.ReactNode }) {
+  return <div className="flex justify-between"><span className="text-slate-600">{l}</span><span>{children}</span></div>;
+}

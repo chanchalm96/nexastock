@@ -1,0 +1,45 @@
+import { notFound } from "next/navigation";
+import { requireCtx } from "@/lib/auth";
+import { getSale } from "@/server/sales";
+import { isUuid } from "@/server/ledger";
+import { methodLabel } from "@/lib/business-types";
+import { AutoPrint } from "../../../auto-print";
+import { Receipt, type ReceiptData } from "../../../receipt";
+
+export default async function PrintSale({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string }> }) {
+  const { id } = await params;
+  const { auto } = await searchParams;
+  const ctx = await requireCtx("sell");
+  if (!isUuid(id)) notFound();
+  const s = await getSale(ctx.shop.id, id);
+  if (!s) notFound();
+  const sale = s.sale;
+  const rows: ReceiptData["rows"] = [["মোট", sale.subtotal]];
+  if (sale.discount) rows.push(["ছাড়", -sale.discount]);
+  if (sale.deliveryFee) rows.push(["ডেলিভারি", sale.deliveryFee]);
+  rows.push(["সর্বমোট", sale.total, "bold"]);
+  for (const p of s.payments.filter((p) => p.direction === "in")) rows.push([`জমা (${methodLabel(p.method)})`, p.amount]);
+  if (sale.due) rows.push(["বাকি", sale.due, "bold"]);
+  if (s.party && s.party.balance > 0) rows.push(["মোট পাওনা (আগের সহ)", s.party.balance]);
+
+  return (
+    <main className="min-h-dvh bg-slate-100 py-6 print:bg-white print:py-0">
+      <AutoPrint auto={auto === "1"} />
+      {sale.voidedAt && <p className="no-print mb-4 text-center text-red-600">এই বিক্রি বাতিল করা হয়েছে</p>}
+      <Receipt
+        r={{
+          title: "ইনভয়েস",
+          number: sale.invoiceNo,
+          date: sale.date,
+          createdAt: sale.createdAt,
+          shop: ctx.shop,
+          party: s.party,
+          customerName: sale.customerName,
+          items: s.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, price: i.price, discount: i.discount, total: i.total })),
+          rows,
+          note: sale.note,
+        }}
+      />
+    </main>
+  );
+}

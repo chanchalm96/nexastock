@@ -1,0 +1,197 @@
+import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { normalizePhone, todayDhaka } from "@/lib/format";
+import { partySearchText, searchWhere } from "@/lib/search";
+import { nextNumber } from "@/lib/counters";
+import { ActionError } from "./errors";
+import { isDate, postCash, postLedger } from "./ledger";
+import type { Actor } from "./types";
+
+const T = schema.parties;
+export type PartyType = "customer" | "supplier";
+
+export type PartyInput = {
+  type: PartyType;
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  // শুরুর বাকি: কাস্টমারের কাছে পাওনা, বা সাপ্লায়ারকে দেনা (সবসময় ধনাত্মক লিখতে হয়)
+  opening?: number;
+};
+
+function clean(input: PartyInput) {
+  const name = input.name?.trim();
+  if (!name) throw new ActionError("নাম লিখুন");
+  if (input.type !== "customer" && input.type !== "supplier") throw new ActionError("কাস্টমার না সাপ্লায়ার বেছে নিন");
+  let phone: string | null = null;
+  if (input.phone?.trim()) {
+    phone = normalizePhone(input.phone);
+    if (!phone) throw new ActionError("মোবাইল নম্বর ঠিক নেই (০১ দিয়ে শুরু, ১১ অঙ্ক)");
+  }
+  return { name, phone, address: input.address?.trim() || null };
+}
+
+export async function createParty(actor: Actor, input: PartyInput) {
+  const c = clean(input);
+  return db.transaction(async (tx) => {
+    if (c.phone) {
+      const [dup] = await tx
+        .select({ name: T.name })
+        .from(T)
+        .where(and(eq(T.shopId, actor.shopId), eq(T.type, input.type), eq(T.phone, c.phone)));
+      if (dup) throw new ActionError(`এই নম্বরে আগেই "${dup.name}" আছে`);
+    }
+    const [p] = await tx
+      .insert(T)
+      .values({ shopId: actor.shopId, type: input.type, ...c, searchText: partySearchText(c) })
+      .returning();
+    const opening = Math.max(0, input.opening ?? 0);
+    if (opening) {
+      await postLedger(tx, actor, {
+        partyId: p.id,
+        date: todayDhaka(),
+        kind: "opening",
+        amount: input.type === "customer" ? opening : -opening,
+        note: "আগের বাকি",
+      });
+      p.balance = input.type === "customer" ? opening : -opening;
+    }
+    return p;
+  });
+}
+
+export async function updateParty(actor: Actor, id: string, input: Omit<PartyInput, "opening">) {
+  const c = clean(input);
+  const [p] = await db
+    .update(T)
+    .set({ ...c, searchText: partySearchText(c) })
+    .where(and(eq(T.id, id), eq(T.shopId, actor.shopId)))
+    .returning();
+  if (!p) throw new ActionError("পাওয়া যায়নি");
+  return p;
+}
+
+export async function getParty(shopId: string, id: string) {
+  const [p] = await db.select().from(T).where(and(eq(T.id, id), eq(T.shopId, shopId)));
+  return p ?? null;
+}
+
+export async function listParties(
+  shopId: string,
+  o: { q?: string; type?: PartyType; balance?: "receivable" | "payable" | "any"; limit?: number; offset?: number } = {},
+) {
+  const conds = [eq(T.shopId, shopId), eq(T.active, true)];
+  if (o.type) conds.push(eq(T.type, o.type));
+  if (o.balance === "receivable") conds.push(gt(T.balance, 0));
+  if (o.balance === "payable") conds.push(lt(T.balance, 0));
+  if (o.balance === "any") conds.push(ne(T.balance, 0));
+  const s = o.q ? searchWhere(T.searchText, o.q) : undefined;
+  if (s) conds.push(s);
+  const where = and(...conds);
+  const rows = await db
+    .select()
+    .from(T)
+    .where(where)
+    .orderBy(...(o.balance ? [desc(sql`abs(${T.balance})`)] : []), asc(T.name))
+    .limit(o.limit ?? 50)
+    .offset(o.offset ?? 0);
+  const [agg] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      receivable: sql<number>`coalesce(sum(${T.balance}) filter (where ${T.balance} > 0), 0)::float8`,
+      payable: sql<number>`coalesce(-sum(${T.balance}) filter (where ${T.balance} < 0), 0)::float8`,
+    })
+    .from(T)
+    .where(where);
+  return { rows, ...agg };
+}
+
+// পার্টির খাতা, চলমান ব্যালান্সসহ (পুরোনো থেকে নতুন)
+export async function partyStatement(shopId: string, partyId: string) {
+  const rows = await db
+    .select()
+    .from(schema.partyLedger)
+    .where(and(eq(schema.partyLedger.shopId, shopId), eq(schema.partyLedger.partyId, partyId)))
+    .orderBy(asc(schema.partyLedger.date), asc(schema.partyLedger.createdAt));
+  let bal = 0;
+  return rows.map((r) => {
+    bal += r.amount;
+    return { ...r, balance: bal };
+  });
+}
+
+// কাস্টমারের কাছ থেকে বাকি আদায় (in) বা সাপ্লায়ারকে বাকি শোধ (out)
+export async function recordPartyPayment(
+  actor: Actor,
+  input: { clientKey: string; partyId: string; amount: number; discount?: number; method?: string; date?: string; note?: string },
+) {
+  const amount = Math.round(input.amount);
+  const discount = Math.max(0, Math.round(input.discount ?? 0));
+  if (amount < 0 || amount + discount <= 0) throw new ActionError("টাকার অংক লিখুন");
+  const date = isDate(input.date) ? input.date : todayDhaka();
+  return db.transaction(async (tx) => {
+    const [dup] = await tx
+      .select()
+      .from(schema.partyPayments)
+      .where(and(eq(schema.partyPayments.shopId, actor.shopId), eq(schema.partyPayments.clientKey, input.clientKey)));
+    if (dup) return dup;
+    const [party] = await tx
+      .select()
+      .from(T)
+      .where(and(eq(T.id, input.partyId), eq(T.shopId, actor.shopId)))
+      .for("update");
+    if (!party) throw new ActionError("পার্টি পাওয়া যায়নি");
+    const direction = party.type === "customer" ? "in" : "out";
+    const receiptNo = await nextNumber(tx, actor.shopId, "receipt");
+    const [pay] = await tx
+      .insert(schema.partyPayments)
+      .values({
+        shopId: actor.shopId,
+        receiptNo,
+        date,
+        partyId: party.id,
+        direction,
+        amount,
+        discount,
+        method: input.method || "cash",
+        note: input.note?.trim() || null,
+        clientKey: input.clientKey,
+        createdBy: actor.userId,
+      })
+      .returning();
+    const effect = amount + discount;
+    await postLedger(tx, actor, {
+      partyId: party.id,
+      date,
+      kind: direction === "in" ? "collection" : "supplier_payment",
+      amount: direction === "in" ? -effect : effect,
+      refId: pay.id,
+      note: discount ? `ছাড় ${discount / 100}` : undefined,
+    });
+    await postCash(tx, actor, {
+      date,
+      method: pay.method,
+      direction,
+      amount,
+      kind: direction === "in" ? "collection" : "supplier_payment",
+      refId: pay.id,
+      partyId: party.id,
+    });
+    return pay;
+  });
+}
+
+export async function listPartyPayments(shopId: string, o: { partyId?: string; from?: string; to?: string; limit?: number } = {}) {
+  const P = schema.partyPayments;
+  const conds = [eq(P.shopId, shopId)];
+  if (o.partyId) conds.push(eq(P.partyId, o.partyId));
+  if (o.from) conds.push(sql`${P.date} >= ${o.from}`);
+  if (o.to) conds.push(sql`${P.date} <= ${o.to}`);
+  return db
+    .select({ pay: P, party: T.name, partyType: T.type })
+    .from(P)
+    .innerJoin(T, eq(T.id, P.partyId))
+    .where(and(...conds))
+    .orderBy(desc(P.date), desc(P.createdAt))
+    .limit(o.limit ?? 100);
+}

@@ -245,6 +245,9 @@ export const sales = pgTable(
     clientKey: uuid("client_key").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
+    // বাতিল করা বিক্রি মোছা হয় না; উল্টো এন্ট্রি দিয়ে হিসাব ফেরানো হয়
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [
     uniqueIndex("sales_shop_invoice").on(t.shopId, t.invoiceNo),

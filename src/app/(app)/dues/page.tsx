@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { requireCtx } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { listParties } from "@/server/parties";
+import { tk, toBn } from "@/lib/format";
+import { PageBody, PageHeader, Empty, Stat } from "@/components/page";
+import { SearchBox } from "@/components/search-box";
+
+export default async function DuesPage({ searchParams }: { searchParams: Promise<{ q?: string; side?: string }> }) {
+  const ctx = await requireCtx("collectDue");
+  const sp = await searchParams;
+  const seeSuppliers = can(ctx.role, "purchase");
+  const side = sp.side === "payable" && seeSuppliers ? "payable" : sp.side === "receivable" || !seeSuppliers ? "receivable" : "any";
+  const list = await listParties(ctx.shop.id, { q: sp.q, balance: side, type: seeSuppliers ? undefined : "customer", limit: 200 });
+  const tab = (s: string, label: string) => (
+    <Link href={`/dues?side=${s}`} className={`rounded-lg px-3 py-1.5 text-sm ${side === s ? "bg-brand-600 text-white" : "border border-slate-300 bg-white"}`}>{label}</Link>
+  );
+  return (
+    <>
+      <PageHeader title="বাকির খাতা" />
+      <PageBody className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label="মোট পাওনা (কাস্টমারের কাছে)" value={tk(list.receivable)} tone="warn" href="/dues?side=receivable" />
+          {seeSuppliers && <Stat label="মোট দেনা (সাপ্লায়ারকে)" value={tk(list.payable)} tone="bad" href="/dues?side=payable" />}
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {seeSuppliers && <div className="flex gap-1">{tab("any", "সব")}{tab("receivable", "পাওনা")}{tab("payable", "দেনা")}</div>}
+          <SearchBox placeholder="নাম বা ফোন" />
+        </div>
+        {list.rows.length === 0 ? (
+          <Empty>কোনো বাকি নেই</Empty>
+        ) : (
+          <div className="card overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>নাম</th><th>ফোন</th><th className="text-right">বাকি</th><th></th></tr></thead>
+              <tbody>
+                {list.rows.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <Link href={`/parties/${p.id}`} className="font-medium hover:text-brand-700">{p.name}</Link>
+                      <div className="text-xs text-slate-500">{p.type === "customer" ? "কাস্টমার" : "সাপ্লায়ার"}</div>
+                    </td>
+                    <td>{p.phone ? <a href={`tel:${p.phone}`} className="text-slate-600">{toBn(p.phone)}</a> : ""}</td>
+                    <td className={`text-right font-semibold ${p.balance > 0 ? "text-amber-700" : "text-red-600"}`}>{p.balance > 0 ? "পাওনা" : "দেনা"} {tk(Math.abs(p.balance))}</td>
+                    <td className="text-right"><Link href={`/parties/${p.id}#pay`} className="btn-secondary px-3 py-1 text-sm">{p.balance > 0 ? "আদায়" : "টাকা দিন"}</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </PageBody>
+    </>
+  );
+}

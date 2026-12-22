@@ -1,0 +1,252 @@
+import { and, desc, eq, inArray, isNull, sql, gte, lte } from "drizzle-orm";
+import { db, schema, type Tx } from "@/db";
+import { todayDhaka } from "@/lib/format";
+import { nextNumber } from "@/lib/counters";
+import { searchWhere } from "@/lib/search";
+import { ActionError } from "./errors";
+import { isDate, isUuid, postCash, postLedger } from "./ledger";
+import { changeStock } from "./products";
+import type { Actor } from "./types";
+import { computeSale, lineTotal } from "@/lib/sale-math";
+
+const S = schema.sales;
+
+export type SaleInput = {
+  clientKey: string;
+  date?: string;
+  partyId?: string | null;
+  customerName?: string | null;
+  items: { productId: string; qty: number; price: number; discount?: number }[];
+  discount?: number; // পুরো বিলে ছাড় (পয়সা)
+  deliveryFee?: number;
+  payments: { method: string; amount: number }[];
+  note?: string | null;
+};
+
+export { computeSale, lineTotal, type SaleTotals } from "@/lib/sale-math";
+
+export async function createSale(actor: Actor, input: SaleInput) {
+  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
+  const items = (input.items ?? []).filter((i) => i && i.qty);
+  if (!items.length) throw new ActionError("অন্তত একটা প্রোডাক্ট যোগ করুন");
+  for (const i of items) {
+    if (!isUuid(i.productId)) throw new ActionError("প্রোডাক্ট ঠিক নেই");
+    if (!(i.qty > 0)) throw new ActionError("পরিমাণ শূন্যের বেশি হতে হবে");
+    if (!(i.price >= 0)) throw new ActionError("দাম ঠিক নেই");
+  }
+  const date = isDate(input.date) ? input.date : todayDhaka();
+  const t = computeSale(input);
+  if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError("ছাড় বিলের চেয়ে বেশি হতে পারে না");
+
+  return db.transaction(async (tx) => {
+    // একই ফর্ম দুইবার পাঠালে আগেরটাই ফেরত দাও
+    const [dup] = await tx.select().from(S).where(and(eq(S.shopId, actor.shopId), eq(S.clientKey, input.clientKey)));
+    if (dup) return { sale: dup, change: t.change, duplicate: true };
+
+    let partyId: string | null = null;
+    if (input.partyId) {
+      const [p] = await tx
+        .select()
+        .from(schema.parties)
+        .where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
+      if (!p) throw new ActionError("কাস্টমার পাওয়া যায়নি");
+      partyId = p.id;
+    }
+    if (t.due > 0 && !partyId) throw new ActionError("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন");
+
+    const ids = [...new Set(items.map((i) => i.productId))];
+    const prods = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
+      .for("update");
+    const byId = new Map(prods.map((p) => [p.id, p]));
+    if (byId.size !== ids.length) throw new ActionError("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন");
+
+    const costTotal = items.reduce((s, i) => s + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
+    const invoiceNo = await nextNumber(tx, actor.shopId, "invoice");
+    const [sale] = await tx
+      .insert(S)
+      .values({
+        shopId: actor.shopId,
+        invoiceNo,
+        date,
+        partyId,
+        customerName: input.customerName?.trim() || null,
+        subtotal: t.subtotal,
+        discount: Math.max(0, input.discount ?? 0),
+        deliveryFee: Math.max(0, input.deliveryFee ?? 0),
+        total: t.total,
+        paid: t.paid,
+        due: t.due,
+        costTotal,
+        note: input.note?.trim() || null,
+        clientKey: input.clientKey,
+        createdBy: actor.userId,
+      })
+      .returning();
+
+    await tx.insert(schema.saleItems).values(
+      items.map((i) => {
+        const p = byId.get(i.productId)!;
+        return {
+          shopId: actor.shopId,
+          saleId: sale.id,
+          productId: p.id,
+          name: p.name,
+          unit: p.unit,
+          qty: i.qty,
+          price: Math.round(i.price),
+          discount: Math.max(0, Math.round(i.discount ?? 0)),
+          total: lineTotal(i),
+          unitCost: p.avgCost,
+        };
+      }),
+    );
+
+    for (const i of items) {
+      const p = byId.get(i.productId)!;
+      if (p.isService) continue;
+      await changeStock(tx, actor, { productId: p.id, qty: -i.qty, kind: "sale", refId: sale.id, unitCost: p.avgCost });
+    }
+
+    // পেমেন্ট: বেশি টাকা দিলে (ফেরত দিতে হবে) সেটা আগে ক্যাশ থেকে বাদ
+    let excess = t.change;
+    const pays = input.payments
+      .map((p) => ({ method: p.method || "cash", amount: Math.max(0, Math.round(p.amount || 0)) }))
+      .filter((p) => p.amount > 0)
+      .sort((a, b) => (a.method === "cash" ? -1 : 0) - (b.method === "cash" ? -1 : 0));
+    for (const p of pays) {
+      const cut = Math.min(excess, p.amount);
+      excess -= cut;
+      await postCash(tx, actor, { date, method: p.method, direction: "in", amount: p.amount - cut, kind: "sale", refId: sale.id, partyId });
+    }
+
+    if (partyId && t.due > 0) {
+      await postLedger(tx, actor, { partyId, date, kind: "sale", amount: t.due, refId: sale.id, note: `বিক্রি #${invoiceNo}` });
+    }
+    return { sale, change: t.change, duplicate: false };
+  });
+}
+
+// বিক্রি বাতিল: স্টক, টাকা আর বাকি উল্টো এন্ট্রি দিয়ে ফেরত
+export async function voidSale(actor: Actor, saleId: string) {
+  return db.transaction(async (tx) => {
+    const [sale] = await tx
+      .select()
+      .from(S)
+      .where(and(eq(S.id, saleId), eq(S.shopId, actor.shopId)))
+      .for("update");
+    if (!sale) throw new ActionError("বিক্রি পাওয়া যায়নি");
+    if (sale.voidedAt) throw new ActionError("এই বিক্রি আগেই বাতিল করা হয়েছে");
+    if (sale.returnedTotal > 0) throw new ActionError("এই বিক্রির কিছু মাল ফেরত হয়েছে, তাই বাতিল করা যাবে না");
+    const date = todayDhaka();
+    const items = await tx.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, sale.id));
+    const prodIds = items.map((i) => i.productId).filter(Boolean) as string[];
+    const services = new Set(
+      prodIds.length
+        ? (await tx.select({ id: schema.products.id }).from(schema.products).where(and(inArray(schema.products.id, prodIds), eq(schema.products.isService, true)))).map((p) => p.id)
+        : [],
+    );
+    for (const i of items) {
+      if (!i.productId || services.has(i.productId)) continue;
+      await changeStock(tx, actor, { productId: i.productId, qty: i.qty, kind: "sale", refId: sale.id, unitCost: i.unitCost, note: `বিক্রি #${sale.invoiceNo} বাতিল` });
+    }
+    const cash = await tx
+      .select()
+      .from(schema.cashEntries)
+      .where(and(eq(schema.cashEntries.shopId, actor.shopId), eq(schema.cashEntries.refId, sale.id), eq(schema.cashEntries.kind, "sale")));
+    for (const c of cash) {
+      await postCash(tx, actor, { date, method: c.method, direction: c.direction === "in" ? "out" : "in", amount: c.amount, kind: "sale", refId: sale.id, partyId: c.partyId, note: `বিক্রি #${sale.invoiceNo} বাতিল` });
+    }
+    if (sale.partyId && sale.due > 0) {
+      await postLedger(tx, actor, { partyId: sale.partyId, date, kind: "sale", amount: -sale.due, refId: sale.id, note: `বিক্রি #${sale.invoiceNo} বাতিল` });
+    }
+    await tx.update(S).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(S.id, sale.id));
+  });
+}
+
+export async function getSale(shopId: string, id: string) {
+  const [row] = await db
+    .select({ sale: S, party: schema.parties, seller: schema.users.name })
+    .from(S)
+    .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
+    .leftJoin(schema.users, eq(schema.users.id, S.createdBy))
+    .where(and(eq(S.id, id), eq(S.shopId, shopId)));
+  if (!row) return null;
+  const items = await db.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, id));
+  const payments = await db
+    .select()
+    .from(schema.cashEntries)
+    .where(and(eq(schema.cashEntries.shopId, shopId), eq(schema.cashEntries.refId, id), eq(schema.cashEntries.kind, "sale")));
+  return { ...row, items, payments };
+}
+
+export async function getSaleByInvoice(shopId: string, invoiceNo: number) {
+  const [s] = await db.select({ id: S.id }).from(S).where(and(eq(S.shopId, shopId), eq(S.invoiceNo, invoiceNo)));
+  return s ? getSale(shopId, s.id) : null;
+}
+
+export async function listSales(
+  shopId: string,
+  o: { from?: string; to?: string; q?: string; partyId?: string; status?: "due" | "paid"; limit?: number; offset?: number } = {},
+) {
+  const conds = [eq(S.shopId, shopId)];
+  if (o.from) conds.push(gte(S.date, o.from));
+  if (o.to) conds.push(lte(S.date, o.to));
+  if (o.partyId) conds.push(eq(S.partyId, o.partyId));
+  if (o.status === "due") conds.push(sql`${S.due} > 0`, isNull(S.voidedAt));
+  if (o.status === "paid") conds.push(sql`${S.due} = 0`);
+  if (o.q?.trim()) {
+    const n = Number(o.q.replace(/[^\d]/g, ""));
+    const s = searchWhere(schema.parties.searchText, o.q);
+    conds.push(
+      n && /^\s*#?\d+\s*$/.test(o.q) ? eq(S.invoiceNo, n) : sql`(${s ?? sql`false`} or ${S.customerName} ilike ${`%${o.q.trim()}%`})`,
+    );
+  }
+  const where = and(...conds);
+  const rows = await db
+    .select({ sale: S, party: schema.parties.name })
+    .from(S)
+    .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
+    .where(where)
+    .orderBy(desc(S.date), desc(S.invoiceNo))
+    .limit(o.limit ?? 50)
+    .offset(o.offset ?? 0);
+  const [agg] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${S.total} - ${S.returnedTotal}) filter (where ${S.voidedAt} is null), 0)::float8`,
+      due: sql<number>`coalesce(sum(${S.due}) filter (where ${S.voidedAt} is null), 0)::float8`,
+    })
+    .from(S)
+    .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
+    .where(where);
+  return { rows, ...agg };
+}
+
+// বিক্রির স্ক্রিনের প্রোডাক্ট সার্চ: ছোট আর দ্রুত উত্তর
+export async function quickProductSearch(shopId: string, q: string, limit = 12) {
+  const P = schema.products;
+  const s = searchWhere(P.searchText, q);
+  if (!s) return [];
+  const t = q.trim();
+  return db
+    .select({
+      id: P.id,
+      name: P.name,
+      code: P.code,
+      unit: P.unit,
+      salePrice: P.salePrice,
+      purchasePrice: P.avgCost,
+      stock: P.stock,
+      isService: P.isService,
+      attributes: P.attributes,
+    })
+    .from(P)
+    .where(and(eq(P.shopId, shopId), eq(P.active, true), s))
+    .orderBy(desc(sql`(${P.code} ilike ${t} )`), desc(sql`(${P.name} ilike ${`${t}%`})`), P.name)
+    .limit(limit);
+}
+
+export type { Tx };

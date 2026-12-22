@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { requireCtx } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { listParties } from "@/server/parties";
+import { tk, toBn } from "@/lib/format";
+import { PageBody, PageHeader, Empty } from "@/components/page";
+import { SearchBox } from "@/components/search-box";
+import { Pager } from "@/components/pager";
+
+const SIZE = 50;
+
+export default async function PartiesPage({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; page?: string }> }) {
+  const ctx = await requireCtx("editParties");
+  const sp = await searchParams;
+  const seeSuppliers = can(ctx.role, "purchase");
+  const type = !seeSuppliers ? "customer" : sp.type === "supplier" || sp.type === "customer" ? sp.type : undefined;
+  const page = Math.max(1, Number(sp.page) || 1);
+  const list = await listParties(ctx.shop.id, { q: sp.q, type, limit: SIZE, offset: (page - 1) * SIZE });
+  const tab = (t: string | undefined, label: string) => (
+    <Link href={t ? `/parties?type=${t}` : "/parties"} className={`rounded-lg px-3 py-1.5 text-sm ${type === t ? "bg-brand-600 text-white" : "bg-white text-slate-700 border border-slate-300"}`}>{label}</Link>
+  );
+  return (
+    <>
+      <PageHeader title="কাস্টমার ও সাপ্লায়ার" actions={<Link href={`/parties/new${type ? `?type=${type}` : ""}`} className="btn-primary">+ নতুন</Link>} />
+      <PageBody className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {seeSuppliers && <div className="flex gap-1">{tab(undefined, "সব")}{tab("customer", "কাস্টমার")}{tab("supplier", "সাপ্লায়ার")}</div>}
+          <SearchBox placeholder="নাম, ফোন বা ঠিকানা" />
+        </div>
+        {list.rows.length === 0 ? (
+          <Empty>কেউ নেই</Empty>
+        ) : (
+          <div className="card overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>নাম</th><th>ধরন</th><th>ফোন</th><th className="text-right">ব্যালান্স</th></tr></thead>
+              <tbody>
+                {list.rows.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td><Link href={`/parties/${p.id}`} className="font-medium hover:text-brand-700">{p.name}</Link></td>
+                    <td className="text-slate-600">{p.type === "customer" ? "কাস্টমার" : "সাপ্লায়ার"}</td>
+                    <td className="text-slate-600">{p.phone ? toBn(p.phone) : ""}</td>
+                    <td className="text-right">
+                      {p.balance > 0 ? <span className="text-amber-700">পাওনা {tk(p.balance)}</span> : p.balance < 0 ? <span className="text-red-600">দেনা {tk(-p.balance)}</span> : <span className="text-slate-400">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={page} total={list.count} size={SIZE} params={{ q: sp.q, type }} />
+      </PageBody>
+    </>
+  );
+}

@@ -1,0 +1,14 @@
+import { sql } from "drizzle-orm";
+import type { Tx } from "@/db";
+
+export type CounterKind = "invoice" | "sale_return" | "purchase" | "receipt";
+
+// ট্রানজেকশনের ভেতরে পরের নম্বর নেয়। একসাথে দুইজন বিক্রি করলেও নম্বর একই হবে না।
+export async function nextNumber(tx: Tx, shopId: string, kind: CounterKind): Promise<number> {
+  const rows = await tx.execute<{ value: number }>(sql`
+    insert into counters (shop_id, kind, value) values (${shopId}, ${kind}, 1)
+    on conflict (shop_id, kind) do update set value = counters.value + 1
+    returning value
+  `);
+  return Number(rows[0].value);
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Nexastock",
+  "short_name": "Nexastock",
+  "description": "দোকানের হিসাব আর স্টক",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0b8664",
+  "lang": "bn",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

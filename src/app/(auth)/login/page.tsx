@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCtx } from "@/lib/auth";
+import { LoginForm } from "./form";
+
+export default async function LoginPage() {
+  if (await getCtx()) redirect("/");
+  return (
+    <div className="card p-6">
+      <h1 className="mb-4 text-xl font-semibold">লগইন</h1>
+      <LoginForm />
+      <p className="mt-4 text-center text-sm text-slate-600">
+        নতুন দোকান?{" "}
+        <Link href="/signup" className="font-medium text-brand-700 underline">
+          ফ্রি অ্যাকাউন্ট খুলুন
+        </Link>
+      </p>
+    </div>
+  );
+}

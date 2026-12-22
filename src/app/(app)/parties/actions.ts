@@ -35,3 +35,14 @@ export async function recordPaymentAction(input: Parameters<typeof svc.recordPar
     return { receiptNo: p.receiptNo };
   });
 }
+
+export async function importPartiesAction(rows: svc.PartyImportRow[]) {
+  return run(async () => {
+    const c = await actionCtx("purchase"); // মালিক/ম্যানেজার
+    if (rows.length > 5000) throw new Error("একবারে সর্বোচ্চ ৫০০০ সারি");
+    const r = await svc.importParties(actor(c), rows);
+    revalidatePath("/parties");
+    revalidatePath("/dues");
+    return r;
+  });
+}

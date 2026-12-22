@@ -195,3 +195,64 @@ export async function listPartyPayments(shopId: string, o: { partyId?: string; f
     .orderBy(desc(P.date), desc(P.createdAt))
     .limit(o.limit ?? 100);
 }
+
+// ---------- Excel থেকে কাস্টমার/সাপ্লায়ার ----------
+
+export type PartyImportRow = {
+  type: PartyType;
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  // আগের বাকি, সবসময় ধনাত্মক; side বলে কোন দিকে
+  amount?: number;
+  side?: "receivable" | "payable" | null;
+};
+
+// নাম না থাকলে বাদ; একই ধরনে একই ফোন আগে থাকলে বাদ (ব্যালান্স বদলায় না)
+export async function importParties(actor: Actor, rows: PartyImportRow[]) {
+  const result = { created: 0, skipped: 0, errors: [] as string[] };
+  const today = todayDhaka();
+  await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({ type: T.type, phone: T.phone })
+      .from(T)
+      .where(and(eq(T.shopId, actor.shopId), sql`${T.phone} is not null`));
+    const seen = new Set(existing.map((e) => `${e.type}:${e.phone}`));
+    for (const [i, r] of rows.entries()) {
+      const name = r.name?.trim();
+      if (!name || (r.type !== "customer" && r.type !== "supplier")) {
+        result.skipped++;
+        continue;
+      }
+      let phone: string | null = null;
+      if (r.phone?.toString().trim()) {
+        phone = normalizePhone(String(r.phone));
+        if (!phone) result.errors.push(`সারি ${i + 2}: "${name}"-এর ফোন নম্বর ঠিক নেই, ফোন ছাড়াই যোগ হয়েছে`);
+      }
+      if (phone && seen.has(`${r.type}:${phone}`)) {
+        result.errors.push(`সারি ${i + 2}: "${name}" (${phone}) আগেই আছে, বাদ`);
+        result.skipped++;
+        continue;
+      }
+      if (phone) seen.add(`${r.type}:${phone}`);
+      const address = r.address?.toString().trim() || null;
+      const [p] = await tx
+        .insert(T)
+        .values({ shopId: actor.shopId, type: r.type, name, phone, address, searchText: partySearchText({ name, phone, address }) })
+        .returning({ id: T.id });
+      const amount = Math.max(0, Math.round(r.amount ?? 0));
+      if (amount) {
+        const side = r.side ?? (r.type === "customer" ? "receivable" : "payable");
+        await postLedger(tx, actor, {
+          partyId: p.id,
+          date: today,
+          kind: "opening",
+          amount: side === "receivable" ? amount : -amount,
+          note: "আগের বাকি (Excel)",
+        });
+      }
+      result.created++;
+    }
+  });
+  return result;
+}

@@ -21,7 +21,16 @@ export default async function PartiesPage({ searchParams }: { searchParams: Prom
   );
   return (
     <>
-      <PageHeader title="কাস্টমার ও সাপ্লায়ার" actions={<Link href={`/parties/new${type ? `?type=${type}` : ""}`} className="btn-primary">+ নতুন</Link>} />
+      <PageHeader
+        title="কাস্টমার ও সাপ্লায়ার"
+        actions={
+          <>
+            {seeSuppliers && <Link href="/parties/import" className="btn-secondary">Excel ইমপোর্ট</Link>}
+            {seeSuppliers && <a href="/parties/export" className="btn-secondary">Excel এক্সপোর্ট</a>}
+            <Link href={`/parties/new${type ? `?type=${type}` : ""}`} className="btn-primary">+ নতুন</Link>
+          </>
+        }
+      />
       <PageBody className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {seeSuppliers && <div className="flex gap-1">{tab(undefined, "সব")}{tab("customer", "কাস্টমার")}{tab("supplier", "সাপ্লায়ার")}</div>}

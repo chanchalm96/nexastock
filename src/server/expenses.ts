@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { ActionError } from "./errors";
@@ -57,6 +57,27 @@ export async function createExpense(
   });
 }
 
+// খরচ বাতিল: টাকা আবার ক্যাশে ফেরত আসে (উল্টো এন্ট্রি), খরচটা তালিকায় কাটা দাগে থাকে
+export async function voidExpense(actor: Actor, expenseId: string) {
+  return db.transaction(async (tx) => {
+    const [e] = await tx
+      .select()
+      .from(E)
+      .where(and(eq(E.id, expenseId), eq(E.shopId, actor.shopId)))
+      .for("update");
+    if (!e) throw new ActionError("খরচ পাওয়া যায়নি");
+    if (e.voidedAt) throw new ActionError("এই খরচ আগেই বাতিল করা হয়েছে");
+    const cash = await tx
+      .select()
+      .from(schema.cashEntries)
+      .where(and(eq(schema.cashEntries.shopId, actor.shopId), eq(schema.cashEntries.refId, e.id), eq(schema.cashEntries.kind, "expense")));
+    for (const c of cash) {
+      await postCash(tx, actor, { date: todayDhaka(), method: c.method, direction: c.direction === "in" ? "out" : "in", amount: c.amount, kind: "expense", refId: e.id, note: "খরচ বাতিল" });
+    }
+    await tx.update(E).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(E.id, e.id));
+  });
+}
+
 export async function listExpenses(shopId: string, o: { from?: string; to?: string; categoryId?: string } = {}) {
   const conds = [eq(E.shopId, shopId)];
   if (o.from) conds.push(gte(E.date, o.from));
@@ -74,7 +95,7 @@ export async function listExpenses(shopId: string, o: { from?: string; to?: stri
     .select({ category: schema.expenseCategories.name, total: sql<number>`sum(${E.amount})::float8` })
     .from(E)
     .leftJoin(schema.expenseCategories, eq(schema.expenseCategories.id, E.categoryId))
-    .where(where)
+    .where(and(where, isNull(E.voidedAt)))
     .groupBy(schema.expenseCategories.name)
     .orderBy(desc(sql`sum(${E.amount})`));
   return { rows, byCategory, total: byCategory.reduce((s, c) => s + c.total, 0) };

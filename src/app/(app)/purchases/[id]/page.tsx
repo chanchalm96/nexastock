@@ -6,6 +6,9 @@ import { isUuid } from "@/server/ledger";
 import { methodLabel } from "@/lib/business-types";
 import { dateText, qtyText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader } from "@/components/page";
+import { can } from "@/lib/permissions";
+import { VoidButton } from "@/components/void-button";
+import { voidPurchaseAction } from "../actions";
 
 export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -15,8 +18,15 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   if (!p) notFound();
   return (
     <>
-      <PageHeader title={`কেনা #${toBn(p.pur.billNo)}`} sub={`${dateText(p.pur.date)}${p.pur.supplierBillNo ? ` · মেমো ${p.pur.supplierBillNo}` : ""}`} back="/purchases" />
+      <PageHeader title={`কেনা #${toBn(p.pur.billNo)}`} sub={`${dateText(p.pur.date)}${p.pur.supplierBillNo ? ` · মেমো ${p.pur.supplierBillNo}` : ""}`} back="/purchases"
+        actions={
+          !p.pur.voidedAt && can(ctx.role, "deleteRecords") ? (
+            <VoidButton action={voidPurchaseAction.bind(null, p.pur.id)} label="কেনা বাতিল" confirmText="কেনাটা বাতিল করবেন? স্টক কমবে, দেওয়া টাকা ফেরত যোগ হবে আর সাপ্লায়ারের দেনা কমবে। এটা ফেরানো যাবে না।" />
+          ) : undefined
+        }
+      />
       <PageBody className="max-w-3xl space-y-4">
+        {p.pur.voidedAt && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">এই কেনা বাতিল করা হয়েছে। স্টক, টাকা আর সাপ্লায়ারের দেনা আগের অবস্থায় ফেরানো আছে।</p>}
         <div className="card p-4">
           <div className="text-sm text-slate-500">সাপ্লায়ার</div>
           <Link href={`/parties/${p.party.id}`} className="font-medium text-brand-700">{p.party.name}</Link>

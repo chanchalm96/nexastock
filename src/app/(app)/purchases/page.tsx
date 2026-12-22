@@ -30,12 +30,12 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               <thead><tr><th>নং</th><th>তারিখ</th><th>সাপ্লায়ার</th><th className="text-right">মোট</th><th className="text-right">দেনা</th></tr></thead>
               <tbody>
                 {list.rows.map(({ pur: p, party }) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
+                  <tr key={p.id} className={p.voidedAt ? "text-slate-400 line-through" : "hover:bg-slate-50"}>
                     <td><Link href={`/purchases/${p.id}`} className="font-medium text-brand-700">#{toBn(p.billNo)}</Link>{p.supplierBillNo && <div className="text-xs text-slate-500">মেমো {p.supplierBillNo}</div>}</td>
                     <td className="whitespace-nowrap">{dateText(p.date)}</td>
                     <td>{party}</td>
                     <td className="text-right">{tk(p.total)}</td>
-                    <td className="text-right">{p.due > 0 ? <span className="text-red-600">{tk(p.due)}</span> : <span className="text-slate-400">—</span>}</td>
+                    <td className="text-right">{p.voidedAt ? <span className="badge bg-slate-100 no-underline">বাতিল</span> : p.due > 0 ? <span className="text-red-600">{tk(p.due)}</span> : <span className="text-slate-400">—</span>}</td>
                   </tr>
                 ))}
               </tbody>

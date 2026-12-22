@@ -40,7 +40,7 @@ export async function profitLoss(shopId: string, from: string, to: string) {
     .select({ category: schema.expenseCategories.name, total: sql<number>`sum(${E.amount})::float8` })
     .from(E)
     .leftJoin(schema.expenseCategories, eq(schema.expenseCategories.id, E.categoryId))
-    .where(and(eq(E.shopId, shopId), ...range(E.date, from, to)))
+    .where(and(eq(E.shopId, shopId), isNull(E.voidedAt), ...range(E.date, from, to)))
     .groupBy(schema.expenseCategories.name)
     .orderBy(desc(sql`sum(${E.amount})`));
   const expenses = exp.reduce((a, e) => a + e.total, 0);
@@ -122,7 +122,7 @@ export async function dayBook(shopId: string, date: string) {
     db
       .select({ count: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(${schema.purchases.total}),0)::float8`, due: sql<number>`coalesce(sum(${schema.purchases.due}),0)::float8` })
       .from(schema.purchases)
-      .where(and(eq(schema.purchases.shopId, shopId), eq(schema.purchases.date, date))),
+      .where(and(eq(schema.purchases.shopId, shopId), isNull(schema.purchases.voidedAt), eq(schema.purchases.date, date))),
   ]);
   const methods = new Set([...Object.keys(opening), ...entries.map((r) => r.e.method)]);
   const perMethod = [...methods].map((m) => {

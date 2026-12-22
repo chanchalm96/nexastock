@@ -130,6 +130,60 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
   });
 }
 
+// কেনা বাতিল: স্টক কমে, গড় কেনা দাম আগের মতো হয়, টাকা ফেরত আসে, সাপ্লায়ারের দেনা কমে।
+// কিছুই মোছা হয় না, সব উল্টো এন্ট্রি।
+export function avgCostAfterRemoving(stock: number, avg: number, qty: number, unitCost: number) {
+  const left = stock - qty;
+  if (left <= 0) return avg;
+  return Math.max(0, Math.round((stock * avg - qty * unitCost) / left));
+}
+
+export async function voidPurchase(actor: Actor, purchaseId: string) {
+  return db.transaction(async (tx) => {
+    const [pur] = await tx
+      .select()
+      .from(PU)
+      .where(and(eq(PU.id, purchaseId), eq(PU.shopId, actor.shopId)))
+      .for("update");
+    if (!pur) throw new ActionError("কেনা পাওয়া যায়নি");
+    if (pur.voidedAt) throw new ActionError("এই কেনা আগেই বাতিল করা হয়েছে");
+    const date = todayDhaka();
+    const note = `কেনা #${pur.billNo} বাতিল`;
+    const moves = await tx
+      .select()
+      .from(schema.stockMoves)
+      .where(and(eq(schema.stockMoves.shopId, actor.shopId), eq(schema.stockMoves.refId, pur.id), eq(schema.stockMoves.kind, "purchase")));
+    const ids = [...new Set(moves.map((m) => m.productId))];
+    const prods = ids.length
+      ? await tx
+          .select()
+          .from(schema.products)
+          .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
+          .for("update")
+      : [];
+    const byId = new Map(prods.map((p) => [p.id, p]));
+    for (const m of moves.filter((m) => m.qty > 0)) {
+      const p = byId.get(m.productId);
+      if (!p) continue;
+      const avg = avgCostAfterRemoving(p.stock, p.avgCost, m.qty, m.unitCost);
+      await tx.update(schema.products).set({ avgCost: avg }).where(eq(schema.products.id, p.id));
+      await changeStock(tx, actor, { productId: p.id, qty: -m.qty, kind: "purchase", refId: pur.id, unitCost: m.unitCost, note });
+      byId.set(p.id, { ...p, stock: p.stock - m.qty, avgCost: avg });
+    }
+    const cash = await tx
+      .select()
+      .from(schema.cashEntries)
+      .where(and(eq(schema.cashEntries.shopId, actor.shopId), eq(schema.cashEntries.refId, pur.id), eq(schema.cashEntries.kind, "purchase")));
+    for (const c of cash) {
+      await postCash(tx, actor, { date, method: c.method, direction: c.direction === "in" ? "out" : "in", amount: c.amount, kind: "purchase", refId: pur.id, partyId: c.partyId, note });
+    }
+    if (pur.due > 0) {
+      await postLedger(tx, actor, { partyId: pur.partyId, date, kind: "purchase", amount: pur.due, refId: pur.id, note });
+    }
+    await tx.update(PU).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(PU.id, pur.id));
+  });
+}
+
 export async function listPurchases(shopId: string, o: { from?: string; to?: string; q?: string; limit?: number; offset?: number } = {}) {
   const conds = [eq(PU.shopId, shopId)];
   if (o.from) conds.push(gte(PU.date, o.from));
@@ -148,8 +202,8 @@ export async function listPurchases(shopId: string, o: { from?: string; to?: str
   const [agg] = await db
     .select({
       count: sql<number>`count(*)::int`,
-      total: sql<number>`coalesce(sum(${PU.total}), 0)::float8`,
-      due: sql<number>`coalesce(sum(${PU.due}), 0)::float8`,
+      total: sql<number>`coalesce(sum(${PU.total}) filter (where ${PU.voidedAt} is null), 0)::float8`,
+      due: sql<number>`coalesce(sum(${PU.due}) filter (where ${PU.voidedAt} is null), 0)::float8`,
     })
     .from(PU)
     .innerJoin(schema.parties, eq(schema.parties.id, PU.partyId))

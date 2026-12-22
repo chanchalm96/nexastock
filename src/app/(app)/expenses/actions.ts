@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
-import { addExpenseCategory, createExpense } from "@/server/expenses";
+import { addExpenseCategory, createExpense, voidExpense } from "@/server/expenses";
 import { adjustCash } from "@/server/cash";
 
 export async function createExpenseAction(input: Parameters<typeof createExpense>[1]) {
@@ -27,5 +27,13 @@ export async function adjustCashAction(input: Parameters<typeof adjustCash>[1]) 
     const c = await actionCtx("reports");
     await adjustCash({ shopId: c.shop.id, userId: c.user.id }, input);
     revalidatePath("/cash");
+  });
+}
+
+export async function voidExpenseAction(id: string) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    await voidExpense({ shopId: c.shop.id, userId: c.user.id }, id);
+    revalidatePath("/expenses");
   });
 }

@@ -332,6 +332,8 @@ export const purchases = pgTable(
     clientKey: uuid("client_key").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [
     uniqueIndex("purchases_shop_bill").on(t.shopId, t.billNo),
@@ -430,6 +432,8 @@ export const expenses = pgTable(
     clientKey: uuid("client_key").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [
     index("expenses_shop_date").on(t.shopId, t.date),

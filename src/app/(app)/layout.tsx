@@ -22,11 +22,13 @@ const NAV: (NavItem & { need?: Action })[] = [
   { href: "/settings", label: "সেটিংস", icon: "⚙️", need: "settings" },
   { href: "/users", label: "ইউজার", icon: "🔑", need: "users" },
   { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "⭐", need: "subscription" },
+  { href: "/account", label: "আমার অ্যাকাউন্ট", icon: "👤" },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const items = NAV.filter((n) => !n.need || can(ctx.role, n.need)).map(({ need: _n, ...rest }) => rest);
+  if (ctx.isSuperAdmin) items.push({ href: "/admin", label: "সব দোকান (অ্যাডমিন)", icon: "🛡️" });
   const sub = subscriptionState(ctx.shop);
 
   let banner: React.ReactNode = null;

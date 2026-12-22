@@ -1,0 +1,32 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { changePasswordAction } from "../users/actions";
+
+export function PasswordForm() {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <form
+      className="card max-w-md space-y-3 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const fd = new FormData(form);
+        if (fd.get("next") !== fd.get("again")) return setMsg({ ok: false, text: "নতুন পাসওয়ার্ড দুইবার একই হয়নি" });
+        start(async () => {
+          const r = await changePasswordAction(String(fd.get("current")), String(fd.get("next")));
+          setMsg(r.ok ? { ok: true, text: "পাসওয়ার্ড বদলেছে। অন্য সব ফোন/কম্পিউটার থেকে লগআউট হয়ে গেছে।" } : { ok: false, text: r.error });
+          if (r.ok) form.reset();
+        });
+      }}
+    >
+      <div className="font-semibold">পাসওয়ার্ড বদলান</div>
+      <input name="current" type="password" className="input" placeholder="বর্তমান পাসওয়ার্ড" autoComplete="current-password" required />
+      <input name="next" type="password" className="input" placeholder="নতুন পাসওয়ার্ড" minLength={6} autoComplete="new-password" required />
+      <input name="again" type="password" className="input" placeholder="নতুন পাসওয়ার্ড আবার" minLength={6} autoComplete="new-password" required />
+      {msg && <p className={`text-sm ${msg.ok ? "text-brand-700" : "text-red-600"}`}>{msg.text}</p>}
+      <button className="btn-primary" disabled={pending}>{pending ? "সেভ হচ্ছে..." : "বদলান"}</button>
+    </form>
+  );
+}

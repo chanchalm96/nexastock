@@ -1,0 +1,173 @@
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { todayDhaka } from "@/lib/format";
+import { nextNumber } from "@/lib/counters";
+import { searchWhere } from "@/lib/search";
+import { ActionError } from "./errors";
+import { isDate, isUuid, postCash, postLedger } from "./ledger";
+import { changeStock } from "./products";
+import type { Actor } from "./types";
+
+const PU = schema.purchases;
+
+export type PurchaseInput = {
+  clientKey: string;
+  date?: string;
+  partyId: string;
+  supplierBillNo?: string | null;
+  items: { productId: string; qty: number; price: number; salePrice?: number | null }[];
+  discount?: number;
+  payments: { method: string; amount: number }[];
+  note?: string | null;
+};
+
+// নতুন গড় কেনা দাম (weighted average)। মাইনাস স্টক থাকলে শূন্য ধরা হয়।
+export function newAvgCost(stock: number, avg: number, qty: number, unitCost: number) {
+  const s = Math.max(0, stock);
+  if (s + qty <= 0) return unitCost;
+  return Math.round((s * avg + qty * unitCost) / (s + qty));
+}
+
+export async function createPurchase(actor: Actor, input: PurchaseInput) {
+  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
+  if (!isUuid(input.partyId)) throw new ActionError("সাপ্লায়ার বেছে নিন");
+  const items = (input.items ?? []).filter((i) => i && i.qty);
+  if (!items.length) throw new ActionError("অন্তত একটা প্রোডাক্ট যোগ করুন");
+  for (const i of items) {
+    if (!isUuid(i.productId)) throw new ActionError("প্রোডাক্ট ঠিক নেই");
+    if (!(i.qty > 0)) throw new ActionError("পরিমাণ শূন্যের বেশি হতে হবে");
+    if (!(i.price >= 0)) throw new ActionError("কেনা দাম ঠিক নেই");
+  }
+  const date = isDate(input.date) ? input.date : todayDhaka();
+  const subtotal = items.reduce((s, i) => s + Math.round(i.qty * i.price), 0);
+  const discount = Math.max(0, Math.round(input.discount ?? 0));
+  if (discount > subtotal) throw new ActionError("ছাড় বিলের চেয়ে বেশি হতে পারে না");
+  const total = subtotal - discount;
+  const given = input.payments.reduce((s, p) => s + Math.max(0, Math.round(p.amount || 0)), 0);
+  if (given > total) throw new ActionError("বিলের চেয়ে বেশি টাকা দেওয়া হচ্ছে");
+  const due = total - given;
+  // বিলের ছাড় প্রতিটা আইটেমের কেনা দামে ভাগ করে দেওয়া, যাতে লাভের হিসাব ঠিক থাকে
+  const factor = subtotal ? total / subtotal : 1;
+
+  return db.transaction(async (tx) => {
+    const [dup] = await tx.select().from(PU).where(and(eq(PU.shopId, actor.shopId), eq(PU.clientKey, input.clientKey)));
+    if (dup) return dup;
+    const [party] = await tx
+      .select()
+      .from(schema.parties)
+      .where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
+    if (!party) throw new ActionError("সাপ্লায়ার পাওয়া যায়নি");
+
+    const ids = [...new Set(items.map((i) => i.productId))];
+    const prods = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
+      .for("update");
+    const byId = new Map(prods.map((p) => [p.id, p]));
+    if (byId.size !== ids.length) throw new ActionError("কিছু প্রোডাক্ট পাওয়া যায়নি");
+
+    const billNo = await nextNumber(tx, actor.shopId, "purchase");
+    const [pur] = await tx
+      .insert(PU)
+      .values({
+        shopId: actor.shopId,
+        billNo,
+        supplierBillNo: input.supplierBillNo?.trim() || null,
+        date,
+        partyId: party.id,
+        subtotal,
+        discount,
+        total,
+        paid: given,
+        due,
+        note: input.note?.trim() || null,
+        clientKey: input.clientKey,
+        createdBy: actor.userId,
+      })
+      .returning();
+
+    await tx.insert(schema.purchaseItems).values(
+      items.map((i) => ({
+        shopId: actor.shopId,
+        purchaseId: pur.id,
+        productId: i.productId,
+        name: byId.get(i.productId)!.name,
+        qty: i.qty,
+        price: Math.round(i.price),
+        salePrice: Math.max(0, Math.round(i.salePrice ?? 0)),
+        total: Math.round(i.qty * i.price),
+      })),
+    );
+
+    for (const i of items) {
+      const p = byId.get(i.productId)!;
+      const unitCost = Math.round(i.price * factor);
+      const avg = newAvgCost(p.stock, p.avgCost, i.qty, unitCost);
+      await tx
+        .update(schema.products)
+        .set({
+          avgCost: avg,
+          purchasePrice: Math.round(i.price),
+          ...(i.salePrice && i.salePrice > 0 ? { salePrice: Math.round(i.salePrice) } : {}),
+        })
+        .where(eq(schema.products.id, p.id));
+      if (!p.isService) {
+        await changeStock(tx, actor, { productId: p.id, qty: i.qty, kind: "purchase", refId: pur.id, unitCost });
+      }
+      // একই প্রোডাক্ট দুই লাইনে থাকলে পরের লাইনের হিসাবের জন্য
+      byId.set(p.id, { ...p, stock: p.stock + i.qty, avgCost: avg });
+    }
+
+    for (const p of input.payments) {
+      const amount = Math.max(0, Math.round(p.amount || 0));
+      await postCash(tx, actor, { date, method: p.method || "cash", direction: "out", amount, kind: "purchase", refId: pur.id, partyId: party.id });
+    }
+    if (due > 0) {
+      await postLedger(tx, actor, { partyId: party.id, date, kind: "purchase", amount: -due, refId: pur.id, note: `কেনা #${billNo}` });
+    }
+    return pur;
+  });
+}
+
+export async function listPurchases(shopId: string, o: { from?: string; to?: string; q?: string; limit?: number; offset?: number } = {}) {
+  const conds = [eq(PU.shopId, shopId)];
+  if (o.from) conds.push(gte(PU.date, o.from));
+  if (o.to) conds.push(lte(PU.date, o.to));
+  const s = o.q ? searchWhere(schema.parties.searchText, o.q) : undefined;
+  if (s) conds.push(s);
+  const where = and(...conds);
+  const rows = await db
+    .select({ pur: PU, party: schema.parties.name })
+    .from(PU)
+    .innerJoin(schema.parties, eq(schema.parties.id, PU.partyId))
+    .where(where)
+    .orderBy(desc(PU.date), desc(PU.billNo))
+    .limit(o.limit ?? 50)
+    .offset(o.offset ?? 0);
+  const [agg] = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${PU.total}), 0)::float8`,
+      due: sql<number>`coalesce(sum(${PU.due}), 0)::float8`,
+    })
+    .from(PU)
+    .innerJoin(schema.parties, eq(schema.parties.id, PU.partyId))
+    .where(where);
+  return { rows, ...agg };
+}
+
+export async function getPurchase(shopId: string, id: string) {
+  const [row] = await db
+    .select({ pur: PU, party: schema.parties })
+    .from(PU)
+    .innerJoin(schema.parties, eq(schema.parties.id, PU.partyId))
+    .where(and(eq(PU.id, id), eq(PU.shopId, shopId)));
+  if (!row) return null;
+  const items = await db.select().from(schema.purchaseItems).where(eq(schema.purchaseItems.purchaseId, id));
+  const payments = await db
+    .select()
+    .from(schema.cashEntries)
+    .where(and(eq(schema.cashEntries.shopId, shopId), eq(schema.cashEntries.refId, id), eq(schema.cashEntries.kind, "purchase")));
+  return { ...row, items, payments };
+}

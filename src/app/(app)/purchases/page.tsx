@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { requireCtx } from "@/lib/auth";
+import { listPurchases } from "@/server/purchases";
+import { dateText, tk, toBn } from "@/lib/format";
+import { PageBody, PageHeader, Empty, Stat } from "@/components/page";
+import { DateFilter, readRange } from "@/components/date-filter";
+
+export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; q?: string }> }) {
+  const ctx = await requireCtx("purchase");
+  const sp = await searchParams;
+  const { from, to } = readRange(sp);
+  const list = await listPurchases(ctx.shop.id, { from, to, q: sp.q, limit: 200 });
+  return (
+    <>
+      <PageHeader title="কেনা" actions={<Link href="/purchases/new" className="btn-primary">+ নতুন কেনা</Link>} />
+      <PageBody className="space-y-4">
+        <DateFilter from={from} to={to}>
+          <input name="q" defaultValue={sp.q} placeholder="সাপ্লায়ার" className="input w-40" />
+        </DateFilter>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="কেনা" value={`${toBn(list.count)}টা`} />
+          <Stat label="মোট" value={tk(list.total)} />
+          <Stat label="দেনা হয়েছে" value={tk(list.due)} tone={list.due ? "bad" : "default"} />
+        </div>
+        {list.rows.length === 0 ? (
+          <Empty>এই সময়ে কোনো কেনা নেই</Empty>
+        ) : (
+          <div className="card overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>নং</th><th>তারিখ</th><th>সাপ্লায়ার</th><th className="text-right">মোট</th><th className="text-right">দেনা</th></tr></thead>
+              <tbody>
+                {list.rows.map(({ pur: p, party }) => (
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td><Link href={`/purchases/${p.id}`} className="font-medium text-brand-700">#{toBn(p.billNo)}</Link>{p.supplierBillNo && <div className="text-xs text-slate-500">মেমো {p.supplierBillNo}</div>}</td>
+                    <td className="whitespace-nowrap">{dateText(p.date)}</td>
+                    <td>{party}</td>
+                    <td className="text-right">{tk(p.total)}</td>
+                    <td className="text-right">{p.due > 0 ? <span className="text-red-600">{tk(p.due)}</span> : <span className="text-slate-400">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </PageBody>
+    </>
+  );
+}

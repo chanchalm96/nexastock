@@ -3,7 +3,7 @@
 import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import type { ShopSettings } from "@/db/schema";
-import { addCategoryAction, addFieldAction, deleteCategoryAction, saveShopAction, updateFieldAction } from "./actions";
+import { addCategoryAction, addFieldAction, deleteCategoryAction, saveLogoAction, saveShopAction, updateFieldAction } from "./actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -35,6 +35,8 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
             settings: {
               printSize: fd.get("printSize") as ShopSettings["printSize"],
               invoiceFooter: String(fd.get("invoiceFooter") ?? ""),
+              invoiceTerms: String(fd.get("invoiceTerms") ?? "").slice(0, 600),
+              showSignature: fd.get("showSignature") === "on",
             },
           }),
         );
@@ -66,6 +68,14 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
           <label className="label">রসিদের নিচের লেখা</label>
           <input name="invoiceFooter" className="input" defaultValue={shop.settings.invoiceFooter ?? ""} placeholder="যেমন: বিক্রিত মাল ফেরত নেওয়া হয় না" />
         </div>
+        <div className="sm:col-span-2">
+          <label className="label">রসিদে শর্ত (ঐচ্ছিক, প্রতি লাইনে একটা)</label>
+          <textarea name="invoiceTerms" className="input min-h-20" maxLength={600} defaultValue={shop.settings.invoiceTerms ?? ""} placeholder={"যেমন: ওয়ারেন্টি ৬ মাস\nভাঙা মাল ফেরত হবে না"} />
+        </div>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="showSignature" defaultChecked={!!shop.settings.showSignature} className="h-4 w-4" />
+          রসিদের নিচে স্বাক্ষরের জায়গা রাখুন (কাস্টমার ও দোকান)
+        </label>
       </div>
       {note}
       <button className="btn-primary" disabled={pending}>{pending ? "সেভ হচ্ছে..." : "সেভ"}</button>
@@ -179,6 +189,80 @@ export function CategoriesForm({ categories }: { categories: { id: string; name:
         <button className="btn-secondary" disabled={pending}>যোগ করুন</button>
       </form>
       <div className="mt-2">{note}</div>
+    </div>
+  );
+}
+
+// রসিদের লোগো: ব্রাউজারেই ছোট করে (সর্বোচ্চ ৩০০ পিক্সেল) সার্ভারে পাঠানো হয়
+export function LogoForm({ logo }: { logo: string | null }) {
+  const { pending, go, note } = useAction();
+  const [preview, setPreview] = useState<string | null>(logo);
+
+  async function shrink(file: File): Promise<string> {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      await new Promise((ok, bad) => {
+        img.onload = ok;
+        img.onerror = bad;
+        img.src = url;
+      });
+      const scale = Math.min(1, 300 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#fff"; // থার্মাল প্রিন্টারে স্বচ্ছ অংশ সাদা থাকুক
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const png = c.toDataURL("image/png");
+      return png.length < 150_000 ? png : c.toDataURL("image/jpeg", 0.85);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="font-semibold">রসিদের লোগো</div>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white">
+          {preview ? <img src={preview} alt="লোগো" className="max-h-20 max-w-20 object-contain" /> : <span className="text-xs text-slate-400">লোগো নেই</span>}
+        </div>
+        <div className="space-y-2">
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="block text-sm"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try {
+                const data = await shrink(f);
+                setPreview(data);
+                go(() => saveLogoAction(data), "লোগো সেভ হয়েছে");
+              } catch {
+                go(async () => ({ ok: false, error: "ছবিটা পড়া যায়নি, PNG বা JPG দিন" }));
+              }
+            }}
+          />
+          {preview && (
+            <button
+              type="button"
+              className="text-sm text-red-600 underline"
+              disabled={pending}
+              onClick={() => {
+                setPreview(null);
+                go(() => saveLogoAction(null), "লোগো সরানো হয়েছে");
+              }}
+            >
+              লোগো সরান
+            </button>
+          )}
+          <p className="text-xs text-slate-500">সাদা-কালো সহজ লোগো থার্মাল রসিদে সবচেয়ে ভালো আসে।</p>
+        </div>
+      </div>
+      {pending ? <p className="text-sm text-slate-500">সেভ হচ্ছে...</p> : note}
     </div>
   );
 }

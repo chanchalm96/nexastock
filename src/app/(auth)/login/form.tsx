@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { loginAction } from "../actions";
 
 export function LoginForm() {
@@ -16,6 +17,7 @@ export function LoginForm() {
         <input id="password" name="password" type="password" className="input" autoComplete="current-password" required />
       </div>
       {state?.error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{state.error}</p>}
+      <div className="text-right text-sm"><Link href="/forgot" className="text-brand-700 underline">পাসওয়ার্ড ভুলে গেছেন?</Link></div>
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? "অপেক্ষা করুন..." : "লগইন"}
       </button>

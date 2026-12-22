@@ -36,6 +36,13 @@
       "when": 1797949551146,
       "tag": "0004_purchase_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797969997301,
+      "tag": "0005_recovery_logo",
+      "breakpoints": true
     }
   ]
 }

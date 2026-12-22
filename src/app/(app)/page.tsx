@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasRecoveryCode } from "@/server/recovery";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { dashboard, salesSummary } from "@/server/reports";
@@ -12,6 +13,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ctx = await requireCtx();
   const sp = await searchParams;
   const full = can(ctx.role, "reports");
+  const needCode = ctx.role === "owner" && !(await hasRecoveryCode(ctx.user.id));
 
   const quick = (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -33,6 +35,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       )}
       {sp.denied && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">ওই পেজ দেখার অনুমতি আপনার নেই।</p>}
+      {needCode && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          পাসওয়ার্ড ভুলে গেলে নিজে ফেরত পেতে একটা রিকভারি কোড বানিয়ে লিখে রাখুন। <Link href="/account" className="font-medium underline">এখনই বানান</Link>
+        </p>
+      )}
     </>
   );
 

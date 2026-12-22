@@ -45,6 +45,8 @@ export const shops = pgTable("shops", {
 export type ShopSettings = {
   printSize?: "58mm" | "80mm" | "a4";
   invoiceFooter?: string;
+  invoiceTerms?: string; // রসিদে শর্ত (কয়েক লাইন)
+  showSignature?: boolean; // রসিদে স্বাক্ষরের জায়গা
   banglaDigits?: boolean;
   paymentMethods?: string[];
 };
@@ -54,7 +56,16 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   phone: text("phone").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  // পাসওয়ার্ড ভুলে গেলে নিজে ফেরত পাওয়ার কোড (bcrypt হ্যাশ); একবার ব্যবহারে মুছে যায়
+  recoveryHash: text("recovery_hash"),
   createdAt: createdAt(),
+});
+
+// রসিদের লোগো আলাদা টেবিলে, যাতে প্রতিটা পেজে দোকানের তথ্যের সাথে ছবি না আসে
+export const shopLogos = pgTable("shop_logos", {
+  shopId: uuid("shop_id").primaryKey().references(() => shops.id, { onDelete: "cascade" }),
+  data: text("data").notNull(), // data:image/...;base64 (ছোট করা, সর্বোচ্চ ~১৫০ KB)
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const shopMembers = pgTable(

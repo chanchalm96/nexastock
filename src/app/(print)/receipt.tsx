@@ -13,6 +13,7 @@ export type ReceiptData = {
   rows: [string, number, ("bold" | "warn")?][];
   note?: string | null;
   seller?: string | null;
+  logo?: string | null;
 };
 
 // থার্মাল (৫৮/৮০ মিমি) বা A4 রসিদ
@@ -28,6 +29,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
       `}</style>
       <div className="mx-auto bg-white text-black" style={{ width, fontSize: thermal ? (size === "58mm" ? "11px" : "12px") : "14px", lineHeight: 1.35 }}>
         <div className="text-center">
+          {r.logo && <img src={r.logo} alt="" className="mx-auto mb-1 object-contain" style={{ maxHeight: thermal ? "60px" : "80px", maxWidth: "70%" }} />}
           <div style={{ fontSize: thermal ? "16px" : "22px" }} className="font-bold">{r.shop.name}</div>
           {r.shop.address && <div>{r.shop.address}</div>}
           {r.shop.phone && <div>ফোন: {toBn(r.shop.phone)}</div>}
@@ -72,6 +74,22 @@ export function Receipt({ r }: { r: ReceiptData }) {
           ))}
         </div>
         {r.note && <div className="mt-1">নোট: {r.note}</div>}
+        {r.shop.settings.invoiceTerms?.trim() && (
+          <div className="mt-2 border-t border-dashed border-black pt-1" style={{ fontSize: thermal ? "10px" : "12px" }}>
+            <div className="font-semibold">শর্ত</div>
+            {r.shop.settings.invoiceTerms
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .map((l, k) => <div key={k}>• {l}</div>)}
+          </div>
+        )}
+        {r.shop.settings.showSignature && (
+          <div className="mt-8 flex justify-between gap-4" style={{ fontSize: thermal ? "10px" : "12px" }}>
+            <div className="flex-1 border-t border-black pt-0.5 text-center">কাস্টমারের স্বাক্ষর</div>
+            <div className="flex-1 border-t border-black pt-0.5 text-center">দোকানের স্বাক্ষর</div>
+          </div>
+        )}
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
           {r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
           <div>ধন্যবাদ, আবার আসবেন</div>

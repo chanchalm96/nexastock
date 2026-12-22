@@ -1,13 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createSession, destroySession, hashPassword, verifyPassword } from "@/lib/auth";
 import { createShop } from "@/lib/shop";
 import { normalizePhone } from "@/lib/format";
 import { BUSINESS_TYPES } from "@/lib/business-types";
 import { clearLoginFails, loginBlocked, noteLoginFail } from "@/lib/login-limit";
+import { resetWithRecoveryCode } from "@/server/recovery";
+import { ActionError } from "@/server/errors";
 
 // নম্বর না থাকলেও একই সময় লাগুক, যাতে কোন নম্বরে অ্যাকাউন্ট আছে বোঝা না যায়
 const DUMMY_HASH = "$2b$10$mcWegNNWr7zI8Eo.q2dGv.HG47EmCzxsZsiituEBLiuYcwPaVo8mG";
@@ -72,4 +74,34 @@ export async function signupAction(_: FormState, form: FormData): Promise<FormSt
 export async function logoutAction() {
   await destroySession();
   redirect("/login");
+}
+
+// পাসওয়ার্ড ভুলে গেলে: মোবাইল নম্বর + রিকভারি কোড দিয়ে নতুন পাসওয়ার্ড
+export async function forgotAction(_: FormState, form: FormData): Promise<FormState> {
+  const phone = normalizePhone(String(form.get("phone") ?? ""));
+  const code = String(form.get("code") ?? "");
+  const password = String(form.get("password") ?? "");
+  if (!phone) return { error: "সঠিক মোবাইল নম্বর দিন (০১ দিয়ে শুরু, ১১ অঙ্ক)" };
+  if (password !== String(form.get("again") ?? "")) return { error: "নতুন পাসওয়ার্ড দুইবার একই হয়নি" };
+  const key = `recovery:${phone}`;
+  if (loginBlocked(key)) return { error: "অনেকবার ভুল কোড দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।" };
+  let user;
+  try {
+    user = await resetWithRecoveryCode(phone, code, password);
+  } catch (e) {
+    if (e instanceof ActionError) {
+      noteLoginFail(key);
+      return { error: e.message };
+    }
+    throw e;
+  }
+  clearLoginFails(key);
+  const [active] = await db
+    .select({ shopId: schema.shopMembers.shopId })
+    .from(schema.shopMembers)
+    .where(and(eq(schema.shopMembers.userId, user.id), eq(schema.shopMembers.active, true)))
+    .limit(1);
+  if (!active) return { error: "পাসওয়ার্ড বদলেছে, কিন্তু এই নম্বরে কোনো চালু দোকান নেই।" };
+  await createSession(user.id, active.shopId);
+  redirect("/account?recovered=1");
 }

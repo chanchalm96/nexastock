@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as products from "@/server/products";
 import { updateShop } from "@/server/settings";
+import { setLogo } from "@/server/logo";
 import type { ShopSettings } from "@/db/schema";
 
 async function actor() {
@@ -42,6 +43,13 @@ export async function addCategoryAction(name: string) {
 export async function deleteCategoryAction(id: string) {
   return run(async () => {
     await products.deleteCategory(await actor(), id);
+    revalidatePath("/settings");
+  });
+}
+
+export async function saveLogoAction(data: string | null) {
+  return run(async () => {
+    await setLogo(await actor(), data);
     revalidatePath("/settings");
   });
 }

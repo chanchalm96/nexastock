@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
-import { ActionError } from "./errors";
+import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger } from "./ledger";
 import { changeStock } from "./products";
 import type { Actor } from "./types";
@@ -49,7 +49,7 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
   // বিলের ছাড় প্রতিটা আইটেমের কেনা দামে ভাগ করে দেওয়া, যাতে লাভের হিসাব ঠিক থাকে
   const factor = subtotal ? total / subtotal : 1;
 
-  return db.transaction(async (tx) => {
+  return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(PU).where(and(eq(PU.shopId, actor.shopId), eq(PU.clientKey, input.clientKey)));
     if (dup) return dup;
     const [party] = await tx
@@ -127,7 +127,7 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
       await postLedger(tx, actor, { partyId: party.id, date, kind: "purchase", amount: -due, refId: pur.id, note: `কেনা #${billNo}` });
     }
     return pur;
-  });
+  }));
 }
 
 // কেনা বাতিল: স্টক কমে, গড় কেনা দাম আগের মতো হয়, টাকা ফেরত আসে, সাপ্লায়ারের দেনা কমে।

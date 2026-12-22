@@ -3,7 +3,7 @@ import { db, schema, type Tx } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
-import { ActionError } from "./errors";
+import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger } from "./ledger";
 import { changeStock } from "./products";
 import type { Actor } from "./types";
@@ -38,7 +38,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
   const t = computeSale(input);
   if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError("ছাড় বিলের চেয়ে বেশি হতে পারে না");
 
-  return db.transaction(async (tx) => {
+  return onceMoreIfClash(() => db.transaction(async (tx) => {
     // একই ফর্ম দুইবার পাঠালে আগেরটাই ফেরত দাও
     const [dup] = await tx.select().from(S).where(and(eq(S.shopId, actor.shopId), eq(S.clientKey, input.clientKey)));
     if (dup) return { sale: dup, change: t.change, duplicate: true };
@@ -74,8 +74,8 @@ export async function createSale(actor: Actor, input: SaleInput) {
         partyId,
         customerName: input.customerName?.trim() || null,
         subtotal: t.subtotal,
-        discount: Math.max(0, input.discount ?? 0),
-        deliveryFee: Math.max(0, input.deliveryFee ?? 0),
+        discount: Math.max(0, Math.round(input.discount ?? 0)),
+        deliveryFee: Math.max(0, Math.round(input.deliveryFee ?? 0)),
         total: t.total,
         paid: t.paid,
         due: t.due,
@@ -126,7 +126,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
       await postLedger(tx, actor, { partyId, date, kind: "sale", amount: t.due, refId: sale.id, note: `বিক্রি #${invoiceNo}` });
     }
     return { sale, change: t.change, duplicate: false };
-  });
+  }));
 }
 
 // বিক্রি বাতিল: স্টক, টাকা আর বাকি উল্টো এন্ট্রি দিয়ে ফেরত

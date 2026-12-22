@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { normalizePhone, todayDhaka } from "@/lib/format";
 import { partySearchText, searchWhere } from "@/lib/search";
 import { nextNumber } from "@/lib/counters";
-import { ActionError } from "./errors";
+import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, postCash, postLedger } from "./ledger";
 import type { Actor } from "./types";
 
@@ -129,7 +129,7 @@ export async function recordPartyPayment(
   const discount = Math.max(0, Math.round(input.discount ?? 0));
   if (amount < 0 || amount + discount <= 0) throw new ActionError("টাকার অংক লিখুন");
   const date = isDate(input.date) ? input.date : todayDhaka();
-  return db.transaction(async (tx) => {
+  return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx
       .select()
       .from(schema.partyPayments)
@@ -178,7 +178,7 @@ export async function recordPartyPayment(
       partyId: party.id,
     });
     return pay;
-  });
+  }));
 }
 
 export async function listPartyPayments(shopId: string, o: { partyId?: string; from?: string; to?: string; limit?: number } = {}) {

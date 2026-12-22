@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
-import { ActionError } from "./errors";
+import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash } from "./ledger";
 import type { Actor } from "./types";
 
@@ -27,7 +27,7 @@ export async function createExpense(
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new ActionError("টাকার অংক লিখুন");
   const date = isDate(input.date) ? input.date : todayDhaka();
-  return db.transaction(async (tx) => {
+  return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(E).where(and(eq(E.shopId, actor.shopId), eq(E.clientKey, input.clientKey)));
     if (dup) return dup;
     let categoryId: string | null = null;
@@ -54,7 +54,7 @@ export async function createExpense(
       .returning();
     await postCash(tx, actor, { date, method: e.method, direction: "out", amount, kind: "expense", refId: e.id, note: e.note ?? undefined });
     return e;
-  });
+  }));
 }
 
 // খরচ বাতিল: টাকা আবার ক্যাশে ফেরত আসে (উল্টো এন্ট্রি), খরচটা তালিকায় কাটা দাগে থাকে

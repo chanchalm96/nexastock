@@ -108,3 +108,29 @@ test("সাপ্লায়ারের দেনা শোধ", async () => 
   assert.equal((await getParty(actor.shopId, s.id))!.balance, -600000);
   assert.equal(await cashTotal(actor.shopId, "bank"), -400000);
 });
+
+test("একই client_key দিয়ে একসাথে দুইবার পাঠালে একটাই বিক্রি", async () => {
+  const { actor } = await newShop();
+  const p = await createProduct(actor, { name: "বল্টু", salePrice: 1000, openingStock: 10 });
+  const input = { clientKey: randomUUID(), items: [{ productId: p.id, qty: 1, price: 1000 }], discount: 12.4, payments: [{ method: "cash", amount: 1000 }] };
+  const [a, b] = await Promise.all([createSale(actor, input), createSale(actor, input)]);
+  assert.equal(a.sale.id, b.sale.id);
+  assert.equal(a.sale.discount, 12);
+  assert.equal((await getProduct(actor.shopId, p.id))!.stock, 9);
+});
+
+test("বিলে ছাড় থাকলে ফেরতের টাকাও সেই অনুপাতে, একই লাইন দুইবার দিলে সীমা মানা হয়", async () => {
+  const { actor } = await newShop();
+  const p = await createProduct(actor, { name: "ব্রেক প্যাড", salePrice: 50000, purchasePrice: 30000, openingStock: 10 });
+  // ২টা ৫০০ করে = ১,০০০, বিলে ১০০ ছাড় => ৯০০
+  const { sale } = await createSale(actor, { clientKey: randomUUID(), items: [{ productId: p.id, qty: 2, price: 50000 }], discount: 10000, payments: [{ method: "cash", amount: 90000 }] });
+  const full = (await getSale(actor.shopId, sale.id))!;
+  const si = full.items[0];
+  await assert.rejects(
+    createSaleReturn(actor, { clientKey: randomUUID(), saleId: sale.id, items: [{ saleItemId: si.id, productId: p.id, qty: 2, price: 0 }, { saleItemId: si.id, productId: p.id, qty: 1, price: 0 }], refund: 0 }),
+    /সর্বোচ্চ/,
+  );
+  const ret = await createSaleReturn(actor, { clientKey: randomUUID(), saleId: sale.id, items: [{ saleItemId: si.id, productId: p.id, qty: 2, price: 0 }], refund: 90000 });
+  assert.equal(ret.total, 90000);
+  assert.equal((await getProduct(actor.shopId, p.id))!.stock, 10);
+});

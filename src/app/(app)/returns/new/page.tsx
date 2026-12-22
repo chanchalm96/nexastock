@@ -24,7 +24,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
           party: s.party ? { id: s.party.id, name: s.party.name, phone: s.party.phone, balance: s.party.balance, type: s.party.type } : null,
           items: s.items
             .filter((i) => i.productId && i.qty > i.returnedQty)
-            .map((i) => ({ saleItemId: i.id, productId: i.productId!, name: i.name, unit: i.unit, left: i.qty - i.returnedQty, price: Math.round(i.total / i.qty) })),
+            .map((i) => ({ saleItemId: i.id, productId: i.productId!, name: i.name, unit: i.unit, left: i.qty - i.returnedQty, price: Math.round((i.total * billFactor(s!.sale)) / i.qty) })),
         }
       : null;
 
@@ -46,4 +46,9 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
       </PageBody>
     </>
   );
+}
+
+// বিলে ছাড় থাকলে ফেরতের দামও সেই অনুপাতে (সার্ভারও একই হিসাব করে)
+function billFactor(sale: { subtotal: number; discount: number }) {
+  return sale.subtotal > 0 ? Math.min(1, Math.max(0, (sale.subtotal - sale.discount) / sale.subtotal)) : 1;
 }

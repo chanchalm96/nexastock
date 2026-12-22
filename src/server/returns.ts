@@ -2,9 +2,10 @@ import { and, desc, eq, inArray, sql, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
-import { ActionError } from "./errors";
+import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger } from "./ledger";
 import { changeStock } from "./products";
+import { newAvgCost } from "./purchases";
 import type { Actor } from "./types";
 
 const R = schema.saleReturns;
@@ -26,7 +27,7 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
   if (!items.length) throw new ActionError("কোন মাল ফেরত হচ্ছে সেটা দিন");
   const date = isDate(input.date) ? input.date : todayDhaka();
 
-  return db.transaction(async (tx) => {
+  return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(R).where(and(eq(R.shopId, actor.shopId), eq(R.clientKey, input.clientKey)));
     if (dup) return dup;
 
@@ -58,9 +59,13 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
     const prods = await tx
       .select()
       .from(schema.products)
-      .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)));
+      .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
+      .for("update");
     const byId = new Map(prods.map((p) => [p.id, p]));
 
+    // বিলে ছাড় থাকলে ফেরতের দামও সেই অনুপাতে কম (ডেলিভারি চার্জ ফেরত হয় না)
+    const billFactor = sale && sale.subtotal > 0 ? Math.min(1, Math.max(0, (sale.subtotal - sale.discount) / sale.subtotal)) : 1;
+    const taken = new Map<string, number>(); // একই লাইন দুইবার এলে মোট হিসাব
     let total = 0;
     let costTotal = 0;
     const lines = items.map((i) => {
@@ -71,11 +76,17 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
       if (sale) {
         const si = i.saleItemId ? saleItems.get(i.saleItemId) : undefined;
         if (!si || si.productId !== p.id) throw new ActionError(`"${p.name}" এই ইনভয়েসে নেই`);
-        const left = si.qty - si.returnedQty;
-        if (i.qty > left + 1e-9) throw new ActionError(`"${p.name}" সর্বোচ্চ ${left}টা ফেরত নেওয়া যায়`);
+        const left = si.qty - si.returnedQty - (taken.get(si.id) ?? 0);
+        if (i.qty > left + 1e-9) throw new ActionError(`"${p.name}" সর্বোচ্চ ${Math.max(0, left)}টা ফেরত নেওয়া যায়`);
+        taken.set(si.id, (taken.get(si.id) ?? 0) + i.qty);
         unitCost = si.unitCost;
-        // লাইনে ছাড় থাকলে ফেরতের দামও সেই অনুপাতে
-        price = Math.round(si.total / si.qty);
+        // লাইনে বা বিলে ছাড় থাকলে ফেরতের দামও সেই অনুপাতে
+        const unit = (si.total * billFactor) / si.qty;
+        price = Math.round(unit);
+        const lt = Math.round(i.qty * unit);
+        total += lt;
+        costTotal += Math.round(i.qty * unitCost);
+        return { i, p, price, unitCost, total: lt };
       }
       const lt = Math.round(i.qty * price);
       total += lt;
@@ -122,7 +133,12 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
 
     for (const l of lines) {
       if (!l.p.isService) {
+        // ফেরত আসা মাল তার কেনা দামে স্টকে ঢোকে, তাই গড় কেনা দামও সেই হিসাবে
+        const cur = byId.get(l.p.id)!;
+        const avg = newAvgCost(cur.stock, cur.avgCost, l.i.qty, l.unitCost);
+        if (avg !== cur.avgCost) await tx.update(schema.products).set({ avgCost: avg }).where(eq(schema.products.id, cur.id));
         await changeStock(tx, actor, { productId: l.p.id, qty: l.i.qty, kind: "sale_return", refId: ret.id, unitCost: l.unitCost });
+        byId.set(cur.id, { ...cur, stock: cur.stock + l.i.qty, avgCost: avg });
       }
       if (sale && l.i.saleItemId) {
         await tx
@@ -142,7 +158,7 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
       await postLedger(tx, actor, { partyId, date, kind: "sale_return", amount: -dueAdjusted, refId: ret.id, note: `ফেরত #${returnNo}` });
     }
     return ret;
-  });
+  }));
 }
 
 export async function listReturns(shopId: string, o: { from?: string; to?: string; limit?: number } = {}) {

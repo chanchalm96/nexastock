@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { parseMoney } from "@/lib/format";
@@ -35,7 +36,7 @@ export function AdjustForm() {
         disabled={pending || !parseMoney(amount)}
         onClick={() =>
           start(async () => {
-            const r = await adjustCashAction({ direction, method, amount: parseMoney(amount), note });
+            const r = await safe(adjustCashAction({ direction, method, amount: parseMoney(amount), note }));
             if (!r.ok) return setMsg({ ok: false, text: r.error });
             setMsg({ ok: true, text: "সেভ হয়েছে" });
             setAmount("");

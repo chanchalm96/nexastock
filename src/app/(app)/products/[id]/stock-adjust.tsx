@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import { parseQty, qtyText } from "@/lib/format";
 import { adjustStockAction, setActiveAction } from "../actions";
@@ -23,7 +24,7 @@ export function StockAdjust({ id, stock, unit }: { id: string; stock: number; un
         disabled={pending || value.trim() === ""}
         onClick={() =>
           start(async () => {
-            const r = await adjustStockAction(id, parseQty(value), note);
+            const r = await safe(adjustStockAction(id, parseQty(value), note));
             setMsg(r.ok ? { ok: true, text: "স্টক ঠিক করা হয়েছে" } : { ok: false, text: r.error });
             if (r.ok) {
               setValue("");
@@ -47,7 +48,7 @@ export function ActiveToggle({ id, active }: { id: string; active: boolean }) {
       onClick={() => {
         if (active && !confirm("প্রোডাক্টটা তালিকা থেকে লুকানো হবে। আগের বিক্রির হিসাব থেকে যাবে। ঠিক আছে?")) return;
         start(async () => {
-          await setActiveAction(id, !active);
+          await safe(setActiveAction(id, !active));
           location.reload();
         });
       }}

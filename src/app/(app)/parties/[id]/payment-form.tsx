@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moneyInput, parseMoney, tk, toBn, todayDhaka } from "@/lib/format";
-import { uuid } from "@/lib/api-client";
+import { uuid, safe } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { recordPaymentAction } from "../actions";
 
@@ -44,7 +44,7 @@ export function PaymentForm({ partyId, type, balance, canBackdate }: { partyId: 
         onClick={() =>
           start(async () => {
             setMsg(null);
-            const r = await recordPaymentAction({ clientKey: key, partyId, amount: parseMoney(amount), discount: parseMoney(discount), method, date, note });
+            const r = await safe(recordPaymentAction({ clientKey: key, partyId, amount: parseMoney(amount), discount: parseMoney(discount), method, date, note }));
             if (!r.ok) return setMsg({ ok: false, text: r.error });
             setMsg({ ok: true, text: `সেভ হয়েছে (রসিদ #${toBn(r.data.receiptNo)})` });
             setAmount("");

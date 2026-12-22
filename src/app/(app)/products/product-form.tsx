@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moneyInput, parseMoney, parseQty } from "@/lib/format";
@@ -39,7 +40,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
   async function newCategory() {
     const name = prompt("নতুন ক্যাটাগরির নাম");
     if (!name) return;
-    const r = await addCategoryAction(name);
+    const r = await safe(addCategoryAction(name));
     if (!r.ok) return setError(r.error);
     setCats((c) => [...c, r.data].sort((a, b) => a.name.localeCompare(b.name)));
     setCategoryId(r.data.id);

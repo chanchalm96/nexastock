@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { headerKey } from "@/lib/product-columns";
@@ -145,7 +146,7 @@ export function PartyImporter() {
             onClick={() =>
               start(async () => {
                 setError(null);
-                const r = await importPartiesAction(rows);
+                const r = await safe(importPartiesAction(rows));
                 if (!r.ok) return setError(r.error);
                 setResult(`${toBn(r.data.created)}জন যোগ হয়েছে${r.data.skipped ? `, ${toBn(r.data.skipped)}টা সারি বাদ গেছে` : ""}।${r.data.errors.length ? `\n${r.data.errors.slice(0, 10).join("\n")}` : ""}`);
                 setFile(null);

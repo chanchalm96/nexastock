@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ROLE_LABELS } from "@/lib/permissions";
@@ -76,7 +77,7 @@ export function Members({ members, me, limit }: { members: Member[]; me: string;
           const form = e.currentTarget;
           const fd = new FormData(form);
           start(async () => {
-            const r = await addMemberAction({ name: String(fd.get("name")), phone: String(fd.get("phone")), password: String(fd.get("password") ?? ""), role: fd.get("role") as Role });
+            const r = await safe(addMemberAction({ name: String(fd.get("name")), phone: String(fd.get("phone")), password: String(fd.get("password") ?? ""), role: fd.get("role") as Role }));
             if (!r.ok) return setMsg({ ok: false, text: r.error });
             setMsg({ ok: true, text: r.data.existing ? "যোগ হয়েছে। তার আগের অ্যাকাউন্টের পাসওয়ার্ড দিয়েই লগইন করবেন।" : "যোগ হয়েছে। মোবাইল নম্বর আর পাসওয়ার্ড তাকে জানিয়ে দিন।" });
             form.reset();

@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { parseMoney } from "@/lib/format";
@@ -26,12 +27,12 @@ export function PartyForm({ initial, defaultType = "customer", allowSupplier }: 
         start(async () => {
           const data = { type, name: String(fd.get("name")), phone: String(fd.get("phone") ?? ""), address: String(fd.get("address") ?? "") };
           if (initial) {
-            const r = await updatePartyAction(initial.id, data);
+            const r = await safe(updatePartyAction(initial.id, data));
             if (!r.ok) return setError(r.error);
             setOk(true);
             router.refresh();
           } else {
-            const r = await createPartyAction({ ...data, opening: parseMoney(String(fd.get("opening") ?? "")) });
+            const r = await safe(createPartyAction({ ...data, opening: parseMoney(String(fd.get("opening") ?? "")) }));
             if (!r.ok) return setError(r.error);
             router.push(`/parties/${r.data.id}`);
           }

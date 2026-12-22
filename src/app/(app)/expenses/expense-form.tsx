@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { parseMoney, todayDhaka } from "@/lib/format";
-import { uuid } from "@/lib/api-client";
+import { uuid, safe } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { addExpenseCategoryAction, createExpenseAction } from "./actions";
 
@@ -32,7 +32,7 @@ export function ExpenseForm({ categories }: { categories: { id: string; name: st
           onClick={async () => {
             const name = prompt("নতুন খরচের খাত");
             if (!name) return;
-            const r = await addExpenseCategoryAction(name);
+            const r = await safe(addExpenseCategoryAction(name));
             if (!r.ok) return setMsg({ ok: false, text: r.error });
             setCats([...cats, r.data]);
             setCat(r.data.id);
@@ -55,7 +55,7 @@ export function ExpenseForm({ categories }: { categories: { id: string; name: st
         disabled={pending || !parseMoney(amount)}
         onClick={() =>
           start(async () => {
-            const r = await createExpenseAction({ clientKey: key, categoryId: cat || null, amount: parseMoney(amount), method, date, note });
+            const r = await safe(createExpenseAction({ clientKey: key, categoryId: cat || null, amount: parseMoney(amount), method, date, note }));
             if (!r.ok) return setMsg({ ok: false, text: r.error });
             setMsg({ ok: true, text: "খরচ সেভ হয়েছে" });
             setAmount("");

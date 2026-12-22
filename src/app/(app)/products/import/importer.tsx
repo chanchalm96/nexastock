@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { BASE_COLUMNS, headerKey, type BaseColumn } from "@/lib/product-columns";
@@ -82,7 +83,7 @@ export function Importer({ fields }: { fields: Field[] }) {
       const CHUNK = 500;
       for (let i = 0; i < rows.length; i += CHUNK) {
         setProgress(`${toBn(Math.min(i + CHUNK, rows.length))} / ${toBn(rows.length)} সারি...`);
-        const r = await importAction(rows.slice(i, i + CHUNK));
+        const r = await safe(importAction(rows.slice(i, i + CHUNK)));
         if (!r.ok) {
           setProgress(null);
           return setError(`${toBn(i)}টা সারির পর থেমে গেছে: ${r.error}`);

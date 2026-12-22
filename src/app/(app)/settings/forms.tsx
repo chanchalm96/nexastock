@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import type { ShopSettings } from "@/db/schema";
 import { addCategoryAction, addFieldAction, deleteCategoryAction, saveShopAction, updateFieldAction } from "./actions";
@@ -112,7 +113,7 @@ export function FieldsForm({ fields }: { fields: Field[] }) {
           const form = e.currentTarget;
           const options = String(fd.get("options") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
           go(async () => {
-            const r = await addFieldAction({ label: String(fd.get("label")), type: type as "text", searchable: fd.get("searchable") === "on", options });
+            const r = await safe(addFieldAction({ label: String(fd.get("label")), type: type as "text", searchable: fd.get("searchable") === "on", options }));
             if (r.ok) form.reset();
             return r;
           }, "ঘর যোগ হয়েছে");
@@ -168,7 +169,7 @@ export function CategoriesForm({ categories }: { categories: { id: string; name:
           const form = e.currentTarget;
           const name = String(new FormData(form).get("name"));
           go(async () => {
-            const r = await addCategoryAction(name);
+            const r = await safe(addCategoryAction(name));
             if (r.ok) form.reset();
             return r;
           }, "যোগ হয়েছে");

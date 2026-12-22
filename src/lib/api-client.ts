@@ -33,3 +33,12 @@ export function uuid(): string {
     (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16),
   );
 }
+
+// সার্ভার অ্যাকশন ডাকার সময় নেট কেটে গেলে পেজ ভেঙে না পড়ে, ব্যবহারকারী বার্তা দেখে আর আবার চেষ্টা করতে পারে
+export async function safe<T>(p: Promise<{ ok: true; data: T } | { ok: false; error: string }>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  try {
+    return await p;
+  } catch {
+    return { ok: false, error: "নেট সংযোগে সমস্যা, সেভ হয়েছে কিনা নিশ্চিত নয়। আবার চেষ্টা করুন, দুইবার সেভ হবে না।" };
+  }
+}

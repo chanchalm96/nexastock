@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import { changePasswordAction } from "../users/actions";
 
@@ -15,7 +16,7 @@ export function PasswordForm() {
         const fd = new FormData(form);
         if (fd.get("next") !== fd.get("again")) return setMsg({ ok: false, text: "নতুন পাসওয়ার্ড দুইবার একই হয়নি" });
         start(async () => {
-          const r = await changePasswordAction(String(fd.get("current")), String(fd.get("next")));
+          const r = await safe(changePasswordAction(String(fd.get("current")), String(fd.get("next"))));
           setMsg(r.ok ? { ok: true, text: "পাসওয়ার্ড বদলেছে। অন্য সব ফোন/কম্পিউটার থেকে লগআউট হয়ে গেছে।" } : { ok: false, text: r.error });
           if (r.ok) form.reset();
         });

@@ -1,5 +1,6 @@
 "use client";
 
+import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS } from "@/lib/plans";
@@ -23,7 +24,7 @@ export function RecordForm({ shopId }: { shopId: string }) {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
         start(async () => {
-          const r = await recordSubscriptionAction({ shopId, plan, months: Number(months), amount: parseMoney(amount), method: String(fd.get("method") ?? ""), reference: String(fd.get("reference") ?? "") });
+          const r = await safe(recordSubscriptionAction({ shopId, plan, months: Number(months), amount: parseMoney(amount), method: String(fd.get("method") ?? ""), reference: String(fd.get("reference") ?? "") }));
           if (!r.ok) return setMsg(r.error);
           setOpen(false);
           router.refresh();

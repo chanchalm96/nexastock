@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { safe } from "@/lib/api-client";
 
 // বাতিলের বোতাম: আগে নিশ্চিত করে, তারপর সার্ভার অ্যাকশন চালায়
 export function VoidButton({
@@ -9,7 +10,7 @@ export function VoidButton({
   confirmText,
   small,
 }: {
-  action: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  action: () => Promise<{ ok: true; data: unknown } | { ok: false; error: string }>;
   label: string;
   confirmText: string;
   small?: boolean;
@@ -23,7 +24,7 @@ export function VoidButton({
       onClick={() => {
         if (!confirm(confirmText)) return;
         start(async () => {
-          const r = await action();
+          const r = await safe(action());
           if (!r.ok) alert(r.error);
         });
       }}

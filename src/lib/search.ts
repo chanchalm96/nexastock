@@ -19,7 +19,7 @@ export function productSearchText(p: {
   // কোড/পার্টস নম্বরের ড্যাশ-স্পেস ছাড়া রূপও রাখি, যাতে "13101-kwp" আর "13101kwp" দুটোতেই পাওয়া যায়
   const extra = [p.code, ...attrs]
     .filter(Boolean)
-    .map((v) => String(v).replace(/[\s\-./]/g, ""));
+    .map((v) => String(v).replace(/[\-./]/g, ""));
   return norm([p.name, p.code, p.category, ...attrs, ...extra].filter(Boolean).join(" | "));
 }
 

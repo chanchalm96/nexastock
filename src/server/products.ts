@@ -1,0 +1,464 @@
+import { and, asc, desc, eq, inArray, sql, lte, isNotNull } from "drizzle-orm";
+import { db, schema, type Tx } from "@/db";
+import { productSearchText, searchWhere } from "@/lib/search";
+import { ActionError } from "./errors";
+import type { Actor } from "./types";
+
+const P = schema.products;
+
+export type ProductInput = {
+  name: string;
+  code?: string | null;
+  categoryId?: string | null;
+  unit?: string;
+  purchasePrice?: number; // পয়সা
+  salePrice?: number;
+  lowStock?: number | null;
+  attributes?: Record<string, string>;
+  isService?: boolean;
+  openingStock?: number; // শুধু নতুন প্রোডাক্টে
+};
+
+export async function getFields(shopId: string, tx: Tx | typeof db = db) {
+  return tx
+    .select()
+    .from(schema.productFields)
+    .where(and(eq(schema.productFields.shopId, shopId), eq(schema.productFields.active, true)))
+    .orderBy(asc(schema.productFields.sort), asc(schema.productFields.createdAt));
+}
+
+export async function getCategories(shopId: string) {
+  return db.select().from(schema.categories).where(eq(schema.categories.shopId, shopId)).orderBy(asc(schema.categories.name));
+}
+
+async function categoryName(tx: Tx | typeof db, shopId: string, id: string | null | undefined) {
+  if (!id) return null;
+  const [c] = await tx
+    .select({ name: schema.categories.name })
+    .from(schema.categories)
+    .where(and(eq(schema.categories.id, id), eq(schema.categories.shopId, shopId)));
+  if (!c) throw new ActionError("ক্যাটাগরি পাওয়া যায়নি");
+  return c.name;
+}
+
+function cleanAttrs(attrs: Record<string, string> | undefined, keys: string[]) {
+  const out: Record<string, string> = {};
+  for (const k of keys) {
+    const v = attrs?.[k]?.toString().trim();
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
+function validate(input: ProductInput) {
+  const name = input.name?.trim();
+  if (!name) throw new ActionError("প্রোডাক্টের নাম লিখুন");
+  if ((input.salePrice ?? 0) < 0 || (input.purchasePrice ?? 0) < 0) throw new ActionError("দাম মাইনাস হতে পারে না");
+  return { name, code: input.code?.trim() || null };
+}
+
+async function assertCodeFree(tx: Tx, shopId: string, code: string | null, exceptId?: string) {
+  if (!code) return;
+  const rows = await tx.select({ id: P.id, name: P.name }).from(P).where(and(eq(P.shopId, shopId), eq(P.code, code)));
+  const other = rows.find((r) => r.id !== exceptId);
+  if (other) throw new ActionError(`এই কোড আগেই "${other.name}" প্রোডাক্টে আছে`);
+}
+
+export async function createProduct(actor: Actor, input: ProductInput) {
+  const { name, code } = validate(input);
+  return db.transaction(async (tx) => {
+    await assertCodeFree(tx, actor.shopId, code);
+    const fields = await getFields(actor.shopId, tx);
+    const attributes = cleanAttrs(input.attributes, fields.map((f) => f.key));
+    const cat = await categoryName(tx, actor.shopId, input.categoryId);
+    const opening = input.isService ? 0 : Math.max(0, input.openingStock ?? 0);
+    const [p] = await tx
+      .insert(P)
+      .values({
+        shopId: actor.shopId,
+        name,
+        code,
+        categoryId: input.categoryId || null,
+        unit: input.unit?.trim() || "পিস",
+        purchasePrice: input.purchasePrice ?? 0,
+        avgCost: input.purchasePrice ?? 0,
+        salePrice: input.salePrice ?? 0,
+        lowStock: input.lowStock ?? null,
+        stock: opening,
+        attributes,
+        isService: !!input.isService,
+        searchText: productSearchText({
+          name,
+          code,
+          category: cat,
+          attributes,
+          searchableKeys: fields.filter((f) => f.searchable).map((f) => f.key),
+        }),
+      })
+      .returning();
+    if (opening) {
+      await tx.insert(schema.stockMoves).values({
+        shopId: actor.shopId,
+        productId: p.id,
+        qty: opening,
+        kind: "opening",
+        unitCost: p.avgCost,
+        userId: actor.userId,
+        note: "শুরুর স্টক",
+      });
+    }
+    return p;
+  });
+}
+
+export async function updateProduct(actor: Actor, id: string, input: ProductInput) {
+  const { name, code } = validate(input);
+  return db.transaction(async (tx) => {
+    const [old] = await tx.select().from(P).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
+    if (!old) throw new ActionError("প্রোডাক্ট পাওয়া যায়নি");
+    await assertCodeFree(tx, actor.shopId, code, id);
+    const fields = await getFields(actor.shopId, tx);
+    // বন্ধ করা ঘরের পুরোনো মান রেখে দাও, চালু ঘরগুলো নতুন মান দিয়ে বদলাও
+    const activeKeys = fields.map((f) => f.key);
+    const kept = Object.fromEntries(Object.entries(old.attributes).filter(([k]) => !activeKeys.includes(k)));
+    const attributes = { ...kept, ...cleanAttrs(input.attributes, activeKeys) };
+    const cat = await categoryName(tx, actor.shopId, input.categoryId);
+    const purchasePrice = input.purchasePrice ?? old.purchasePrice;
+    const [p] = await tx
+      .update(P)
+      .set({
+        name,
+        code,
+        categoryId: input.categoryId || null,
+        unit: input.unit?.trim() || old.unit,
+        purchasePrice,
+        // কোনো কেনা না হয়ে থাকলে গড় দামও হাতে বসানো দাম
+        avgCost: old.avgCost === 0 ? purchasePrice : old.avgCost,
+        salePrice: input.salePrice ?? old.salePrice,
+        lowStock: input.lowStock ?? null,
+        attributes,
+        isService: input.isService ?? old.isService,
+        searchText: productSearchText({
+          name,
+          code,
+          category: cat,
+          attributes,
+          searchableKeys: fields.filter((f) => f.searchable).map((f) => f.key),
+        }),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(P.id, id), eq(P.shopId, actor.shopId)))
+      .returning();
+    return p;
+  });
+}
+
+export async function setProductActive(actor: Actor, id: string, active: boolean) {
+  await db.update(P).set({ active, updatedAt: new Date() }).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
+}
+
+// স্টক গুনে নতুন সংখ্যা বসানো (হারানো, নষ্ট, গণনার পার্থক্য)
+export async function adjustStock(actor: Actor, id: string, newStock: number, note: string) {
+  if (!Number.isFinite(newStock)) throw new ActionError("সঠিক সংখ্যা দিন");
+  return db.transaction(async (tx) => {
+    const [p] = await tx
+      .select()
+      .from(P)
+      .where(and(eq(P.id, id), eq(P.shopId, actor.shopId)))
+      .for("update");
+    if (!p) throw new ActionError("প্রোডাক্ট পাওয়া যায়নি");
+    const diff = Math.round((newStock - p.stock) * 1000) / 1000;
+    if (diff === 0) return p;
+    await changeStock(tx, actor, { productId: id, qty: diff, kind: "adjust", unitCost: p.avgCost, note: note || "স্টক ঠিক করা" });
+    return { ...p, stock: newStock };
+  });
+}
+
+// স্টক বদলানোর একমাত্র পথ: stock_moves-এ লেখা আর products.stock বদলানো একসাথে
+export async function changeStock(
+  tx: Tx,
+  actor: Actor,
+  m: { productId: string; qty: number; kind: schema_StockKind; refId?: string; unitCost?: number; note?: string },
+) {
+  await tx.insert(schema.stockMoves).values({
+    shopId: actor.shopId,
+    productId: m.productId,
+    qty: m.qty,
+    kind: m.kind,
+    refId: m.refId ?? null,
+    unitCost: m.unitCost ?? 0,
+    note: m.note ?? null,
+    userId: actor.userId,
+  });
+  await tx
+    .update(P)
+    .set({ stock: sql`${P.stock} + ${m.qty}`, updatedAt: new Date() })
+    .where(and(eq(P.id, m.productId), eq(P.shopId, actor.shopId)));
+}
+type schema_StockKind = (typeof schema.stockMoves.$inferInsert)["kind"];
+
+export type ProductListOpts = {
+  q?: string;
+  categoryId?: string;
+  low?: boolean;
+  limit?: number;
+  offset?: number;
+  includeInactive?: boolean;
+};
+
+export async function listProducts(shopId: string, o: ProductListOpts = {}) {
+  const conds = [eq(P.shopId, shopId)];
+  if (!o.includeInactive) conds.push(eq(P.active, true));
+  if (o.categoryId) conds.push(eq(P.categoryId, o.categoryId));
+  if (o.low) {
+    conds.push(isNotNull(P.lowStock));
+    conds.push(lte(P.stock, sql`${P.lowStock}`));
+  }
+  const s = o.q ? searchWhere(P.searchText, o.q) : undefined;
+  if (s) conds.push(s);
+  const where = and(...conds);
+  const rows = await db
+    .select({
+      p: P,
+      category: schema.categories.name,
+    })
+    .from(P)
+    .leftJoin(schema.categories, eq(schema.categories.id, P.categoryId))
+    .where(where)
+    // নামের শুরুতে মিললে আগে দেখাও
+    .orderBy(
+      ...(o.q ? [desc(sql`(${P.name} ilike ${`${o.q.trim()}%`} or ${P.code} ilike ${`${o.q.trim()}%`})`)] : []),
+      asc(P.name),
+    )
+    .limit(o.limit ?? 50)
+    .offset(o.offset ?? 0);
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(P).where(where);
+  return { rows: rows.map((r) => ({ ...r.p, category: r.category })), count };
+}
+
+export async function getProduct(shopId: string, id: string) {
+  const [p] = await db.select().from(P).where(and(eq(P.id, id), eq(P.shopId, shopId)));
+  return p ?? null;
+}
+
+export async function stockHistory(shopId: string, productId: string, limit = 50) {
+  return db
+    .select()
+    .from(schema.stockMoves)
+    .where(and(eq(schema.stockMoves.shopId, shopId), eq(schema.stockMoves.productId, productId)))
+    .orderBy(desc(schema.stockMoves.createdAt))
+    .limit(limit);
+}
+
+export async function stockTotals(shopId: string) {
+  const [r] = await db
+    .select({
+      items: sql<number>`count(*)::int`,
+      qty: sql<number>`coalesce(sum(${P.stock}) filter (where ${P.stock} > 0), 0)::float8`,
+      value: sql<number>`coalesce(sum(round(${P.stock} * ${P.avgCost})) filter (where ${P.stock} > 0), 0)::float8`,
+      low: sql<number>`count(*) filter (where ${P.lowStock} is not null and ${P.stock} <= ${P.lowStock})::int`,
+    })
+    .from(P)
+    .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false)));
+  return r;
+}
+
+// ---------- বাড়তি ঘর ও ক্যাটাগরি ----------
+
+function slug(label: string) {
+  const ascii = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  return ascii || `f_${Date.now().toString(36)}`;
+}
+
+export async function addField(
+  actor: Actor,
+  input: { label: string; type: "text" | "number" | "date" | "select"; searchable: boolean; options?: string[] },
+) {
+  const label = input.label.trim();
+  if (!label) throw new ActionError("ঘরের নাম লিখুন");
+  const existing = await db.select().from(schema.productFields).where(eq(schema.productFields.shopId, actor.shopId));
+  if (existing.some((f) => f.label === label && f.active)) throw new ActionError("এই নামে ঘর আগেই আছে");
+  let key = slug(label);
+  while (existing.some((f) => f.key === key)) key = `${key}_${existing.length}`;
+  await db.insert(schema.productFields).values({
+    shopId: actor.shopId,
+    key,
+    label,
+    type: input.type,
+    searchable: input.searchable,
+    options: input.options?.length ? input.options : null,
+    sort: existing.length,
+  });
+}
+
+export async function updateField(
+  actor: Actor,
+  id: string,
+  input: { label?: string; searchable?: boolean; showInList?: boolean; active?: boolean },
+) {
+  const [f] = await db
+    .update(schema.productFields)
+    .set({
+      ...(input.label !== undefined ? { label: input.label.trim() } : {}),
+      ...(input.searchable !== undefined ? { searchable: input.searchable } : {}),
+      ...(input.showInList !== undefined ? { showInList: input.showInList } : {}),
+      ...(input.active !== undefined ? { active: input.active } : {}),
+    })
+    .where(and(eq(schema.productFields.id, id), eq(schema.productFields.shopId, actor.shopId)))
+    .returning();
+  if (!f) throw new ActionError("ঘর পাওয়া যায়নি");
+  if (input.searchable !== undefined || input.active !== undefined) await rebuildSearch(actor.shopId);
+}
+
+// সার্চের লেখা নতুন করে বানানো (ঘর বদলালে)
+export async function rebuildSearch(shopId: string) {
+  const fields = await getFields(shopId);
+  const keys = fields.filter((f) => f.searchable).map((f) => f.key);
+  const cats = new Map((await getCategories(shopId)).map((c) => [c.id, c.name]));
+  const rows = await db.select().from(P).where(eq(P.shopId, shopId));
+  for (const p of rows) {
+    const text = productSearchText({
+      name: p.name,
+      code: p.code,
+      category: p.categoryId ? cats.get(p.categoryId) : null,
+      attributes: p.attributes,
+      searchableKeys: keys,
+    });
+    if (text !== p.searchText) await db.update(P).set({ searchText: text }).where(eq(P.id, p.id));
+  }
+}
+
+export async function addCategory(actor: Actor, name: string) {
+  const n = name.trim();
+  if (!n) throw new ActionError("ক্যাটাগরির নাম লিখুন");
+  const [c] = await db
+    .insert(schema.categories)
+    .values({ shopId: actor.shopId, name: n })
+    .onConflictDoNothing()
+    .returning();
+  if (!c) throw new ActionError("এই নামে ক্যাটাগরি আগেই আছে");
+  return c;
+}
+
+export async function deleteCategory(actor: Actor, id: string) {
+  await db.delete(schema.categories).where(and(eq(schema.categories.id, id), eq(schema.categories.shopId, actor.shopId)));
+  await rebuildSearch(actor.shopId);
+}
+
+// ---------- Excel ইমপোর্ট ----------
+
+export type ImportRow = {
+  name: string;
+  code?: string | null;
+  category?: string | null;
+  unit?: string | null;
+  purchasePrice?: number;
+  salePrice?: number;
+  stock?: number;
+  lowStock?: number | null;
+  attributes?: Record<string, string>;
+};
+
+// কোড মিললে আপডেট (স্টক ছাড়া), না মিললে নতুন প্রোডাক্ট
+export async function importProducts(actor: Actor, rows: ImportRow[]) {
+  const result = { created: 0, updated: 0, skipped: 0, errors: [] as string[] };
+  const fields = await getFields(actor.shopId);
+  const keys = fields.map((f) => f.key);
+  const searchable = fields.filter((f) => f.searchable).map((f) => f.key);
+
+  await db.transaction(async (tx) => {
+    // ক্যাটাগরি না থাকলে বানিয়ে নাও
+    const catNames = [...new Set(rows.map((r) => r.category?.trim()).filter(Boolean) as string[])];
+    if (catNames.length) {
+      await tx
+        .insert(schema.categories)
+        .values(catNames.map((name) => ({ shopId: actor.shopId, name })))
+        .onConflictDoNothing();
+    }
+    const cats = await tx.select().from(schema.categories).where(eq(schema.categories.shopId, actor.shopId));
+    const catId = new Map(cats.map((c) => [c.name, c.id]));
+
+    const codes = rows.map((r) => r.code?.trim()).filter(Boolean) as string[];
+    const existing = codes.length
+      ? await tx.select().from(P).where(and(eq(P.shopId, actor.shopId), inArray(P.code, codes)))
+      : [];
+    const byCode = new Map(existing.map((p) => [p.code!, p]));
+    const seen = new Set<string>();
+
+    for (const [i, r] of rows.entries()) {
+      const name = r.name?.trim();
+      const code = r.code?.trim() || null;
+      if (!name) {
+        result.skipped++;
+        continue;
+      }
+      if (code && seen.has(code)) {
+        result.errors.push(`সারি ${i + 2}: কোড "${code}" ফাইলে দুইবার আছে, দ্বিতীয়টা বাদ`);
+        result.skipped++;
+        continue;
+      }
+      if (code) seen.add(code);
+      const category = r.category?.trim() || null;
+      const attributes = cleanAttrs(r.attributes, keys);
+      const searchText = productSearchText({ name, code, category, attributes, searchableKeys: searchable });
+      const old = code ? byCode.get(code) : undefined;
+      if (old) {
+        const merged = { ...old.attributes, ...attributes };
+        const oldCat = cats.find((c) => c.id === old.categoryId)?.name ?? null;
+        const text = productSearchText({ name, code, category: category ?? oldCat, attributes: merged, searchableKeys: searchable });
+        await tx
+          .update(P)
+          .set({
+            name,
+            categoryId: category ? catId.get(category) ?? null : old.categoryId,
+            unit: r.unit?.trim() || old.unit,
+            purchasePrice: r.purchasePrice || old.purchasePrice,
+            avgCost: old.avgCost || r.purchasePrice || 0,
+            salePrice: r.salePrice || old.salePrice,
+            lowStock: r.lowStock ?? old.lowStock,
+            attributes: merged,
+            searchText: text,
+            active: true,
+            updatedAt: new Date(),
+          })
+          .where(eq(P.id, old.id));
+        result.updated++;
+      } else {
+        const stock = Math.max(0, r.stock ?? 0);
+        const [p] = await tx
+          .insert(P)
+          .values({
+            shopId: actor.shopId,
+            name,
+            code,
+            categoryId: category ? catId.get(category) ?? null : null,
+            unit: r.unit?.trim() || "পিস",
+            purchasePrice: r.purchasePrice ?? 0,
+            avgCost: r.purchasePrice ?? 0,
+            salePrice: r.salePrice ?? 0,
+            stock,
+            lowStock: r.lowStock ?? null,
+            attributes,
+            searchText,
+          })
+          .returning({ id: P.id, avgCost: P.avgCost });
+        if (stock) {
+          await tx.insert(schema.stockMoves).values({
+            shopId: actor.shopId,
+            productId: p.id,
+            qty: stock,
+            kind: "opening",
+            unitCost: p.avgCost,
+            userId: actor.userId,
+            note: "Excel ইমপোর্ট",
+          });
+        }
+        result.created++;
+      }
+    }
+  });
+  return result;
+}

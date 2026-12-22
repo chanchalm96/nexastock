@@ -1,0 +1,47 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { actionCtx, run } from "@/lib/auth";
+import * as products from "@/server/products";
+import { updateShop } from "@/server/settings";
+import type { ShopSettings } from "@/db/schema";
+
+async function actor() {
+  const c = await actionCtx("settings", { write: false });
+  return { shopId: c.shop.id, userId: c.user.id };
+}
+
+export async function saveShopAction(input: { name: string; phone?: string; address?: string; settings: ShopSettings }) {
+  return run(async () => {
+    await updateShop(await actor(), input);
+    revalidatePath("/", "layout");
+  });
+}
+
+export async function addFieldAction(input: { label: string; type: "text" | "number" | "date" | "select"; searchable: boolean; options?: string[] }) {
+  return run(async () => {
+    await products.addField(await actor(), input);
+    revalidatePath("/settings");
+  });
+}
+
+export async function updateFieldAction(id: string, input: { label?: string; searchable?: boolean; showInList?: boolean; active?: boolean }) {
+  return run(async () => {
+    await products.updateField(await actor(), id, input);
+    revalidatePath("/settings");
+  });
+}
+
+export async function addCategoryAction(name: string) {
+  return run(async () => {
+    await products.addCategory(await actor(), name);
+    revalidatePath("/settings");
+  });
+}
+
+export async function deleteCategoryAction(id: string) {
+  return run(async () => {
+    await products.deleteCategory(await actor(), id);
+    revalidatePath("/settings");
+  });
+}

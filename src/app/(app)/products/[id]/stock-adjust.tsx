@@ -1,0 +1,58 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { parseQty, qtyText } from "@/lib/format";
+import { adjustStockAction, setActiveAction } from "../actions";
+
+export function StockAdjust({ id, stock, unit }: { id: string; stock: number; unit: string }) {
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="font-semibold">স্টক ঠিক করুন</div>
+      <p className="text-sm text-slate-500">গুনে দেখে আসলে কতগুলো আছে সেটা লিখুন। এখন খাতায় আছে {qtyText(stock)} {unit}।</p>
+      <div className="flex gap-2">
+        <input className="input" inputMode="decimal" placeholder="আসল সংখ্যা" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input className="input" placeholder="কারণ (নষ্ট, হারানো...)" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      {msg && <p className={`text-sm ${msg.ok ? "text-brand-700" : "text-red-600"}`}>{msg.text}</p>}
+      <button
+        className="btn-secondary"
+        disabled={pending || value.trim() === ""}
+        onClick={() =>
+          start(async () => {
+            const r = await adjustStockAction(id, parseQty(value), note);
+            setMsg(r.ok ? { ok: true, text: "স্টক ঠিক করা হয়েছে" } : { ok: false, text: r.error });
+            if (r.ok) {
+              setValue("");
+              setNote("");
+            }
+          })
+        }
+      >
+        {pending ? "সেভ হচ্ছে..." : "স্টক সেভ"}
+      </button>
+    </div>
+  );
+}
+
+export function ActiveToggle({ id, active }: { id: string; active: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      className={active ? "btn-secondary text-red-600" : "btn-secondary"}
+      disabled={pending}
+      onClick={() => {
+        if (active && !confirm("প্রোডাক্টটা তালিকা থেকে লুকানো হবে। আগের বিক্রির হিসাব থেকে যাবে। ঠিক আছে?")) return;
+        start(async () => {
+          await setActiveAction(id, !active);
+          location.reload();
+        });
+      }}
+    >
+      {active ? "তালিকা থেকে লুকান" : "আবার চালু করুন"}
+    </button>
+  );
+}

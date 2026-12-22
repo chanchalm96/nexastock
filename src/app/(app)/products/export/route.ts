@@ -1,0 +1,58 @@
+import writeExcelFile from "write-excel-file/node";
+import { requireCtx } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { getFields, listProducts } from "@/server/products";
+import { BASE_COLUMNS } from "@/lib/product-columns";
+
+// /products/export        -> সব প্রোডাক্টের Excel
+// /products/export?sample=1 -> ইমপোর্টের নমুনা ফাইল
+export async function GET(req: Request) {
+  const ctx = await requireCtx("viewProducts");
+  const sample = new URL(req.url).searchParams.get("sample") === "1";
+  const fields = await getFields(ctx.shop.id);
+  const showCost = can(ctx.role, "viewCost");
+  const base = BASE_COLUMNS.filter((c) => showCost || c.id !== "purchasePrice");
+  const header = [...base.map((c) => c.label), ...fields.map((f) => f.label)].map((value) => ({ value, fontWeight: "bold" as const }));
+
+  type Cell = { value: string | number } | null;
+  const rows: Cell[][] = [];
+  if (sample) {
+    rows.push(
+      [
+        ...base.map((c): Cell => {
+          const ex: Record<string, string | number> = { name: "ক্লাচ প্লেট", code: "CP-101", category: "ইঞ্জিন পার্টস", unit: "পিস", purchasePrice: 700, salePrice: 850, stock: 10, lowStock: 2 };
+          return { value: ex[c.id] };
+        }),
+        ...fields.map((f): Cell => ({ value: f.key === "bike_model" ? "R15 V3, MT15" : "" })),
+      ],
+    );
+  } else {
+    let offset = 0;
+    for (;;) {
+      const { rows: page } = await listProducts(ctx.shop.id, { limit: 1000, offset });
+      for (const p of page) {
+        const v: Record<string, string | number> = {
+          name: p.name,
+          code: p.code ?? "",
+          category: p.category ?? "",
+          unit: p.unit,
+          purchasePrice: (p.avgCost || p.purchasePrice) / 100,
+          salePrice: p.salePrice / 100,
+          stock: p.stock,
+          lowStock: p.lowStock ?? "",
+        };
+        rows.push([...base.map((c) => ({ value: v[c.id] })), ...fields.map((f) => ({ value: p.attributes[f.key] ?? "" }))]);
+      }
+      if (page.length < 1000) break;
+      offset += 1000;
+    }
+  }
+  const buf = await writeExcelFile([header, ...rows]).toBuffer();
+  const name = sample ? "nexastock-product-sample.xlsx" : "nexastock-products.xlsx";
+  return new Response(new Uint8Array(buf), {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${name}"`,
+    },
+  });
+}

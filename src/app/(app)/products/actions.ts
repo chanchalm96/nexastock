@@ -1,0 +1,53 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { actionCtx, run } from "@/lib/auth";
+import * as svc from "@/server/products";
+import type { ImportRow, ProductInput } from "@/server/products";
+
+const actor = (c: Awaited<ReturnType<typeof actionCtx>>) => ({ shopId: c.shop.id, userId: c.user.id });
+
+export async function saveProduct(id: string | null, input: ProductInput) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    const p = id ? await svc.updateProduct(actor(c), id, input) : await svc.createProduct(actor(c), input);
+    revalidatePath("/products");
+    return { id: p.id };
+  });
+}
+
+export async function adjustStockAction(id: string, newStock: number, note: string) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    await svc.adjustStock(actor(c), id, newStock, note);
+    revalidatePath(`/products/${id}`);
+    revalidatePath("/products");
+  });
+}
+
+export async function setActiveAction(id: string, active: boolean) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    await svc.setProductActive(actor(c), id, active);
+    revalidatePath("/products");
+  });
+}
+
+export async function importAction(rows: ImportRow[]) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    if (rows.length > 5000) throw new Error("একবারে সর্বোচ্চ ৫০০০ সারি");
+    const r = await svc.importProducts(actor(c), rows);
+    revalidatePath("/products");
+    return r;
+  });
+}
+
+export async function addCategoryAction(name: string) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    const cat = await svc.addCategory(actor(c), name);
+    revalidatePath("/settings");
+    return { id: cat.id, name: cat.name };
+  });
+}

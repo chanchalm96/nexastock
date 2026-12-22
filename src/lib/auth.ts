@@ -9,6 +9,8 @@ import { db, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { can, type Action } from "./permissions";
 import { subscriptionState } from "./plans";
+import { ActionError } from "@/server/errors";
+export { ActionError };
 
 const COOKIE = "nx_session";
 // সেশন ৬০ দিন টিকে থাকে, আর প্রতিবার ব্যবহারে আবার ৬০ দিন বাড়ে। তাই হঠাৎ লগআউট হবে না।
@@ -113,7 +115,6 @@ export async function requireCtx(action?: Action): Promise<Ctx> {
   return ctx;
 }
 
-export class ActionError extends Error {}
 
 // সার্ভার অ্যাকশনের ভেতরে: লগইন, অনুমতি আর সাবস্ক্রিপশন যাচাই
 export async function actionCtx(action: Action, opts: { write?: boolean } = { write: true }): Promise<Ctx> {

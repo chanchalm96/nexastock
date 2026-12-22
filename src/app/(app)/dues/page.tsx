@@ -17,7 +17,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
   );
   return (
     <>
-      <PageHeader title="বাকির খাতা" />
+      <PageHeader title="বাকির খাতা" actions={<a href={`/dues/export?side=${side}`} className="btn-secondary">Excel</a>} />
       <PageBody className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Stat label="মোট পাওনা (কাস্টমারের কাছে)" value={tk(list.receivable)} tone="warn" href="/dues?side=receivable" />

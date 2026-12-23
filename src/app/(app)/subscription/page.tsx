@@ -35,7 +35,7 @@ export default async function SubscriptionPage() {
           ))}
         </div>
         <p className="text-sm text-slate-600">
-          নতুন দোকান প্রথম {toBn(TRIAL_DAYS)} দিন ফ্রি। প্যাকেজ নিতে বা মেয়াদ বাড়াতে বিকাশ/নগদে পেমেন্ট করে Nexastock-কে জানান
+          নতুন দোকান প্রথম {toBn(TRIAL_DAYS)} দিন ফ্রি। প্যাকেজ নিতে বা মেয়াদ বাড়াতে বিকাশ/নগদে পেমেন্ট করে NexaStock-কে জানান
           {support ? <>: <a href={`tel:${support}`} className="font-medium text-brand-700">{toBn(support)}</a></> : ""}। পেমেন্ট পেলে মেয়াদ বাড়িয়ে দেওয়া হবে।
         </p>
 

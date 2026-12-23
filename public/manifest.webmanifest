@@ -1,6 +1,6 @@
 {
-  "name": "Nexastock",
-  "short_name": "Nexastock",
+  "name": "NexaStock",
+  "short_name": "NexaStock",
   "description": "দোকানের হিসাব আর স্টক",
   "start_url": "/",
   "display": "standalone",

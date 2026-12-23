@@ -39,7 +39,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
 
   const header = (
     <div className="border-b border-slate-200 p-4">
-      <div className="text-lg font-bold text-brand-700">Nexastock</div>
+      <div className="text-lg font-bold text-brand-700">NexaStock</div>
       <div className="truncate text-sm font-medium">{shopName}</div>
       <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
     </div>

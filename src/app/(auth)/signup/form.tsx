@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/password-input";
 import { useActionState, useState } from "react";
 import { signupAction } from "../actions";
 
@@ -44,7 +45,7 @@ export function SignupForm({ types }: { types: T[] }) {
       </div>
       <div>
         <label className="label" htmlFor="password">পাসওয়ার্ড</label>
-        <input id="password" name="password" type="password" className="input" minLength={6} autoComplete="new-password" required />
+        <PasswordInput id="password" name="password" className="input" minLength={6} autoComplete="new-password" required />
       </div>
       {state?.error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{state.error}</p>}
       <button className="btn-primary w-full" disabled={pending}>

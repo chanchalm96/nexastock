@@ -10,10 +10,10 @@ const bn = Hind_Siliguri({
 });
 
 export const metadata: Metadata = {
-  title: "Nexastock",
+  title: "NexaStock",
   description: "দোকানের হিসাব আর স্টক",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Nexastock", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "NexaStock", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

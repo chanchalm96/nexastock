@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/password-input";
 import { useActionState } from "react";
 import { forgotAction } from "../actions";
 
@@ -17,11 +18,11 @@ export function ForgotForm() {
       </div>
       <div>
         <label className="label" htmlFor="password">নতুন পাসওয়ার্ড</label>
-        <input id="password" name="password" type="password" className="input" minLength={6} autoComplete="new-password" required />
+        <PasswordInput id="password" name="password" className="input" minLength={6} autoComplete="new-password" required />
       </div>
       <div>
         <label className="label" htmlFor="again">নতুন পাসওয়ার্ড আবার</label>
-        <input id="again" name="again" type="password" className="input" minLength={6} autoComplete="new-password" required />
+        <PasswordInput id="again" name="again" className="input" minLength={6} autoComplete="new-password" required />
       </div>
       {state?.error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{state.error}</p>}
       <button className="btn-primary w-full" disabled={pending}>{pending ? "অপেক্ষা করুন..." : "নতুন পাসওয়ার্ড দিন"}</button>

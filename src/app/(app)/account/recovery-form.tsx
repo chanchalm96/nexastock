@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/password-input";
 import { useState, useTransition } from "react";
 import { safe } from "@/lib/api-client";
 import { createRecoveryCodeAction } from "../users/actions";
@@ -39,7 +40,7 @@ export function RecoveryForm({ hasCode }: { hasCode: boolean }) {
           ? "আপনার একটা রিকভারি কোড আছে। হারিয়ে ফেললে নতুন কোড বানান, আগেরটা আর কাজ করবে না।"
           : "এখনো রিকভারি কোড বানানো হয়নি। পাসওয়ার্ড ভুলে গেলে এই কোড দিয়েই নিজে নতুন পাসওয়ার্ড দিতে পারবেন, SMS লাগবে না।"}
       </p>
-      <input name="password" type="password" className="input" placeholder="বর্তমান পাসওয়ার্ড" autoComplete="current-password" required />
+      <PasswordInput name="password" className="input" placeholder="বর্তমান পাসওয়ার্ড" autoComplete="current-password" required />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button className="btn-primary" disabled={pending}>{pending ? "অপেক্ষা করুন..." : hasCode ? "নতুন কোড বানান" : "রিকভারি কোড বানান"}</button>
     </form>

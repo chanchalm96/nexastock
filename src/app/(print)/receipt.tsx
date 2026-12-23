@@ -93,7 +93,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
           {r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
           <div>ধন্যবাদ, আবার আসবেন</div>
-          <div style={{ fontSize: "9px" }} className="mt-1">Nexastock</div>
+          <div style={{ fontSize: "9px" }} className="mt-1">NexaStock</div>
         </div>
       </div>
     </>

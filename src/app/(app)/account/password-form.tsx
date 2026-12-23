@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/password-input";
 import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import { changePasswordAction } from "../users/actions";
@@ -23,9 +24,9 @@ export function PasswordForm() {
       }}
     >
       <div className="font-semibold">পাসওয়ার্ড বদলান</div>
-      <input name="current" type="password" className="input" placeholder="বর্তমান পাসওয়ার্ড" autoComplete="current-password" required />
-      <input name="next" type="password" className="input" placeholder="নতুন পাসওয়ার্ড" minLength={6} autoComplete="new-password" required />
-      <input name="again" type="password" className="input" placeholder="নতুন পাসওয়ার্ড আবার" minLength={6} autoComplete="new-password" required />
+      <PasswordInput name="current" className="input" placeholder="বর্তমান পাসওয়ার্ড" autoComplete="current-password" required />
+      <PasswordInput name="next" className="input" placeholder="নতুন পাসওয়ার্ড" minLength={6} autoComplete="new-password" required />
+      <PasswordInput name="again" className="input" placeholder="নতুন পাসওয়ার্ড আবার" minLength={6} autoComplete="new-password" required />
       {msg && <p className={`text-sm ${msg.ok ? "text-brand-700" : "text-red-600"}`}>{msg.text}</p>}
       <button className="btn-primary" disabled={pending}>{pending ? "সেভ হচ্ছে..." : "বদলান"}</button>
     </form>

@@ -1,7 +1,8 @@
 import { t } from "@/lib/i18n";
 import { and, asc, desc, eq, inArray, sql, lte, isNotNull } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { productSearchText, searchWhere } from "@/lib/search";
+import { productSearchText } from "@/lib/search";
+import { broadSearch } from "@/lib/search-text";
 import { ActionError } from "./errors";
 import type { Actor } from "./types";
 
@@ -247,8 +248,21 @@ export async function listProducts(shopId: string, o: ProductListOpts = {}) {
   if (!o.includeInactive) conds.push(eq(P.active, true));
   if (o.categoryId) conds.push(eq(P.categoryId, o.categoryId));
   if (o.low) conds.push(isLowSql);
-  const s = o.q ? searchWhere(P.searchText, o.q) : undefined;
-  if (s) conds.push(s);
+  // সার্চ থাকলে বিক্রির পাতার মতো বড় সার্চ: প্রতিটা শব্দ আলাদা, কাছাকাছি বানান, বাংলা/উচ্চারণে লেখাও
+  if (o.q?.trim()) {
+    const all = await db
+      .select({ p: P, category: schema.categories.name })
+      .from(P)
+      .leftJoin(schema.categories, eq(schema.categories.id, P.categoryId))
+      .where(and(...conds));
+    const items = all.map((r) => ({ ...r.p, category: r.category, s: r.p.searchText }));
+    const found = broadSearch(items, o.q, 5000);
+    const off = o.offset ?? 0;
+    return {
+      rows: found.slice(off, off + (o.limit ?? 50)).map(({ s: _s, ...r }) => r),
+      count: found.length,
+    };
+  }
   const where = and(...conds);
   const rows = await db
     .select({
@@ -259,10 +273,7 @@ export async function listProducts(shopId: string, o: ProductListOpts = {}) {
     .leftJoin(schema.categories, eq(schema.categories.id, P.categoryId))
     .where(where)
     // নামের শুরুতে মিললে আগে দেখাও
-    .orderBy(
-      ...(o.q ? [desc(sql`(${P.name} ilike ${`${o.q.trim()}%`} or ${P.code} ilike ${`${o.q.trim()}%`})`)] : []),
-      asc(P.name),
-    )
+    .orderBy(asc(P.name))
     .limit(o.limit ?? 50)
     .offset(o.offset ?? 0);
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(P).where(where);

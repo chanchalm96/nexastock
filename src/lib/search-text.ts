@@ -9,6 +9,7 @@ export function norm(s: string): string {
 
 export function searchWords(q: string): { w: string; compact: string }[] {
   return norm(q)
+    .replace(/[,;|]+/g, " ") // "hundle, handel" এর মতো কমা দিয়ে লেখা
     .split(" ")
     .filter(Boolean)
     .slice(0, 6)

@@ -106,3 +106,19 @@ test("কোড ছাড়া প্রোডাক্ট নাম দিয�
   assert.equal(l.rows[0].salePrice, 46000);
   assert.equal(l.rows[0].stock, 2.5);
 });
+
+test("প্রোডাক্টের তালিকায় কাছাকাছি বানানেও খুঁজে পায় (hundle, handel, হ্যান্ডেল)", async () => {
+  const { listProducts } = await import("@/server/products");
+  const { actor } = await newShop();
+  await createProduct(actor, { name: "Suzuki Handle Bar Gixxer", salePrice: 150000 });
+  await createProduct(actor, { name: "YAMAHA HANDLE GRIP FZ", salePrice: 25000, openingStock: 4 });
+  await createProduct(actor, { name: "Clutch Lever", salePrice: 30000 });
+  for (const q of ["Hundle, handel, hendel", "hundle", "হ্যান্ডেল", "grip handel"]) {
+    const r = await listProducts(actor.shopId, { q });
+    assert.ok(r.count >= 1, q);
+    assert.ok(r.rows.every((p) => /handle/i.test(p.name)), q);
+  }
+  const page = await listProducts(actor.shopId, { q: "handle", limit: 1, offset: 1 });
+  assert.equal(page.count, 2);
+  assert.equal(page.rows.length, 1);
+});

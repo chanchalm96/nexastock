@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createProduct, productCatalog, setProductActive } from "@/server/products";
 import { createSale, quickProductSearch } from "@/server/sales";
-import { matchesAll, searchWords } from "@/lib/search-text";
+import { broadSearch } from "@/lib/search-text";
 import { newShop } from "./helpers";
 
 test("ব্রাউজারের তালিকা: পুরো, পরে শুধু বদলানো, বন্ধ করাও আসে", async () => {
@@ -31,9 +31,28 @@ test("ব্রাউজারের সার্চ আর সার্ভা�
   await createProduct(actor, { name: "চেইন লক", salePrice: 1000, attributes: { bike_model: "R15" } });
   await createProduct(actor, { name: "হেডলাইট", salePrice: 1000, attributes: { bike_model: "Pulsar 150" } });
   const cat = await productCatalog(actor.shopId, { showCost: true });
-  for (const q of ["চেইন", "pulsar 150", "13101kwp", "১৩১০১", "চেইন r15", "lock"]) {
+  for (const q of ["চেইন", "pulsar 150", "13101kwp", "১৩১০১", "চেইন r15", "lock", "chain lock"]) {
     const server = (await quickProductSearch(actor.shopId, q)).map((p) => p.id).sort();
-    const local = cat.filter((p) => matchesAll(p.s, searchWords(q))).map((p) => p.id).sort();
+    const local = broadSearch(cat, q).map((p) => p.id).sort();
     assert.deepEqual(local, server, q);
   }
+});
+
+test("বড় সার্চ: সব শব্দ মেলা আগে, তারপর যেকোনো শব্দ, বাংলা বা উচ্চারণে লেখাও", async () => {
+  const { actor } = await newShop();
+  for (const [name, st] of [["Brake Lever FZ", 5], ["Suzuki Brake Pad Rear", 3], ["Brake Shoe Pulsar", 0], ["Pad Lock", 2], ["Clutch Cable", 9], ["UNIQUE BRAKE PAD FRONT", 0], ["Clutch Plate FZ", 4]] as const)
+    await createProduct(actor, { name, salePrice: 1000, openingStock: st });
+  const names = async (q: string) => (await quickProductSearch(actor.shopId, q)).map((p) => p.name);
+  const r = await names("Brake Pad");
+  assert.deepEqual(r.slice(0, 2), ["Suzuki Brake Pad Rear", "UNIQUE BRAKE PAD FRONT"]);
+  assert.deepEqual(r.slice(2), ["Brake Lever FZ", "Brake Shoe Pulsar", "Pad Lock"]);
+  assert.deepEqual((await names("ব্রেক প্যাড")).slice(0, 2), ["Suzuki Brake Pad Rear", "UNIQUE BRAKE PAD FRONT"]);
+  assert.ok((await names("ব্রেক প্যাড")).includes("Brake Lever FZ"));
+  assert.deepEqual((await names("brek pad")).slice(0, 2), ["Suzuki Brake Pad Rear", "UNIQUE BRAKE PAD FRONT"]);
+  assert.deepEqual((await names("ক্লাচ প্লেট"))[0], "Clutch Plate FZ");
+  assert.ok(!r.includes("Clutch Cable"));
+  await createProduct(actor, { name: "YAMAHA FRONT BRAKE PAD FZ V2", salePrice: 1000, openingStock: 1 });
+  await createProduct(actor, { name: "YAMAHA INDO REAR BRAKE PAD", salePrice: 1000, openingStock: 1 });
+  for (const q of ["Yamaha Brake Pad", "Yamaha\u200b Brake Pad", "ইয়ামাহা ব্রেক প্যাড", "yamha brek pad"])
+    assert.deepEqual((await names(q)).slice(0, 2).sort(), ["YAMAHA FRONT BRAKE PAD FZ V2", "YAMAHA INDO REAR BRAKE PAD"], q);
 });

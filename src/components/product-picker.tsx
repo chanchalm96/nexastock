@@ -2,8 +2,9 @@
 
 import { t as tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { qtyText, tk } from "@/lib/format";
+import { qtyText, tk, toBn } from "@/lib/format";
 import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
+import { SEARCH_LIMIT } from "@/lib/search-text";
 
 export type PickedProduct = {
   id: string;
@@ -144,16 +145,23 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
       {loading && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
       {open && q.trim() && (
         <div className="absolute z-20 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-          {onCreate && (
-            <div className="sticky top-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={create}
-                className="rounded-md px-1 text-sm font-semibold text-brand-700 hover:underline"
-              >
-                {tr("+ নতুন প্রোডাক্ট")}
-              </button>
+          {(onCreate || items.length > 0) && (
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <span className="flex items-center gap-3">
+                {onCreate && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={create}
+                    className="rounded-md px-1 text-sm font-semibold text-brand-700 hover:underline"
+                  >
+                    {tr("+ নতুন প্রোডাক্ট")}
+                  </button>
+                )}
+                {items.length > 0 && (
+                  <span className="font-medium text-slate-600">{tr("মোট {0}টা", toBn(items.length) + (items.length >= SEARCH_LIMIT ? "+" : ""))}</span>
+                )}
+              </span>
               {items.length > 0 && <span className="text-slate-500">{showCost ? tr("কেনা দাম") : tr("বিক্রি দাম")} · {tr("স্টক")}</span>}
             </div>
           )}

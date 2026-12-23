@@ -2,7 +2,7 @@
 
 // দোকানের প্রোডাক্ট তালিকা ব্রাউজারে (IndexedDB) রাখা থাকে, তাই বিক্রি/কেনার স্ক্রিনে সার্চ
 // নেট ছাড়াই সাথে সাথে হয়। পেছনে মাঝে মাঝে সার্ভার থেকে শুধু বদলানো প্রোডাক্টগুলো এনে মেলানো হয়।
-import { matchesAll, norm, searchWords } from "./search-text";
+import { SEARCH_LIMIT, broadSearch } from "./search-text";
 import { hasBangla, productWords, rankProducts } from "./bn-match";
 
 export type CachedProduct = {
@@ -136,17 +136,8 @@ export function syncCatalog(force = false): Promise<void> {
 }
 
 // নেট ছাড়া সার্চ: নাম, কোড, বাড়তি ঘর; সার্ভারের মতো একই নিয়মে ক্রম
-export function searchCatalog(q: string, limit = 12): CachedProduct[] {
-  const words = searchWords(q);
-  if (!words.length) return [];
-  const t = norm(q);
-  const out: CachedProduct[] = [];
-  for (const p of state.items.values()) if (matchesAll(p.s, words)) out.push(p);
-  const rank = (p: CachedProduct) => ((p.code ?? "").toLowerCase() === t ? 0 : norm(p.name).startsWith(t) ? 1 : 2);
-  // একই রকম মিললে যেটার স্টক আছে, বেশি স্টক আগে; স্টক শেষ হলে শেষে
-  const has = (p: CachedProduct) => (p.isService || p.stock > 0 ? 0 : 1);
-  const qty = (p: CachedProduct) => (p.isService ? 0 : p.stock);
-  out.sort((a, b) => rank(a) - rank(b) || has(a) - has(b) || qty(b) - qty(a) || a.name.localeCompare(b.name, "bn"));
+export function searchCatalog(q: string, limit = SEARCH_LIMIT): CachedProduct[] {
+  const out = broadSearch(state.items.values(), q, limit);
   // বাংলায় লিখলে ("ব্রেক প্যাড") ইংরেজি নামের প্রোডাক্টও কাছাকাছি মিলিয়ে দেখানো
   if (out.length < limit && hasBangla(q)) {
     const have = new Set(out.map((p) => p.id));

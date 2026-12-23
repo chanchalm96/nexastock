@@ -6,6 +6,7 @@ import { db, schema, type Tx } from "@/db";
 import { todayDhaka } from "@/lib/format";
 import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
+import { broadSearch } from "@/lib/search-text";
 import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
@@ -259,7 +260,7 @@ export async function listSales(
 }
 
 // বিক্রির স্ক্রিনের প্রোডাক্ট সার্চ: ছোট আর দ্রুত উত্তর
-export async function quickProductSearch(shopId: string, q: string, limit = 12) {
+export async function quickProductSearch(shopId: string, q: string, limit = 200) {
   const rows = await plainProductSearch(shopId, q, limit);
   // বাংলায় লেখা হলে ইংরেজি নামের প্রোডাক্টও কাছাকাছি মিলিয়ে
   if (rows.length < limit && hasBangla(q)) {
@@ -269,12 +270,11 @@ export async function quickProductSearch(shopId: string, q: string, limit = 12) 
   return rows;
 }
 
+// যেকোনো শব্দ মেলে এমন সব প্রোডাক্ট আনা, তারপর ব্রাউজারের মতো একই নিয়মে ক্রম (broadSearch)
 async function plainProductSearch(shopId: string, q: string, limit: number) {
   const P = schema.products;
-  const s = searchWhere(P.searchText, q);
-  if (!s) return [];
-  const t = q.trim();
-  return db
+  if (!q.trim()) return [];
+  const rows = await db
     .select({
       id: P.id,
       name: P.name,
@@ -289,18 +289,11 @@ async function plainProductSearch(shopId: string, q: string, limit: number) {
       stock: P.stock,
       isService: P.isService,
       attributes: P.attributes,
+      s: P.searchText,
     })
     .from(P)
-    .where(and(eq(P.shopId, shopId), eq(P.active, true), s))
-    // আগে হুবহু কোড, তারপর নামের শুরু মেলা; একই রকম মিললে যেটার স্টক আছে, বেশি স্টক আগে
-    .orderBy(
-      desc(sql`(${P.code} ilike ${t} )`),
-      desc(sql`(${P.name} ilike ${`${t}%`})`),
-      desc(sql`(${P.isService} or ${P.stock} > 0)`),
-      desc(sql`case when ${P.isService} then 0 else ${P.stock} end`),
-      P.name,
-    )
-    .limit(limit);
+    .where(and(eq(P.shopId, shopId), eq(P.active, true)));
+  return broadSearch(rows, q, limit).map(({ s: _s, ...r }) => r);
 }
 
 export type { Tx };

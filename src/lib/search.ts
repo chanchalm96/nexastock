@@ -25,7 +25,7 @@ export function partySearchText(p: { name: string; phone?: string | null; addres
 }
 
 // প্রতিটা শব্দ যেন কোথাও না কোথাও থাকে (যেকোনো ক্রমে)
-export function searchWhere(col: AnyColumn, q: string): SQL | undefined {
+export function searchWhere(col: AnyColumn, q: string, mode: "all" | "any" = "all"): SQL | undefined {
   const words = norm(q).split(" ").filter(Boolean).slice(0, 6);
   if (!words.length) return undefined;
   const parts = words.map((w) => {
@@ -34,5 +34,5 @@ export function searchWhere(col: AnyColumn, q: string): SQL | undefined {
     const likeCompact = `%${compact.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     return compact && compact !== w ? sql`(${col} ilike ${like} or ${col} ilike ${likeCompact})` : sql`${col} ilike ${like}`;
   });
-  return sql.join(parts, sql` and `);
+  return mode === "any" ? sql`(${sql.join(parts, sql` or `)})` : sql.join(parts, sql` and `);
 }

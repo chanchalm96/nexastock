@@ -184,6 +184,18 @@ const SAME = new Map<string, number>();
   g.forEach((w) => SAME.set(w, i)),
 );
 
+// সার্চের একটা শব্দ প্রোডাক্টের কোনো শব্দের কাছাকাছি কিনা (বানান ভুল, উচ্চারণে লেখা "brek" = brake), ০ থেকে ১
+const NO_GROUPS: ModelGroups = new Map();
+export function fuzzyWordHit(q: string, pWords: string[]): number {
+  let best = 0;
+  for (const pw of pWords) {
+    const v = tokenSim(q, pw, NO_GROUPS);
+    if (v > best) best = v;
+    if (best === 1) break;
+  }
+  return best;
+}
+
 function tokenSim(q: string, p: string, groups: ModelGroups): number {
   const loose = q.startsWith("~") || p.startsWith("~");
   q = canonModel(q.replace(/^~/, ""));

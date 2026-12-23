@@ -981,6 +981,7 @@
 "মেয়াদের তারিখ কোটেশনের তারিখের আগে হতে পারে না": "Valid-until date cannot be before the quotation date",
 "মেলেনি, প্রোডাক্ট বাছুন": "No match, pick a product",
 "মোট": "Total",
+"মোট {0}টা": "Total {0}",
 "মোট {0}টা দোকান": "{0} shops in total",
 "মোট খরচ": "Total expenses",
 "মোট টাকা": "Total amount",

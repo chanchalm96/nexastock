@@ -9,7 +9,7 @@ export function PageHeader({ title, sub, actions, back }: { title: string; sub?:
         <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
         {sub && <div className="text-sm text-slate-500">{sub}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto max-sm:[&>*]:flex-auto max-sm:[&>*]:px-2.5! max-sm:[&>*]:text-sm! max-sm:[&>*]:whitespace-nowrap">{actions}</div>}
     </div>
   );
 }

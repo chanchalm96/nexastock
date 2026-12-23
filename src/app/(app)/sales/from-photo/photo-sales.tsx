@@ -229,7 +229,21 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                   </div>
                   <div className="min-w-0 space-y-1">
                     {r.searching ? (
-                      <ProductPicker autoFocus onPick={(p) => setRow(i, { product: fromCandidate(p), searching: false, touched: true })} placeholder={t("প্রোডাক্ট খুঁজুন...")} className="input" />
+                      <div className="flex gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <ProductPicker
+                            autoFocus
+                            onPick={(p) => {
+                              const c = fromCandidate(p);
+                              // খুঁজে পাওয়া প্রোডাক্ট তালিকায় না থাকলে যোগ, নাহলে বাছাইয়ের ঘরে দেখায় না
+                              setRow(i, { product: c, candidates: r.candidates.some((x) => x.id === c.id) ? r.candidates : [c, ...r.candidates], searching: false, touched: true });
+                            }}
+                            placeholder={t("প্রোডাক্ট খুঁজুন...")}
+                            className="input"
+                          />
+                        </div>
+                        <button type="button" className="btn-secondary shrink-0 px-3" onClick={() => setRow(i, { searching: false })}>{t("বাতিল")}</button>
+                      </div>
                     ) : (
                       <select
                         className={`input ${r.product ? "" : "border-amber-400 bg-amber-50"}`}

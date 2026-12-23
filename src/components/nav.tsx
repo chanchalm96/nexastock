@@ -40,6 +40,11 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   const profBox = useRef<HTMLDivElement>(null);
   const closeProf = useCallback(() => setProf(false), []);
   useDismiss(profBox, prof, closeProf);
+  // বড় পর্দায় পাশের মেনুর মাথায় একই প্রোফাইল মেনু
+  const [profD, setProfD] = useState(false);
+  const profDBox = useRef<HTMLDivElement>(null);
+  const closeProfD = useCallback(() => setProfD(false), []);
+  useDismiss(profDBox, profD, closeProfD);
   const groups = [...new Set(items.map((i) => i.group ?? ""))];
 
   const list = (
@@ -79,7 +84,15 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   const masked = userPhone && userPhone.length >= 8 ? `${userPhone.slice(0, 4)}****${userPhone.slice(-3)}` : userPhone;
 
   // মেনুর মাথা: NexaStock লোগো, তারপর দোকানের ছবি, নাম আর কে লগইন করেছে
-  const header = (
+  const shopBlock = (
+    <>
+      {avatar("h-16 w-16", "text-2xl")}
+      <div className="mt-2 w-full truncate text-base font-semibold text-slate-900">{shopName}</div>
+      <div className="w-full truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
+      {masked && <div className="text-xs text-slate-500">{toBn(masked)}</div>}
+    </>
+  );
+  const header = (desktop: boolean) => (
     <div className="border-b border-slate-200 px-5 pt-5 pb-4">
       <div className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
@@ -87,49 +100,45 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
         </Link>
         <div className="hidden lg:block"><AlertsBell items={alerts} storeKey={alertsKey} align="left" /></div>
       </div>
-      <div className="mt-4 flex flex-col items-center text-center">
-        {avatar("h-16 w-16", "text-2xl")}
-        <div className="mt-2 w-full truncate text-base font-semibold text-slate-900">{shopName}</div>
-        <div className="w-full truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
-        {masked && <div className="text-xs text-slate-500">{toBn(masked)}</div>}
-      </div>
+      {desktop ? (
+        <div ref={profDBox} className="relative mt-3">
+          <button type="button" onClick={() => setProfD((v) => !v)} aria-expanded={profD} aria-label={t("প্রোফাইল")} className="flex w-full flex-col items-center rounded-xl px-2 py-2 text-center hover:bg-slate-100">
+            {shopBlock}
+          </button>
+          {profD && profilePanel("absolute inset-x-0 top-full mt-1", closeProfD, true)}
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-col items-center text-center">{shopBlock}</div>
+      )}
     </div>
   );
 
-  const footer = (
-    <div className="flex items-center gap-2 border-t border-slate-200 p-3">
-      <form action={logout} className="flex-1">
-        <button className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-2 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
-          <Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}
-        </button>
-      </form>
-      <LangToggle className="h-9" />
-      <ThemeToggle className="h-9 w-9" />
-      <MoneyPrivacy className="h-9 w-9" />
-    </div>
-  );
 
-  // ফোনে দোকানের নামে চাপলে: ভাষা, আলো/অন্ধকার, টাকা লুকানো, অ্যাকাউন্ট, লগআউট
-  const profileMenu = (
-    <div className="fixed inset-x-3 top-[3.75rem] z-50 overflow-hidden rounded-xl border border-slate-200 bg-(--nx-surface) shadow-xl sm:inset-x-auto sm:right-3 sm:w-72">
-      <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
-        {avatar("h-10 w-10", "text-base")}
-        <div className="min-w-0">
+  // দোকানের নামে চাপলে: ভাষা, আলো/অন্ধকার, টাকা লুকানো, অ্যাকাউন্ট, লগআউট (ফোনে উপরের বারে, বড় পর্দায় পাশের মেনুর মাথায়; শুধু এক জায়গায়)
+  function profilePanel(pos: string, done: () => void, compact = false) {
+    return (
+    <div className={`${pos} z-50 overflow-hidden rounded-xl border border-slate-200 bg-(--nx-surface) text-left shadow-xl`}>
+      <div className={`flex items-center gap-3 border-b border-slate-200 px-4 py-3 ${compact ? "justify-center" : ""}`}>
+        {!compact && avatar("h-10 w-10", "text-base")}
+        <div className={`min-w-0 flex-1 ${compact ? "hidden" : ""}`}>
           <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
           <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
         </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <LangToggle className="h-8! min-w-8! rounded-lg! px-2! text-xs!" />
+          <ThemeToggle className="h-8! w-8! rounded-lg! [&_svg]:h-4 [&_svg]:w-4" />
+          <MoneyPrivacy className="h-8! w-8! rounded-lg! [&_svg]:h-4 [&_svg]:w-4" />
+        </div>
       </div>
       <div className="divide-y divide-slate-100 text-sm text-slate-700">
-        <div className="flex items-center justify-between px-4 py-2.5">{t("ভাষা")}<LangToggle className="h-9" /></div>
-        <div className="flex items-center justify-between px-4 py-2.5">{t("আলো / অন্ধকার")}<ThemeToggle className="h-9 w-9" /></div>
-        <div className="flex items-center justify-between px-4 py-2.5">{t("টাকার অংক লুকান")}<MoneyPrivacy className="h-9 w-9" /></div>
-        <Link href="/account" onClick={() => setProf(false)} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"><Icon name="account" className="h-[18px] w-[18px]" />{t("আমার অ্যাকাউন্ট")}</Link>
+        <Link href="/account" onClick={done} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"><Icon name="account" className="h-[18px] w-[18px]" />{t("আমার অ্যাকাউন্ট")}</Link>
         <form action={logout}>
           <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"><Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}</button>
         </form>
       </div>
     </div>
-  );
+    );
+  }
 
   const tabs: { href: string; label: string; icon: IconName }[] = [
     { href: "/", label: t("হোম"), icon: "home" },
@@ -142,9 +151,8 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   return (
     <>
       <aside className="no-print sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-50/60 lg:flex">
-        {header}
+        {header(true)}
         <div className="flex-1 overflow-y-auto">{list}</div>
-        {footer}
       </aside>
 
       {/* মোবাইলে উপরের বার: মেনু, NexaStock লোগো, দোকানের নাম */}
@@ -159,7 +167,7 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
           <span className="hidden min-w-0 truncate text-sm font-medium text-slate-700 min-[380px]:inline">{shopName}</span>
           <span className="flex shrink-0">{avatar("h-8 w-8", "text-sm")}</span>
         </button>
-        {prof && profileMenu}
+        {prof && profilePanel("fixed inset-x-3 top-[3.75rem] sm:inset-x-auto sm:right-3 sm:w-80", closeProf)}
         </div>
       </div>
 
@@ -185,9 +193,8 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
         <div className="no-print fixed inset-0 z-40 lg:hidden" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-ink-900/50" />
           <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-slate-50" onClick={(e) => e.stopPropagation()}>
-            {header}
+            {header(false)}
             <div className="flex-1 overflow-y-auto">{list}</div>
-            {footer}
           </div>
         </div>
       )}

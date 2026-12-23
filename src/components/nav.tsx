@@ -106,6 +106,7 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
     { href: "/", label: t("হোম"), icon: "home" },
     { href: "/products", label: t("প্রোডাক্ট"), icon: "products" },
     { href: "/sales/new", label: t("বিক্রি"), icon: "sale" },
+    { href: "/sales", label: t("বিক্রির তালিকা"), icon: "sales" },
     { href: "/dues", label: t("বাকি"), icon: "dues" },
   ];
 
@@ -118,25 +119,25 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
       </aside>
 
       {/* মোবাইলে উপরের বার: মেনু, NexaStock লোগো, দোকানের নাম */}
-      <div className="no-print fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur lg:hidden">
-        <button onClick={() => setOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100" aria-label={t("মেনু")}>
+      <div className="no-print fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 overflow-x-clip border-b border-slate-200 bg-white/95 px-3 backdrop-blur lg:hidden">
+        <button onClick={() => setOpen(true)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100" aria-label={t("মেনু")}>
           <Icon name="menu" className="h-6 w-6" />
         </button>
-        <Link href="/" className="flex items-center"><Logo className="h-6" /></Link>
-        <div className="ml-auto"><AlertsBell items={alerts} storeKey={alertsKey} /></div>
+        <Link href="/" className="flex shrink-0 items-center"><Logo className="h-6" /></Link>
+        <div className="ml-auto shrink-0"><AlertsBell items={alerts} storeKey={alertsKey} /></div>
         <button onClick={() => setOpen(true)} className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left">
-          <span className="hidden max-w-[9rem] truncate text-sm font-medium text-slate-700 min-[380px]:inline">{shopName}</span>
-          {avatar("h-8 w-8", "text-sm")}
+          <span className="hidden min-w-0 truncate text-sm font-medium text-slate-700 min-[380px]:inline">{shopName}</span>
+          <span className="flex shrink-0">{avatar("h-8 w-8", "text-sm")}</span>
         </button>
       </div>
 
       {/* মোবাইলে নিচের বার */}
-      <div className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 overflow-hidden border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {tabs.map((i) => {
           const center = i.href === "/sales/new";
           const active = isActive(path, i.href);
           return (
-            <Link key={i.href} href={i.href} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${center ? "font-semibold text-brand-700" : active ? "font-medium text-brand-700" : "text-slate-500"}`}>
+            <Link key={i.href} href={i.href} className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-center text-[11px] leading-tight ${center ? "font-semibold text-brand-700" : active ? "font-medium text-brand-700" : "text-slate-500"}`}>
               {center ? (
                 <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-ink-900 shadow-lg shadow-brand-600/30"><Icon name="plus" className="h-6 w-6" /></span>
               ) : (
@@ -146,9 +147,6 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
             </Link>
           );
         })}
-        <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-slate-500">
-          <Icon name="menu" className="h-5 w-5" />{t("মেনু")}
-        </button>
       </div>
 
       {open && (

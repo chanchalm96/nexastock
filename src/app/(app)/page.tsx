@@ -294,7 +294,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <ul className="space-y-2">
               {d.low.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
-                  <Link href={`/products/${p.id}`} className="truncate text-slate-800 hover:underline">{p.name}</Link>
+                  <Link href={`/products/${p.id}`} className="min-w-0 truncate text-slate-800 hover:underline">{p.name}</Link>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${p.stock <= 0 ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>{qtyText(p.stock)} {tr(p.unit ?? "")}</span>
                 </li>
               ))}
@@ -313,7 +313,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 return (
                   <li key={(t.productId ?? "") + t.name}>
                     <div className="flex justify-between gap-2 text-sm">
-                      <span className="truncate"><span className="text-slate-400">{toBn(i + 1)}.</span> {t.name}</span>
+                      <span className="min-w-0 truncate"><span className="text-slate-400">{toBn(i + 1)}.</span> {t.name}</span>
                       <span className="money shrink-0 font-semibold">{tk(t.revenue)}</span>
                     </div>
                     <div className="mt-1 flex items-center gap-2">

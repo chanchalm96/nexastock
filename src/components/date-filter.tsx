@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { addDays, monthStart, todayDhaka } from "@/lib/format";
 
@@ -5,10 +6,10 @@ import { addDays, monthStart, todayDhaka } from "@/lib/format";
 export function DateFilter({ from, to, extra = {}, children }: { from: string; to: string; extra?: Record<string, string | undefined>; children?: React.ReactNode }) {
   const today = todayDhaka();
   const presets: [string, string, string][] = [
-    ["আজ", today, today],
-    ["গতকাল", addDays(today, -1), addDays(today, -1)],
-    ["৭ দিন", addDays(today, -6), today],
-    ["এই মাস", monthStart(today), today],
+    [tr("আজ"), today, today],
+    [tr("গতকাল"), addDays(today, -1), addDays(today, -1)],
+    [tr("৭ দিন"), addDays(today, -6), today],
+    [tr("এই মাস"), monthStart(today), today],
   ];
   const qs = (f: string, t: string) => {
     const p = new URLSearchParams(Object.entries(extra).filter(([, v]) => v) as [string, string][]);
@@ -27,10 +28,10 @@ export function DateFilter({ from, to, extra = {}, children }: { from: string; t
         ))}
       </div>
       <input type="date" name="from" defaultValue={from} className="input w-auto" />
-      <span className="pb-2 text-slate-500">থেকে</span>
+      <span className="pb-2 text-slate-500">{tr("থেকে")}</span>
       <input type="date" name="to" defaultValue={to} className="input w-auto" />
       {children}
-      <button className="btn-secondary">দেখান</button>
+      <button className="btn-secondary">{tr("দেখান")}</button>
     </form>
   );
 }

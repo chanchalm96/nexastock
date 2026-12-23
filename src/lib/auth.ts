@@ -10,6 +10,8 @@ import type { Role } from "@/db/schema";
 import { can, type Action } from "./permissions";
 import { subscriptionState } from "./plans";
 import { ActionError } from "@/server/errors";
+import { initLang, withLang } from "./i18n-server";
+import { t } from "./i18n";
 export { ActionError };
 
 const COOKIE = "nx_session";
@@ -70,6 +72,7 @@ export function isSuperAdminPhone(phone: string) {
 
 // একই রিকোয়েস্টে বারবার ডাটাবেসে না যাওয়ার জন্য cache
 export const getCtx = cache(async (): Promise<Ctx | null> => {
+  await initLang();
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
@@ -131,13 +134,17 @@ export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; e
 
 // সব সার্ভার অ্যাকশন এই র‍্যাপার দিয়ে চলে, যাতে ভুল হলে সুন্দর বাংলা বার্তা ফেরত যায়
 export async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  return withLang(() => runInner(fn));
+}
+
+async function runInner<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await fn() };
   } catch (e) {
-    if (e instanceof ActionError) return { ok: false, error: e.message };
+    if (e instanceof ActionError) return { ok: false, error: t(e.message) };
     // redirect() ইত্যাদি Next.js-এর নিজস্ব error আবার ছুড়ে দাও
     if (e && typeof e === "object" && "digest" in e) throw e;
     console.error(e);
-    return { ok: false, error: "কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন" };
+    return { ok: false, error: t("কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন") };
   }
 }

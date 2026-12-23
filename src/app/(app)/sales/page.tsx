@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { listSales } from "@/server/sales";
@@ -27,47 +28,47 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title="বিক্রির তালিকা"
+        title={t("বিক্রির তালিকা")}
         actions={
           <>
             {manager && <a href={`/sales/export?${qs}`} className="btn-secondary">Excel</a>}
-            <Link href="/sales/new" className="btn-primary">+ নতুন বিক্রি</Link>
+            <Link href="/sales/new" className="btn-primary">{t("+ নতুন বিক্রি")}</Link>
           </>
         }
       />
       <PageBody className="space-y-4">
         <DateFilter from={from} to={to} extra={{ status, seller }}>
-          <input name="q" defaultValue={sp.q} placeholder="ইনভয়েস নং বা কাস্টমার" className="input w-48" />
+          <input name="q" defaultValue={sp.q} placeholder={t("ইনভয়েস নং বা কাস্টমার")} className="input w-48" />
           <select name="status" defaultValue={status ?? ""} className="input w-auto">
-            <option value="">সব</option>
-            <option value="due">বাকি আছে</option>
-            <option value="paid">পরিশোধিত</option>
+            <option value="">{t("সব")}</option>
+            <option value="due">{t("বাকি আছে")}</option>
+            <option value="paid">{t("পরিশোধিত")}</option>
           </select>
           {members.length > 1 && (
             <select name="seller" defaultValue={seller ?? ""} className="input w-auto">
-              <option value="">সব বিক্রেতা</option>
+              <option value="">{t("সব বিক্রেতা")}</option>
               {members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
             </select>
           )}
         </DateFilter>
         <div className="grid grid-cols-3 gap-3">
-          <Stat label="বিক্রি" value={`${toBn(list.count)}টা`} />
-          <Stat label="মোট টাকা" value={tk(list.total)} tone="good" />
-          <Stat label="বাকি" value={tk(list.due)} tone={list.due ? "warn" : "default"} />
+          <Stat label={t("বিক্রি")} value={t("{0}টা", toBn(list.count))} />
+          <Stat label={t("মোট টাকা")} value={tk(list.total)} tone="good" />
+          <Stat label={t("বাকি")} value={tk(list.due)} tone={list.due ? "warn" : "default"} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>এই সময়ে কোনো বিক্রি নেই</Empty>
+          <Empty>{t("এই সময়ে কোনো বিক্রি নেই")}</Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
               <thead>
                 <tr>
-                  <th>ইনভয়েস</th>
-                  <th>তারিখ</th>
-                  <th>কাস্টমার</th>
-                  {members.length > 1 && <th>বিক্রেতা</th>}
-                  <th className="text-right">মোট</th>
-                  <th className="text-right">বাকি</th>
+                  <th>{t("ইনভয়েস")}</th>
+                  <th>{t("তারিখ")}</th>
+                  <th>{t("কাস্টমার")}</th>
+                  {members.length > 1 && <th>{t("বিক্রেতা")}</th>}
+                  <th className="text-right">{t("মোট")}</th>
+                  <th className="text-right">{t("বাকি")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -76,13 +77,13 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <tr key={s.id} className={s.voidedAt ? "text-slate-400 line-through" : "hover:bg-slate-50"}>
                     <td><Link href={`/sales/${s.id}`} className="font-medium text-brand-700">#{toBn(s.invoiceNo)}</Link></td>
                     <td className="whitespace-nowrap">{dateText(s.date)}</td>
-                    <td>{party ?? s.customerName ?? <span className="text-slate-400">নগদ বিক্রি</span>}</td>
+                    <td>{party ?? s.customerName ?? <span className="text-slate-400">{t("নগদ বিক্রি")}</span>}</td>
                     {members.length > 1 && <td className="text-slate-600">{by ?? "—"}</td>}
-                    <td className="text-right">{tk(s.total)}{s.returnedTotal > 0 && <div className="text-xs text-slate-500">ফেরত {tk(s.returnedTotal)}</div>}</td>
+                    <td className="text-right">{tk(s.total)}{s.returnedTotal > 0 && <div className="text-xs text-slate-500">{t("ফেরত")} {tk(s.returnedTotal)}</div>}</td>
                     <td className="text-right">
-                      {s.voidedAt ? <span className="badge bg-slate-100 no-underline">বাতিল</span> : s.due > 0 ? <span className="badge bg-amber-50 text-amber-700">{tk(s.due)}</span> : <span className="badge bg-brand-50 text-brand-700">পরিশোধিত</span>}
+                      {s.voidedAt ? <span className="badge bg-slate-100 no-underline">{t("বাতিল")}</span> : s.due > 0 ? <span className="badge bg-amber-50 text-amber-700">{tk(s.due)}</span> : <span className="badge bg-brand-50 text-brand-700">{t("পরিশোধিত")}</span>}
                     </td>
-                    <td className="text-right"><a href={`/sales/${s.id}/print`} target="_blank" className="text-slate-500 hover:text-slate-900" title="প্রিন্ট">🖨</a></td>
+                    <td className="text-right"><a href={`/sales/${s.id}/print`} target="_blank" className="text-slate-500 hover:text-slate-900" title={t("প্রিন্ট")}>🖨</a></td>
                   </tr>
                 ))}
               </tbody>

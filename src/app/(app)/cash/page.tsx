@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { requireCtx } from "@/lib/auth";
 import { balances, recentAdjustments } from "@/server/cash";
 import { methodLabel } from "@/lib/business-types";
@@ -11,16 +12,16 @@ export default async function CashPage() {
   const methods = Object.entries(bal).sort(([a], [b]) => (a === "cash" ? -1 : b === "cash" ? 1 : 0));
   return (
     <>
-      <PageHeader title="ক্যাশ ও মোবাইল ব্যাংকিং" />
+      <PageHeader title={t("ক্যাশ ও মোবাইল ব্যাংকিং")} />
       <PageBody className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            {methods.length === 0 && <Stat label="হাতে নগদ" value={tk(0)} />}
-            {methods.map(([m, v]) => <Stat key={m} label={m === "cash" ? "হাতে নগদ" : methodLabel(m)} value={tk(v)} tone={v < 0 ? "bad" : "default"} />)}
+            {methods.length === 0 && <Stat label={t("হাতে নগদ")} value={tk(0)} />}
+            {methods.map(([m, v]) => <Stat key={m} label={m === "cash" ? t("হাতে নগদ") : methodLabel(m)} value={tk(v)} tone={v < 0 ? "bad" : "default"} />)}
           </div>
           <div className="card overflow-x-auto">
-            <div className="border-b border-slate-200 p-3 font-semibold">শেষ সমন্বয়গুলো</div>
-            {adj.length === 0 ? <p className="p-3 text-sm text-slate-500">এখনো কিছু নেই।</p> : (
+            <div className="border-b border-slate-200 p-3 font-semibold">{t("শেষ সমন্বয়গুলো")}</div>
+            {adj.length === 0 ? <p className="p-3 text-sm text-slate-500">{t("এখনো কিছু নেই।")}</p> : (
               <table className="table">
                 <tbody>
                   {adj.map((a) => (

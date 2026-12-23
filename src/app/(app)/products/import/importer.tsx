@@ -1,5 +1,6 @@
 "use client";
 
+import { t as tr } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -22,7 +23,7 @@ export function Importer({ fields }: { fields: Field[] }) {
   const [pending, start] = useTransition();
 
   const targets: { id: Target; label: string }[] = [
-    { id: "", label: "— বাদ দিন —" },
+    { id: "", label: tr("— বাদ দিন —") },
     ...BASE_COLUMNS.map((c) => ({ id: c.id as Target, label: c.label })),
     ...fields.map((f) => ({ id: `attr:${f.key}` as Target, label: f.label })),
   ];
@@ -52,7 +53,7 @@ export function Importer({ fields }: { fields: Field[] }) {
       setData(nonEmpty.slice(1));
       setMap(m);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ফাইল পড়া যায়নি। .xlsx ফাইল দিন।");
+      setError(e instanceof Error ? e.message : tr("ফাইল পড়া যায়নি। .xlsx ফাইল দিন।"));
     }
   }
 
@@ -86,7 +87,7 @@ export function Importer({ fields }: { fields: Field[] }) {
         const r = await safe(importAction(rows.slice(i, i + CHUNK)));
         if (!r.ok) {
           setProgress(null);
-          return setError(`${toBn(i)}টা সারির পর থেমে গেছে: ${r.error}`);
+          return setError(tr("{0}টা সারির পর থেমে গেছে: {1}", toBn(i), r.error));
         }
         total.created += r.data.created;
         total.updated += r.data.updated;
@@ -108,11 +109,11 @@ export function Importer({ fields }: { fields: Field[] }) {
   return (
     <div className="max-w-4xl space-y-4">
       <div className="card space-y-2 p-4 text-sm">
-        <div className="font-semibold">কীভাবে করবেন</div>
+        <div className="font-semibold">{tr("কীভাবে করবেন")}</div>
         <ol className="list-decimal space-y-1 pl-5 text-slate-600">
-          <li><a href="/products/export?sample=1" className="text-brand-700 underline">নমুনা Excel ফাইল</a> নামিয়ে নিন, অথবা আপনার নিজের ফাইলই দিন।</li>
-          <li>প্রথম সারিতে কলামের নাম থাকতে হবে। শুধু নাম কলাম বাধ্যতামূলক।</li>
-          <li>যে কোড আগেই আছে সেই প্রোডাক্ট আপডেট হবে (স্টক বদলাবে না), নতুন কোড হলে নতুন প্রোডাক্ট।</li>
+          <li><a href="/products/export?sample=1" className="text-brand-700 underline">{tr("নমুনা Excel ফাইল")}</a> {tr("নামিয়ে নিন, অথবা আপনার নিজের ফাইলই দিন।")}</li>
+          <li>{tr("প্রথম সারিতে কলামের নাম থাকতে হবে। শুধু নাম কলাম বাধ্যতামূলক।")}</li>
+          <li>{tr("যে কোড আগেই আছে সেই প্রোডাক্ট আপডেট হবে (স্টক বদলাবে না), নতুন কোড হলে নতুন প্রোডাক্ট।")}</li>
         </ol>
       </div>
 
@@ -123,20 +124,20 @@ export function Importer({ fields }: { fields: Field[] }) {
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {result && (
         <div className="rounded-lg bg-brand-50 p-3 text-sm whitespace-pre-line text-brand-700">
-          {result} <Link href="/products" className="font-medium underline">প্রোডাক্ট দেখুন</Link>
+          {result} <Link href="/products" className="font-medium underline">{tr("প্রোডাক্ট দেখুন")}</Link>
         </div>
       )}
 
       {file && (
         <div className="card space-y-4 p-4">
-          <div className="font-semibold">{file}: {toBn(data.length)}টা সারি</div>
+          <div className="font-semibold">{file}: {toBn(data.length)}{tr("টা সারি")}</div>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
                 <tr>
                   {header.map((h, i) => (
                     <th key={i} className="min-w-36 align-top">
-                      <div className="mb-1 text-xs text-slate-500">ফাইলে: {h || "(খালি)"}</div>
+                      <div className="mb-1 text-xs text-slate-500">{tr("ফাইলে:")} {h || tr("(খালি)")}</div>
                       <select
                         className="input py-1 text-sm"
                         value={map[i]}
@@ -157,10 +158,10 @@ export function Importer({ fields }: { fields: Field[] }) {
               </tbody>
             </table>
           </div>
-          {!hasName && <p className="text-sm text-red-600">কোন কলামে প্রোডাক্টের নাম আছে সেটা বেছে দিন।</p>}
+          {!hasName && <p className="text-sm text-red-600">{tr("কোন কলামে প্রোডাক্টের নাম আছে সেটা বেছে দিন।")}</p>}
           {progress && <p className="text-sm text-slate-600">{progress}</p>}
           <button className="btn-primary" disabled={!hasName || pending || valid === 0} onClick={doImport}>
-            {pending ? "ইমপোর্ট হচ্ছে..." : `${toBn(valid)}টা প্রোডাক্ট ইমপোর্ট করুন`}
+            {pending ? tr("ইমপোর্ট হচ্ছে...") : tr("{0}টা প্রোডাক্ট ইমপোর্ট করুন", toBn(valid))}
           </button>
         </div>
       )}

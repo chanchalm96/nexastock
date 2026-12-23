@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getCategories, getFields } from "@/server/products";
@@ -10,7 +11,7 @@ export default async function NewProductPage() {
   const [fields, cats] = await Promise.all([getFields(ctx.shop.id), getCategories(ctx.shop.id)]);
   return (
     <>
-      <PageHeader title="নতুন প্রোডাক্ট" back="/products" />
+      <PageHeader title={t("নতুন প্রোডাক্ট")} back="/products" />
       <PageBody>
         <ProductForm
           fields={fields.map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options }))}

@@ -1,5 +1,6 @@
 "use server";
 
+import { t } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
@@ -40,7 +41,7 @@ export async function recordPaymentAction(input: Parameters<typeof svc.recordPar
 export async function importPartiesAction(rows: svc.PartyImportRow[]) {
   return run(async () => {
     const c = await actionCtx("purchase"); // মালিক/ম্যানেজার
-    if (rows.length > 5000) throw new Error("একবারে সর্বোচ্চ ৫০০০ সারি");
+    if (rows.length > 5000) throw new Error(t("একবারে সর্বোচ্চ ৫০০০ সারি"));
     const r = await svc.importParties(actor(c), rows);
     revalidatePath("/parties");
     revalidatePath("/dues");

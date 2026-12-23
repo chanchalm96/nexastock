@@ -1,3 +1,4 @@
+import { withLang } from "@/lib/i18n-server";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -5,7 +6,7 @@ import { productCatalog } from "@/server/products";
 
 // বিক্রি/কেনার স্ক্রিনে সার্চ নেট ছাড়াই করতে পুরো তালিকা ব্রাউজারে রাখা হয়।
 // since দিলে শুধু তারপর বদলানো প্রোডাক্ট আসে, তাই পরে আপডেট খুব ছোট।
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const ctx = await getCtx();
   if (!ctx) return NextResponse.json({ error: "login" }, { status: 401 });
   const raw = new URL(req.url).searchParams.get("since");
@@ -17,3 +18,5 @@ export async function GET(req: Request) {
   });
   return NextResponse.json({ at: at.toISOString(), full: !since, items }, { headers: { "Cache-Control": "no-store" } });
 }
+
+export const GET = (req: Request) => withLang(() => handleGET(req));

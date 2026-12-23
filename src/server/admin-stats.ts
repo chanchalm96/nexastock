@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 // সুপার অ্যাডমিনের হিসাব: সব দোকান জুড়ে (এখানে shop_id ছাড়া কোয়েরি ইচ্ছাকৃত, শুধু অ্যাডমিন পাতা থেকে চলে)
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -150,9 +151,9 @@ export async function adminShopDetail(shopId: string) {
 
 export async function extendTrial(shopId: string, days: number) {
   const n = Math.round(days);
-  if (!(n >= 1 && n <= 365)) throw new ActionError("দিন ১ থেকে ৩৬৫ এর মধ্যে");
+  if (!(n >= 1 && n <= 365)) throw new ActionError(t("দিন ১ থেকে ৩৬৫ এর মধ্যে"));
   const [shop] = await db.select().from(SH).where(eq(SH.id, shopId)).limit(1);
-  if (!shop) throw new ActionError("দোকান পাওয়া যায়নি");
+  if (!shop) throw new ActionError(t("দোকান পাওয়া যায়নি"));
   const base = shop.trialEndsAt && shop.trialEndsAt > new Date() ? shop.trialEndsAt : new Date();
   const until = new Date(base.getTime() + n * 86400000);
   await db.update(SH).set({ trialEndsAt: until }).where(eq(SH.id, shopId));
@@ -161,7 +162,7 @@ export async function extendTrial(shopId: string, days: number) {
 
 export async function setShopSuspended(shopId: string, suspended: boolean) {
   const [s] = await db.update(SH).set({ suspendedAt: suspended ? new Date() : null }).where(eq(SH.id, shopId)).returning({ id: SH.id });
-  if (!s) throw new ActionError("দোকান পাওয়া যায়নি");
+  if (!s) throw new ActionError(t("দোকান পাওয়া যায়নি"));
   // বন্ধ করলে সবার সেশন মুছে যায়, সাথে সাথে লগআউট
   if (suspended) await db.delete(schema.sessions).where(eq(schema.sessions.shopId, shopId));
 }

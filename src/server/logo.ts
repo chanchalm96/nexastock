@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ActionError } from "./errors";
@@ -16,8 +17,8 @@ export async function setLogo(actor: Actor, data: string | null) {
     await db.delete(schema.shopLogos).where(eq(schema.shopLogos.shopId, actor.shopId));
     return;
   }
-  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ActionError("ছবিটা PNG বা JPG হতে হবে");
-  if (data.length > MAX_CHARS) throw new ActionError("ছবিটা অনেক বড়, ছোট ছবি দিন");
+  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ActionError(t("ছবিটা PNG বা JPG হতে হবে"));
+  if (data.length > MAX_CHARS) throw new ActionError(t("ছবিটা অনেক বড়, ছোট ছবি দিন"));
   await db
     .insert(schema.shopLogos)
     .values({ shopId: actor.shopId, data, updatedAt: new Date() })

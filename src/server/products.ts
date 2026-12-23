@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, asc, desc, eq, inArray, sql, lte, isNotNull } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { productSearchText, searchWhere } from "@/lib/search";
@@ -37,7 +38,7 @@ async function categoryName(tx: Tx | typeof db, shopId: string, id: string | nul
     .select({ name: schema.categories.name })
     .from(schema.categories)
     .where(and(eq(schema.categories.id, id), eq(schema.categories.shopId, shopId)));
-  if (!c) throw new ActionError("ক্যাটাগরি পাওয়া যায়নি");
+  if (!c) throw new ActionError(t("ক্যাটাগরি পাওয়া যায়নি"));
   return c.name;
 }
 
@@ -52,8 +53,8 @@ function cleanAttrs(attrs: Record<string, string> | undefined, keys: string[]) {
 
 function validate(input: ProductInput) {
   const name = input.name?.trim();
-  if (!name) throw new ActionError("প্রোডাক্টের নাম লিখুন");
-  if ((input.salePrice ?? 0) < 0 || (input.purchasePrice ?? 0) < 0) throw new ActionError("দাম মাইনাস হতে পারে না");
+  if (!name) throw new ActionError(t("প্রোডাক্টের নাম লিখুন"));
+  if ((input.salePrice ?? 0) < 0 || (input.purchasePrice ?? 0) < 0) throw new ActionError(t("দাম মাইনাস হতে পারে না"));
   return { name, code: input.code?.trim() || null };
 }
 
@@ -61,7 +62,7 @@ async function assertCodeFree(tx: Tx, shopId: string, code: string | null, excep
   if (!code) return;
   const rows = await tx.select({ id: P.id, name: P.name }).from(P).where(and(eq(P.shopId, shopId), eq(P.code, code)));
   const other = rows.find((r) => r.id !== exceptId);
-  if (other) throw new ActionError(`এই কোড আগেই "${other.name}" প্রোডাক্টে আছে`);
+  if (other) throw new ActionError(t("এই কোড আগেই \"{0}\" প্রোডাক্টে আছে", other.name));
 }
 
 export async function createProduct(actor: Actor, input: ProductInput) {
@@ -115,7 +116,7 @@ export async function updateProduct(actor: Actor, id: string, input: ProductInpu
   const { name, code } = validate(input);
   return db.transaction(async (tx) => {
     const [old] = await tx.select().from(P).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
-    if (!old) throw new ActionError("প্রোডাক্ট পাওয়া যায়নি");
+    if (!old) throw new ActionError(t("প্রোডাক্ট পাওয়া যায়নি"));
     await assertCodeFree(tx, actor.shopId, code, id);
     const fields = await getFields(actor.shopId, tx);
     // বন্ধ করা ঘরের পুরোনো মান রেখে দাও, চালু ঘরগুলো নতুন মান দিয়ে বদলাও
@@ -159,14 +160,14 @@ export async function setProductActive(actor: Actor, id: string, active: boolean
 
 // স্টক গুনে নতুন সংখ্যা বসানো (হারানো, নষ্ট, গণনার পার্থক্য)
 export async function adjustStock(actor: Actor, id: string, newStock: number, note: string) {
-  if (!Number.isFinite(newStock)) throw new ActionError("সঠিক সংখ্যা দিন");
+  if (!Number.isFinite(newStock)) throw new ActionError(t("সঠিক সংখ্যা দিন"));
   return db.transaction(async (tx) => {
     const [p] = await tx
       .select()
       .from(P)
       .where(and(eq(P.id, id), eq(P.shopId, actor.shopId)))
       .for("update");
-    if (!p) throw new ActionError("প্রোডাক্ট পাওয়া যায়নি");
+    if (!p) throw new ActionError(t("প্রোডাক্ট পাওয়া যায়নি"));
     const diff = Math.round((newStock - p.stock) * 1000) / 1000;
     if (diff === 0) return p;
     await changeStock(tx, actor, { productId: id, qty: diff, kind: "adjust", unitCost: p.avgCost, note: note || "স্টক ঠিক করা" });
@@ -278,9 +279,9 @@ export async function addField(
   input: { label: string; type: "text" | "number" | "date" | "select"; searchable: boolean; options?: string[] },
 ) {
   const label = input.label.trim();
-  if (!label) throw new ActionError("ঘরের নাম লিখুন");
+  if (!label) throw new ActionError(t("ঘরের নাম লিখুন"));
   const existing = await db.select().from(schema.productFields).where(eq(schema.productFields.shopId, actor.shopId));
-  if (existing.some((f) => f.label === label && f.active)) throw new ActionError("এই নামে ঘর আগেই আছে");
+  if (existing.some((f) => f.label === label && f.active)) throw new ActionError(t("এই নামে ঘর আগেই আছে"));
   let key = slug(label);
   while (existing.some((f) => f.key === key)) key = `${key}_${existing.length}`;
   await db.insert(schema.productFields).values({
@@ -309,7 +310,7 @@ export async function updateField(
     })
     .where(and(eq(schema.productFields.id, id), eq(schema.productFields.shopId, actor.shopId)))
     .returning();
-  if (!f) throw new ActionError("ঘর পাওয়া যায়নি");
+  if (!f) throw new ActionError(t("ঘর পাওয়া যায়নি"));
   if (input.searchable !== undefined || input.active !== undefined) await rebuildSearch(actor.shopId);
 }
 
@@ -333,13 +334,13 @@ export async function rebuildSearch(shopId: string) {
 
 export async function addCategory(actor: Actor, name: string) {
   const n = name.trim();
-  if (!n) throw new ActionError("ক্যাটাগরির নাম লিখুন");
+  if (!n) throw new ActionError(t("ক্যাটাগরির নাম লিখুন"));
   const [c] = await db
     .insert(schema.categories)
     .values({ shopId: actor.shopId, name: n })
     .onConflictDoNothing()
     .returning();
-  if (!c) throw new ActionError("এই নামে ক্যাটাগরি আগেই আছে");
+  if (!c) throw new ActionError(t("এই নামে ক্যাটাগরি আগেই আছে"));
   return c;
 }
 

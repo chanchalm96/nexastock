@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -24,8 +25,8 @@ export function MoneyPrivacy() {
       type="button"
       onClick={flip}
       className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-      aria-label={hidden ? "টাকার অংক দেখান" : "টাকার অংক লুকান"}
-      title={hidden ? "টাকার অংক দেখান" : "টাকার অংক লুকান"}
+      aria-label={hidden ? t("টাকার অংক দেখান") : t("টাকার অংক লুকান")}
+      title={hidden ? t("টাকার অংক দেখান") : t("টাকার অংক লুকান")}
     >
       {hidden ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
     </button>

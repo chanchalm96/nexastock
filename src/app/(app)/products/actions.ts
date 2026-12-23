@@ -1,5 +1,6 @@
 "use server";
 
+import { t } from "@/lib/i18n";
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as svc from "@/server/products";
@@ -36,7 +37,7 @@ export async function setActiveAction(id: string, active: boolean) {
 export async function importAction(rows: ImportRow[]) {
   return run(async () => {
     const c = await actionCtx("editProducts");
-    if (rows.length > 5000) throw new Error("একবারে সর্বোচ্চ ৫০০০ সারি");
+    if (rows.length > 5000) throw new Error(t("একবারে সর্বোচ্চ ৫০০০ সারি"));
     const r = await svc.importProducts(actor(c), rows);
     revalidatePath("/products");
     return r;

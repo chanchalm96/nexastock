@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 // সুপার অ্যাডমিনের লগইন: দোকান ছাড়া, ইমেইল + পাসওয়ার্ড।
 // Next.js ছাড়াও চলে (কুকি সামলায় src/lib/admin-auth.ts), তাই টেস্ট করা যায়।
 import { createHash, randomBytes } from "node:crypto";
@@ -23,7 +24,7 @@ export function normalizeEmail(raw: string) {
 // নির্দিষ্ট সময়ের জন্য /admin/setup খুলে দেয়। শুধু ডাটাবেস/স্ক্রিপ্ট থেকে চলে, ওয়েব থেকে নয়।
 export async function armAdmin(rawEmail: string, hours = 24) {
   const email = normalizeEmail(rawEmail);
-  if (!email) throw new ActionError("সঠিক ইমেইল দিন");
+  if (!email) throw new ActionError(t("সঠিক ইমেইল দিন"));
   const setupUntil = new Date(Date.now() + hours * 3600000);
   const [a] = await db
     .insert(schema.superAdmins)
@@ -37,13 +38,13 @@ export async function armAdmin(rawEmail: string, hours = 24) {
 // প্রথমবার পাসওয়ার্ড দেওয়া: সারি থাকতে হবে, পাসওয়ার্ড খালি আর setup_until পার হয়নি
 export async function setupAdminPassword(rawEmail: string, password: string, again: string) {
   const email = normalizeEmail(rawEmail);
-  if (!email) throw new ActionError("সঠিক ইমেইল দিন");
-  if (password.length < MIN_PASSWORD) throw new ActionError(`পাসওয়ার্ড অন্তত ${MIN_PASSWORD} অক্ষরের হতে হবে`);
-  if (password !== again) throw new ActionError("দুইবার একই পাসওয়ার্ড দিন");
+  if (!email) throw new ActionError(t("সঠিক ইমেইল দিন"));
+  if (password.length < MIN_PASSWORD) throw new ActionError(t("পাসওয়ার্ড অন্তত {0} অক্ষরের হতে হবে", MIN_PASSWORD));
+  if (password !== again) throw new ActionError(t("দুইবার একই পাসওয়ার্ড দিন"));
   const hash = await bcrypt.hash(password, 10);
   const [a] = await db.select().from(schema.superAdmins).where(eq(schema.superAdmins.email, email)).limit(1);
   if (!a || a.passwordHash || !a.setupUntil || a.setupUntil < new Date()) {
-    throw new ActionError("এই ইমেইলে পাসওয়ার্ড দেওয়ার সুযোগ চালু নেই");
+    throw new ActionError(t("এই ইমেইলে পাসওয়ার্ড দেওয়ার সুযোগ চালু নেই"));
   }
   // একসাথে দুইবার এলেও একবারই বসবে
   const done = await db
@@ -51,7 +52,7 @@ export async function setupAdminPassword(rawEmail: string, password: string, aga
     .set({ passwordHash: hash, setupUntil: null })
     .where(and(eq(schema.superAdmins.id, a.id), isNull(schema.superAdmins.passwordHash)))
     .returning({ id: schema.superAdmins.id });
-  if (!done[0]) throw new ActionError("এই ইমেইলে পাসওয়ার্ড দেওয়ার সুযোগ চালু নেই");
+  if (!done[0]) throw new ActionError(t("এই ইমেইলে পাসওয়ার্ড দেওয়ার সুযোগ চালু নেই"));
   return a.id;
 }
 

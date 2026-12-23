@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 // টেবিল আকারের রিপোর্ট: একই হিসাব পেজে দেখানো আর Excel-এ নামানো দুই কাজেই লাগে
 import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -31,7 +32,13 @@ const PU = schema.purchases;
 const range = (col: Parameters<typeof gte>[0], from: string, to: string) => [gte(col, from), lte(col, to)];
 const sum = (rows: { cells: Cell[] }[], i: number) => rows.reduce((s, r) => s + (Number(r.cells[i]) || 0), 0);
 
+// ভাষা অনুযায়ী শিরোনাম আর কলামের নাম
 export async function reportTable(shopId: string, kind: TableReport, from: string, to: string): Promise<ReportTable> {
+  const r = await reportTableRaw(shopId, kind, from, to);
+  return { ...r, title: t(r.title), columns: r.columns.map((c) => ({ ...c, label: t(c.label) })) };
+}
+
+async function reportTableRaw(shopId: string, kind: TableReport, from: string, to: string): Promise<ReportTable> {
   const title = TABLE_REPORTS[kind];
   switch (kind) {
     case "items": {

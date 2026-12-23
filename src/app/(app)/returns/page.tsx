@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { listReturns } from "@/server/returns";
@@ -11,23 +12,23 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
   const rows = await listReturns(ctx.shop.id, { from, to });
   return (
     <>
-      <PageHeader title="বিক্রি ফেরত" actions={<Link href="/returns/new" className="btn-primary">+ মাল ফেরত</Link>} />
+      <PageHeader title={t("বিক্রি ফেরত")} actions={<Link href="/returns/new" className="btn-primary">{t("+ মাল ফেরত")}</Link>} />
       <PageBody className="space-y-4">
         <DateFilter from={from} to={to} />
         {rows.length === 0 ? (
-          <Empty>এই সময়ে কোনো ফেরত নেই</Empty>
+          <Empty>{t("এই সময়ে কোনো ফেরত নেই")}</Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
               <thead>
-                <tr><th>নং</th><th>তারিখ</th><th>কাস্টমার</th><th>ইনভয়েস</th><th className="text-right">মোট</th><th className="text-right">নগদ ফেরত</th><th className="text-right">বাকি থেকে কাটা</th></tr>
+                <tr><th>{t("নং")}</th><th>{t("তারিখ")}</th><th>{t("কাস্টমার")}</th><th>{t("ইনভয়েস")}</th><th className="text-right">{t("মোট")}</th><th className="text-right">{t("নগদ ফেরত")}</th><th className="text-right">{t("বাকি থেকে কাটা")}</th></tr>
               </thead>
               <tbody>
                 {rows.map(({ ret: r, party, invoiceNo }) => (
                   <tr key={r.id}>
                     <td>#{toBn(r.returnNo)}</td>
                     <td className="whitespace-nowrap">{dateText(r.date)}</td>
-                    <td>{party ?? <span className="text-slate-400">নগদ</span>}</td>
+                    <td>{party ?? <span className="text-slate-400">{t("নগদ")}</span>}</td>
                     <td>{invoiceNo ? <Link className="text-brand-700" href={`/sales/${r.saleId}`}>#{toBn(invoiceNo)}</Link> : "—"}</td>
                     <td className="text-right font-medium">{tk(r.total)}</td>
                     <td className="text-right">{tk(r.refund)}</td>

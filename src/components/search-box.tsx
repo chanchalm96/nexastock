@@ -1,10 +1,11 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 // লিখতে লিখতেই URL-এর ?q= বদলায়, পেজ নতুন ফলাফল দেখায়
-export function SearchBox({ placeholder = "সার্চ করুন...", param = "q", autoFocus = false }: { placeholder?: string; param?: string; autoFocus?: boolean }) {
+export function SearchBox({ placeholder = t("সার্চ করুন..."), param = "q", autoFocus = false }: { placeholder?: string; param?: string; autoFocus?: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -37,7 +38,7 @@ export function SearchBox({ placeholder = "সার্চ করুন...", par
         className="input pl-9"
       />
       <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400">⌕</span>
-      {pending && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">খুঁজছি...</span>}
+      {pending && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{t("খুঁজছি...")}</span>}
     </div>
   );
 }

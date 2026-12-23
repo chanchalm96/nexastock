@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
 import { getSale } from "@/server/sales";
@@ -15,21 +16,21 @@ export default async function PrintSale({ params, searchParams }: { params: Prom
   const [s, logo] = await Promise.all([getSale(ctx.shop.id, id), getLogo(ctx.shop.id)]);
   if (!s) notFound();
   const sale = s.sale;
-  const rows: ReceiptData["rows"] = [["মোট", sale.subtotal]];
-  if (sale.discount) rows.push(["ছাড়", -sale.discount]);
-  if (sale.deliveryFee) rows.push(["ডেলিভারি", sale.deliveryFee]);
-  rows.push(["সর্বমোট", sale.total, "bold"]);
-  for (const p of s.payments.filter((p) => p.direction === "in")) rows.push([`জমা (${methodLabel(p.method)})`, p.amount]);
-  if (sale.due) rows.push(["বাকি", sale.due, "bold"]);
-  if (s.party && s.party.balance > 0) rows.push(["মোট পাওনা (আগের সহ)", s.party.balance]);
+  const rows: ReceiptData["rows"] = [[t("মোট"), sale.subtotal]];
+  if (sale.discount) rows.push([t("ছাড়"), -sale.discount]);
+  if (sale.deliveryFee) rows.push([t("ডেলিভারি"), sale.deliveryFee]);
+  rows.push([t("সর্বমোট"), sale.total, "bold"]);
+  for (const p of s.payments.filter((p) => p.direction === "in")) rows.push([t("জমা ({0})", methodLabel(p.method)), p.amount]);
+  if (sale.due) rows.push([t("বাকি"), sale.due, "bold"]);
+  if (s.party && s.party.balance > 0) rows.push([t("মোট পাওনা (আগের সহ)"), s.party.balance]);
 
   return (
     <main className="min-h-dvh bg-slate-100 py-6 print:bg-white print:py-0">
       <AutoPrint auto={auto === "1"} />
-      {sale.voidedAt && <p className="no-print mb-4 text-center text-red-600">এই বিক্রি বাতিল করা হয়েছে</p>}
+      {sale.voidedAt && <p className="no-print mb-4 text-center text-red-600">{t("এই বিক্রি বাতিল করা হয়েছে")}</p>}
       <Receipt
         r={{
-          title: "ইনভয়েস",
+          title: t("ইনভয়েস"),
           number: sale.invoiceNo,
           date: sale.date,
           createdAt: sale.createdAt,

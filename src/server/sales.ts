@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import { and, desc, eq, inArray, isNull, sql, gte, lte } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { todayDhaka } from "@/lib/format";
@@ -26,17 +27,17 @@ export type SaleInput = {
 export { computeSale, lineTotal, type SaleTotals } from "@/lib/sale-math";
 
 export async function createSale(actor: Actor, input: SaleInput) {
-  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
+  if (!isUuid(input.clientKey)) throw new ActionError(tr("ফর্মটা আবার খুলুন"));
   const items = (input.items ?? []).filter((i) => i && i.qty);
-  if (!items.length) throw new ActionError("অন্তত একটা প্রোডাক্ট যোগ করুন");
+  if (!items.length) throw new ActionError(tr("অন্তত একটা প্রোডাক্ট যোগ করুন"));
   for (const i of items) {
-    if (!isUuid(i.productId)) throw new ActionError("প্রোডাক্ট ঠিক নেই");
-    if (!(i.qty > 0)) throw new ActionError("পরিমাণ শূন্যের বেশি হতে হবে");
-    if (!(i.price >= 0)) throw new ActionError("দাম ঠিক নেই");
+    if (!isUuid(i.productId)) throw new ActionError(tr("প্রোডাক্ট ঠিক নেই"));
+    if (!(i.qty > 0)) throw new ActionError(tr("পরিমাণ শূন্যের বেশি হতে হবে"));
+    if (!(i.price >= 0)) throw new ActionError(tr("দাম ঠিক নেই"));
   }
   const date = entryDate(input.date);
   const t = computeSale(input);
-  if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError("ছাড় বিলের চেয়ে বেশি হতে পারে না");
+  if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError(tr("ছাড় বিলের চেয়ে বেশি হতে পারে না"));
 
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     // একই ফর্ম দুইবার পাঠালে আগেরটাই ফেরত দাও
@@ -49,10 +50,10 @@ export async function createSale(actor: Actor, input: SaleInput) {
         .select()
         .from(schema.parties)
         .where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
-      if (!p) throw new ActionError("কাস্টমার পাওয়া যায়নি");
+      if (!p) throw new ActionError(tr("কাস্টমার পাওয়া যায়নি"));
       partyId = p.id;
     }
-    if (t.due > 0 && !partyId) throw new ActionError("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন");
+    if (t.due > 0 && !partyId) throw new ActionError(tr("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন"));
 
     const ids = [...new Set(items.map((i) => i.productId))];
     const prods = await tx
@@ -61,7 +62,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
       .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
       .for("update");
     const byId = new Map(prods.map((p) => [p.id, p]));
-    if (byId.size !== ids.length) throw new ActionError("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন");
+    if (byId.size !== ids.length) throw new ActionError(tr("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন"));
 
     const costTotal = items.reduce((s, i) => s + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
     const invoiceNo = await nextNumber(tx, actor.shopId, "invoice");
@@ -137,9 +138,9 @@ export async function voidSale(actor: Actor, saleId: string) {
       .from(S)
       .where(and(eq(S.id, saleId), eq(S.shopId, actor.shopId)))
       .for("update");
-    if (!sale) throw new ActionError("বিক্রি পাওয়া যায়নি");
-    if (sale.voidedAt) throw new ActionError("এই বিক্রি আগেই বাতিল করা হয়েছে");
-    if (sale.returnedTotal > 0) throw new ActionError("এই বিক্রির কিছু মাল ফেরত হয়েছে, তাই বাতিল করা যাবে না");
+    if (!sale) throw new ActionError(tr("বিক্রি পাওয়া যায়নি"));
+    if (sale.voidedAt) throw new ActionError(tr("এই বিক্রি আগেই বাতিল করা হয়েছে"));
+    if (sale.returnedTotal > 0) throw new ActionError(tr("এই বিক্রির কিছু মাল ফেরত হয়েছে, তাই বাতিল করা যাবে না"));
     const date = todayDhaka();
     const items = await tx.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, sale.id));
     const prodIds = items.map((i) => i.productId).filter(Boolean) as string[];

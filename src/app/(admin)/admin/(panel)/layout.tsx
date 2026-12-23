@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { adminAccess } from "@/lib/admin-auth";
 import { AdminNav } from "./nav";
 
-export const metadata = { title: "সুপার অ্যাডমিন · NexaStock", robots: { index: false } };
+export const metadata = { title: "Admin · NexaStock", robots: { index: false } };
 
 export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   const who = await adminAccess();

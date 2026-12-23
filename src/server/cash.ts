@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, desc, eq, lt, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
@@ -29,8 +30,8 @@ export async function adjustCash(
   input: { method?: string; direction: "in" | "out"; amount: number; note?: string; date?: string },
 ) {
   const amount = Math.round(input.amount);
-  if (!(amount > 0)) throw new ActionError("টাকার অংক লিখুন");
-  if (input.direction !== "in" && input.direction !== "out") throw new ActionError("যোগ না কমানো বেছে নিন");
+  if (!(amount > 0)) throw new ActionError(t("টাকার অংক লিখুন"));
+  if (input.direction !== "in" && input.direction !== "out") throw new ActionError(t("যোগ না কমানো বেছে নিন"));
   const date = entryDate(input.date);
   await db.transaction(async (tx) => {
     await postCash(tx, actor, { date, method: input.method || "cash", direction: input.direction, amount, kind: "adjust", note: input.note?.trim() || undefined });

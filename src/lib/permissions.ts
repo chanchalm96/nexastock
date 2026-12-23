@@ -1,3 +1,4 @@
+import { trMap } from "./i18n";
 import type { Role } from "@/db/schema";
 
 // কোন রোল কী করতে পারে
@@ -23,8 +24,8 @@ export function can(role: Role, action: Action): boolean {
   return (RULES[action] as readonly Role[]).includes(role);
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LABELS: Record<Role, string> = trMap({
   owner: "মালিক",
   manager: "ম্যানেজার",
   staff: "কর্মচারী",
-};
+})

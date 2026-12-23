@@ -8,6 +8,12 @@
   --color-brand-500: #12a37a;
   --color-brand-600: #0b8664;
   --color-brand-700: #0a6b51;
+  /* ডার্ক মোডেও যে রং বদলায় না (অ্যাডমিন মেনু, গাঢ় আইকন) */
+  --color-ink-300: #cbd5e1;
+  --color-ink-400: #94a3b8;
+  --color-ink-500: #64748b;
+  --color-ink-800: #1e293b;
+  --color-ink-900: #0f172a;
   --font-sans: var(--font-bn), "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
 }
 
@@ -75,4 +81,82 @@ input[type="number"] {
 .hide-money .money {
   filter: blur(7px);
   user-select: none;
+}
+
+/* ---------- ডার্ক মোড ----------
+   পুরো অ্যাপ হালকা রঙে লেখা; ডার্কে রঙের ভেরিয়েবলগুলো উল্টে দেওয়া হয় (slate উল্টো, হালকা আভা গাঢ়)।
+   প্রিন্টে সবসময় হালকা থাকে। */
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    --nx-surface: #111a2c;
+    --color-slate-50: #0b1120;
+    --color-slate-100: #172033;
+    --color-slate-200: #243049;
+    --color-slate-300: #334155;
+    --color-slate-400: #64748b;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #b6c2d2;
+    --color-slate-700: #d5dde8;
+    --color-slate-800: #e8edf3;
+    --color-slate-900: #f8fafc;
+    --color-brand-50: #0d2a22;
+    --color-brand-100: #12382d;
+    --color-brand-700: #4fd1a5;
+    --color-amber-50: #2a2110;
+    --color-amber-100: #3b2e12;
+    --color-amber-600: #fbbf24;
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #fde68a;
+    --color-red-50: #2b1215;
+    --color-red-200: #5c2128;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-rose-50: #2b1219;
+    --color-rose-100: #4a1d29;
+    --color-rose-600: #fb7185;
+    --color-rose-800: #fecdd3;
+    --color-sky-50: #0d2233;
+    --color-sky-100: #133148;
+    --color-sky-700: #7dd3fc;
+    --color-violet-50: #1f1733;
+    --color-violet-100: #2e2250;
+  }
+  html.dark .bg-white {
+    background-color: var(--nx-surface);
+  }
+  html.dark .bg-white\/95 {
+    background-color: color-mix(in oklab, var(--nx-surface) 95%, transparent);
+  }
+  html.dark .bg-white\/80 {
+    background-color: color-mix(in oklab, var(--nx-surface) 80%, transparent);
+  }
+  html.dark .btn-primary:hover,
+  html.dark .hover\:bg-brand-700:hover {
+    background-color: #0c7a5b;
+  }
+  html.dark .bg-gradient-to-br {
+    background-image: none;
+  }
+  html.dark img {
+    opacity: 0.95;
+  }
+  /* রসিদের পাতা ডার্কেও সাদা */
+  html.dark .nx-light {
+    color-scheme: light;
+    --nx-surface: #ffffff;
+    --color-slate-50: #f8fafc;
+    --color-slate-100: #f1f5f9;
+    --color-slate-200: #e2e8f0;
+    --color-slate-300: #cbd5e1;
+    --color-slate-400: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-800: #1e293b;
+    --color-slate-900: #0f172a;
+    --color-brand-50: #eefbf6;
+    --color-brand-100: #d5f5e8;
+    --color-brand-700: #0a6b51;
+  }
 }

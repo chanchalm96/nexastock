@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -38,7 +39,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
 
   async function newCategory() {
-    const name = prompt("নতুন ক্যাটাগরির নাম");
+    const name = prompt(t("নতুন ক্যাটাগরির নাম"));
     if (!name) return;
     const r = await safe(addCategoryAction(name));
     if (!r.ok) return setError(r.error);
@@ -68,7 +69,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
       });
       if (!r.ok) return setError(r.error);
       if (andNew) {
-        setSaved(`"${fd.get("name")}" সেভ হয়েছে`);
+        setSaved(t("\"{0}\" সেভ হয়েছে", fd.get("name")));
         setFormKey((k) => k + 1);
         window.scrollTo({ top: 0 });
       } else {
@@ -87,30 +88,30 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
         submit(e.currentTarget, false);
       }}
     >
-      {saved && <p className="rounded-lg bg-brand-50 p-2 text-sm text-brand-700">{saved}। এবার পরেরটা লিখুন।</p>}
+      {saved && <p className="rounded-lg bg-brand-50 p-2 text-sm text-brand-700">{saved}{t("। এবার পরেরটা লিখুন।")}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label className="label">প্রোডাক্টের নাম *</label>
+          <label className="label">{t("প্রোডাক্টের নাম *")}</label>
           <input name="name" className="input" defaultValue={initial?.name} required autoFocus />
         </div>
         <div>
-          <label className="label">কোড</label>
-          <input name="code" className="input" defaultValue={initial?.code ?? ""} placeholder="না দিলেও চলবে" />
+          <label className="label">{t("কোড")}</label>
+          <input name="code" className="input" defaultValue={initial?.code ?? ""} placeholder={t("না দিলেও চলবে")} />
         </div>
         <div>
-          <label className="label">ক্যাটাগরি</label>
+          <label className="label">{t("ক্যাটাগরি")}</label>
           <div className="flex gap-2">
             <select className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">— নেই —</option>
-              {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="">{t("— নেই —")}</option>
+              {cats.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
             </select>
-            <button type="button" className="btn-secondary px-3" onClick={newCategory} title="নতুন ক্যাটাগরি">+</button>
+            <button type="button" className="btn-secondary px-3" onClick={newCategory} title={t("নতুন ক্যাটাগরি")}>+</button>
           </div>
         </div>
 
         {fields.map((f) => (
           <div key={f.key}>
-            <label className="label">{f.label}</label>
+            <label className="label">{t(f.label)}</label>
             {f.type === "select" && f.options?.length ? (
               <select name={`attr_${f.key}`} className="input" defaultValue={initial?.attributes[f.key] ?? ""}>
                 <option value="">—</option>
@@ -130,42 +131,42 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
 
         {showCost && (
           <div>
-            <label className="label">কেনা দাম (৳)</label>
+            <label className="label">{t("কেনা দাম (৳)")}</label>
             <input name="purchasePrice" className="input" inputMode="decimal" defaultValue={moneyInput(initial?.purchasePrice ?? 0)} />
           </div>
         )}
         <div>
-          <label className="label">বিক্রি দাম (৳)</label>
+          <label className="label">{t("বিক্রি দাম (৳)")}</label>
           <input name="salePrice" className="input" inputMode="decimal" defaultValue={moneyInput(initial?.salePrice ?? 0)} />
         </div>
         <div>
-          <label className="label">ইউনিট</label>
-          <input name="unit" className="input" list="units" defaultValue={initial?.unit ?? "পিস"} />
+          <label className="label">{t("ইউনিট")}</label>
+          <input name="unit" className="input" list="units" defaultValue={initial?.unit ?? t("পিস")} />
           <datalist id="units">{units.map((u) => <option key={u} value={u} />)}</datalist>
         </div>
         {!isService && (
           <>
             {!initial && (
               <div>
-                <label className="label">এখন স্টকে কতগুলো আছে</label>
-                <input name="openingStock" className="input" inputMode="decimal" placeholder="০" />
+                <label className="label">{t("এখন স্টকে কতগুলো আছে")}</label>
+                <input name="openingStock" className="input" inputMode="decimal" placeholder={t("০")} />
               </div>
             )}
             <div>
-              <label className="label">স্টক কত কমলে সতর্ক করবে</label>
-              <input name="lowStock" className="input" inputMode="decimal" defaultValue={initial?.lowStock ?? ""} placeholder="না দিলে সতর্ক করবে না" />
+              <label className="label">{t("স্টক কত কমলে সতর্ক করবে")}</label>
+              <input name="lowStock" className="input" inputMode="decimal" defaultValue={initial?.lowStock ?? ""} placeholder={t("না দিলে সতর্ক করবে না")} />
             </div>
           </>
         )}
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={isService} onChange={(e) => setIsService(e.target.checked)} />
-        এটা সার্ভিস (যেমন মেরামত, ফিটিং চার্জ), স্টক রাখার দরকার নেই
+        {t("এটা সার্ভিস (যেমন মেরামত, ফিটিং চার্জ), স্টক রাখার দরকার নেই")}
       </label>
 
       {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "সেভ হচ্ছে..." : "সেভ"}</button>
+        <button className="btn-primary" disabled={pending}>{pending ? t("সেভ হচ্ছে...") : t("সেভ")}</button>
         {!initial && (
           <button
             type="button"
@@ -176,7 +177,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
               if (form?.reportValidity()) submit(form, true);
             }}
           >
-            সেভ করে আরেকটা
+            {t("সেভ করে আরেকটা")}
           </button>
         )}
       </div>

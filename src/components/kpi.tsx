@@ -11,7 +11,7 @@ const TONES: Record<Tone, { box: string; icon: string }> = {
   amber: { box: "bg-amber-50/70 ring-amber-100", icon: "bg-amber-500 text-white" },
   sky: { box: "bg-sky-50/70 ring-sky-100", icon: "bg-sky-500 text-white" },
   violet: { box: "bg-violet-50/70 ring-violet-100", icon: "bg-violet-500 text-white" },
-  slate: { box: "bg-white ring-slate-200", icon: "bg-slate-800 text-white" },
+  slate: { box: "bg-white ring-slate-200", icon: "bg-ink-800 text-white" },
 };
 
 // ড্যাশবোর্ডের সংখ্যার টাইল: আইকন, নাম, বড় সংখ্যা, আর আগের সময়ের তুলনা

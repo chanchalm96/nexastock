@@ -1,5 +1,6 @@
 "use client";
 
+import { t as tr } from "@/lib/i18n";
 import { PasswordInput } from "@/components/password-input";
 import { useActionState, useState } from "react";
 import { signupAction } from "../actions";
@@ -13,11 +14,11 @@ export function SignupForm({ types }: { types: T[] }) {
   return (
     <form action={action} className="space-y-4">
       <div>
-        <label className="label" htmlFor="shopName">দোকানের নাম</label>
+        <label className="label" htmlFor="shopName">{tr("দোকানের নাম")}</label>
         <input id="shopName" name="shopName" className="input" required />
       </div>
       <div>
-        <label className="label">ব্যবসার ধরন</label>
+        <label className="label">{tr("ব্যবসার ধরন")}</label>
         <div className="grid grid-cols-2 gap-2">
           {types.map((t) => (
             <label
@@ -31,25 +32,25 @@ export function SignupForm({ types }: { types: T[] }) {
         </div>
         {selected && selected.fields.length > 0 && (
           <p className="mt-2 text-xs text-slate-500">
-            প্রোডাক্টে বাড়তি ঘর থাকবে: {selected.fields.join(", ")}। পরে সেটিংস থেকে বদলানো যাবে।
+            {tr("প্রোডাক্টে বাড়তি ঘর থাকবে:")} {selected.fields.join(", ")}{tr("। পরে সেটিংস থেকে বদলানো যাবে।")}
           </p>
         )}
       </div>
       <div>
-        <label className="label" htmlFor="ownerName">আপনার নাম</label>
+        <label className="label" htmlFor="ownerName">{tr("আপনার নাম")}</label>
         <input id="ownerName" name="ownerName" className="input" required />
       </div>
       <div>
-        <label className="label" htmlFor="phone">মোবাইল নম্বর (এটা দিয়েই লগইন করবেন)</label>
+        <label className="label" htmlFor="phone">{tr("মোবাইল নম্বর (এটা দিয়েই লগইন করবেন)")}</label>
         <input id="phone" name="phone" className="input" inputMode="tel" placeholder="01XXXXXXXXX" required />
       </div>
       <div>
-        <label className="label" htmlFor="password">পাসওয়ার্ড</label>
+        <label className="label" htmlFor="password">{tr("পাসওয়ার্ড")}</label>
         <PasswordInput id="password" name="password" className="input" minLength={6} autoComplete="new-password" required />
       </div>
       {state?.error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{state.error}</p>}
       <button className="btn-primary w-full" disabled={pending}>
-        {pending ? "দোকান খোলা হচ্ছে..." : "দোকান খুলুন"}
+        {pending ? tr("দোকান খোলা হচ্ছে...") : tr("দোকান খুলুন")}
       </button>
     </form>
   );

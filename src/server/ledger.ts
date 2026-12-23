@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, eq, sql } from "drizzle-orm";
 import { todayDhaka } from "@/lib/format";
 import { ActionError } from "./errors";
@@ -54,6 +55,6 @@ export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d
 export function entryDate(d: unknown): string {
   const today = todayDhaka();
   if (!isDate(d)) return today;
-  if (d > today) throw new ActionError("আগামী দিনের তারিখ দেওয়া যাবে না");
+  if (d > today) throw new ActionError(t("আগামী দিনের তারিখ দেওয়া যাবে না"));
   return d;
 }

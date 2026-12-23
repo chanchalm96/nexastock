@@ -1,5 +1,6 @@
 "use client";
 
+import { t as tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { qtyText, tk } from "@/lib/format";
 import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
@@ -17,7 +18,7 @@ export type PickedProduct = {
 };
 
 // নাম/কোড/বাড়তি ঘর লিখলে নিচে ফলাফল; ↑↓ দিয়ে বাছাই, Enter দিয়ে যোগ
-export function ProductPicker({ onPick, placeholder = "প্রোডাক্টের নাম, কোড বা মডেল লিখুন...", showCost = false, autoFocus = true }: {
+export function ProductPicker({ onPick, placeholder = tr("প্রোডাক্টের নাম, কোড বা মডেল লিখুন..."), showCost = false, autoFocus = true }: {
   onPick: (p: PickedProduct) => void;
   placeholder?: string;
   showCost?: boolean;
@@ -123,10 +124,10 @@ export function ProductPicker({ onPick, placeholder = "প্রোডাক্�
         placeholder={placeholder}
         className="input py-3 text-lg"
       />
-      {loading && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">খুঁজছি...</span>}
+      {loading && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
       {open && q.trim() && (
         <div className="absolute z-20 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-          {items.length === 0 && !loading && <div className="p-3 text-sm text-slate-500">কিছু পাওয়া যায়নি</div>}
+          {items.length === 0 && !loading && <div className="p-3 text-sm text-slate-500">{tr("কিছু পাওয়া যায়নি")}</div>}
           {items.map((p, i) => (
             <button
               type="button"
@@ -142,7 +143,7 @@ export function ProductPicker({ onPick, placeholder = "প্রোডাক্�
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-semibold">{tk(showCost && p.purchasePrice !== undefined ? p.purchasePrice : p.salePrice)}</div>
-                {!p.isService && <div className={`text-xs ${p.stock <= 0 ? "text-red-600" : "text-slate-500"}`}>স্টক {qtyText(p.stock)}</div>}
+                {!p.isService && <div className={`text-xs ${p.stock <= 0 ? "text-red-600" : "text-slate-500"}`}>{tr("স্টক")} {qtyText(p.stock)}</div>}
               </div>
             </button>
           ))}

@@ -1,3 +1,4 @@
+import { t, trMap } from "@/lib/i18n";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
@@ -10,7 +11,7 @@ import { PageBody, PageHeader, Stat } from "@/components/page";
 import { PartyForm } from "../party-form";
 import { PaymentForm } from "./payment-form";
 
-const KIND: Record<string, string> = {
+const KIND: Record<string, string> = trMap({
   opening: "আগের বাকি",
   sale: "বিক্রি",
   sale_return: "মাল ফেরত",
@@ -19,7 +20,7 @@ const KIND: Record<string, string> = {
   purchase_return: "কেনা ফেরত",
   supplier_payment: "টাকা দেওয়া",
   adjust: "সমন্বয়",
-};
+});
 
 export default async function PartyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,25 +34,25 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
 
   return (
     <>
-      <PageHeader title={p.name} sub={`${isCust ? "কাস্টমার" : "সাপ্লায়ার"}${p.phone ? ` · ${toBn(p.phone)}` : ""}`} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"} />
+      <PageHeader title={p.name} sub={t("{0}{1}", isCust ? t("কাস্টমার") : t("সাপ্লায়ার"), p.phone ? ` · ${toBn(p.phone)}` : "")} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"} />
       <PageBody className="space-y-6">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           <Stat
-            label={p.balance >= 0 ? "আমাদের পাওনা" : "আমাদের দেনা"}
+            label={p.balance >= 0 ? t("আমাদের পাওনা") : t("আমাদের দেনা")}
             value={tk(Math.abs(p.balance))}
             tone={p.balance > 0 ? "warn" : p.balance < 0 ? "bad" : "default"}
           />
-          {sales && <Stat label="মোট বিক্রি" value={tk(sales.total)} />}
+          {sales && <Stat label={t("মোট বিক্রি")} value={tk(sales.total)} />}
         </div>
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="space-y-6">
             <div className="card overflow-x-auto">
-              <div className="border-b border-slate-200 p-3 font-semibold">খাতা (লেজার)</div>
+              <div className="border-b border-slate-200 p-3 font-semibold">{t("খাতা (লেজার)")}</div>
               {st.length === 0 ? (
-                <p className="p-3 text-sm text-slate-500">এখনো কোনো বাকির লেনদেন নেই।</p>
+                <p className="p-3 text-sm text-slate-500">{t("এখনো কোনো বাকির লেনদেন নেই।")}</p>
               ) : (
                 <table className="table">
-                  <thead><tr><th>তারিখ</th><th>বিবরণ</th><th className="text-right">{isCust ? "বাকি বাড়ল" : "দেনা কমল"}</th><th className="text-right">{isCust ? "জমা/কমল" : "দেনা বাড়ল"}</th><th className="text-right">ব্যালান্স</th></tr></thead>
+                  <thead><tr><th>{t("তারিখ")}</th><th>{t("বিবরণ")}</th><th className="text-right">{isCust ? t("বাকি বাড়ল") : t("দেনা কমল")}</th><th className="text-right">{isCust ? t("জমা/কমল") : t("দেনা বাড়ল")}</th><th className="text-right">{t("ব্যালান্স")}</th></tr></thead>
                   <tbody>
                     {[...st].reverse().map((e) => (
                       <tr key={e.id}>
@@ -59,7 +60,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                         <td>{KIND[e.kind] ?? e.kind}{e.note ? <span className="text-xs text-slate-500"> · {e.note}</span> : ""}</td>
                         <td className="text-right">{e.amount > 0 ? tk(e.amount) : ""}</td>
                         <td className="text-right">{e.amount < 0 ? tk(-e.amount) : ""}</td>
-                        <td className="text-right font-medium">{e.balance >= 0 ? tk(e.balance) : `দেনা ${tk(-e.balance)}`}</td>
+                        <td className="text-right font-medium">{e.balance >= 0 ? tk(e.balance) : t("দেনা {0}", tk(-e.balance))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -68,7 +69,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
             </div>
             {sales && sales.rows.length > 0 && (
               <div className="card overflow-x-auto">
-                <div className="border-b border-slate-200 p-3 font-semibold">শেষ বিক্রিগুলো</div>
+                <div className="border-b border-slate-200 p-3 font-semibold">{t("শেষ বিক্রিগুলো")}</div>
                 <table className="table">
                   <tbody>
                     {sales.rows.map(({ sale: s }) => (
@@ -76,7 +77,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                         <td><Link href={`/sales/${s.id}`} className="text-brand-700">#{toBn(s.invoiceNo)}</Link></td>
                         <td>{dateText(s.date)}</td>
                         <td className="text-right">{tk(s.total)}</td>
-                        <td className="text-right">{s.due > 0 ? <span className="text-amber-700">বাকি {tk(s.due)}</span> : ""}</td>
+                        <td className="text-right">{s.due > 0 ? <span className="text-amber-700">{t("বাকি")} {tk(s.due)}</span> : ""}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -22,34 +23,34 @@ export default async function PartiesPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
-        title="কাস্টমার ও সাপ্লায়ার"
+        title={tr("কাস্টমার ও সাপ্লায়ার")}
         actions={
           <>
-            {seeSuppliers && <Link href="/parties/import" className="btn-secondary">Excel ইমপোর্ট</Link>}
-            {seeSuppliers && <a href="/parties/export" className="btn-secondary">Excel এক্সপোর্ট</a>}
-            <Link href={`/parties/new${type ? `?type=${type}` : ""}`} className="btn-primary">+ নতুন</Link>
+            {seeSuppliers && <Link href="/parties/import" className="btn-secondary">{tr("Excel ইমপোর্ট")}</Link>}
+            {seeSuppliers && <a href="/parties/export" className="btn-secondary">{tr("Excel এক্সপোর্ট")}</a>}
+            <Link href={`/parties/new${type ? `?type=${type}` : ""}`} className="btn-primary">{tr("+ নতুন")}</Link>
           </>
         }
       />
       <PageBody className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {seeSuppliers && <div className="flex gap-1">{tab(undefined, "সব")}{tab("customer", "কাস্টমার")}{tab("supplier", "সাপ্লায়ার")}</div>}
-          <SearchBox placeholder="নাম, ফোন বা ঠিকানা" />
+          {seeSuppliers && <div className="flex gap-1">{tab(undefined, tr("সব"))}{tab("customer", tr("কাস্টমার"))}{tab("supplier", tr("সাপ্লায়ার"))}</div>}
+          <SearchBox placeholder={tr("নাম, ফোন বা ঠিকানা")} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>কেউ নেই</Empty>
+          <Empty>{tr("কেউ নেই")}</Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
-              <thead><tr><th>নাম</th><th>ধরন</th><th>ফোন</th><th className="text-right">ব্যালান্স</th></tr></thead>
+              <thead><tr><th>{tr("নাম")}</th><th>{tr("ধরন")}</th><th>{tr("ফোন")}</th><th className="text-right">{tr("ব্যালান্স")}</th></tr></thead>
               <tbody>
                 {list.rows.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td><Link href={`/parties/${p.id}`} className="font-medium hover:text-brand-700">{p.name}</Link></td>
-                    <td className="text-slate-600">{p.type === "customer" ? "কাস্টমার" : "সাপ্লায়ার"}</td>
+                    <td className="text-slate-600">{p.type === "customer" ? tr("কাস্টমার") : tr("সাপ্লায়ার")}</td>
                     <td className="text-slate-600">{p.phone ? toBn(p.phone) : ""}</td>
                     <td className="text-right">
-                      {p.balance > 0 ? <span className="text-amber-700">পাওনা {tk(p.balance)}</span> : p.balance < 0 ? <span className="text-red-600">দেনা {tk(-p.balance)}</span> : <span className="text-slate-400">—</span>}
+                      {p.balance > 0 ? <span className="text-amber-700">{tr("পাওনা")} {tk(p.balance)}</span> : p.balance < 0 ? <span className="text-red-600">{tr("দেনা")} {tk(-p.balance)}</span> : <span className="text-slate-400">—</span>}
                     </td>
                   </tr>
                 ))}

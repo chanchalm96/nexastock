@@ -1,3 +1,5 @@
+import { toBn } from "@/lib/format";
+import { t as tr } from "@/lib/i18n";
 import type { ShopStatus } from "@/server/admin-stats";
 
 export const STATUS: Record<ShopStatus, { label: string; cls: string }> = {
@@ -10,7 +12,7 @@ export const STATUS: Record<ShopStatus, { label: string; cls: string }> = {
 
 export function StatusBadge({ status }: { status: ShopStatus }) {
   const s = STATUS[status];
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${s.cls}`}>{s.label}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${s.cls}`}>{tr(s.label)}</span>;
 }
 
 export function AdminPage({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -30,15 +32,14 @@ export function AdminPage({ title, sub, actions, children }: { title: string; su
 
 // "৩ দিন আগে" ধরনের লেখা
 export function ago(iso: string | Date | null | undefined): string {
-  if (!iso) return "কখনো না";
+  if (!iso) return tr("কখনো না");
   const t = typeof iso === "string" ? new Date(iso.replace(" ", "T")) : iso;
   const mins = Math.floor((Date.now() - t.getTime()) / 60000);
-  const bn = (n: number) => String(n).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
-  if (mins < 2) return "এইমাত্র";
-  if (mins < 60) return `${bn(mins)} মিনিট আগে`;
+  if (mins < 2) return tr("এইমাত্র");
+  if (mins < 60) return tr("{0} মিনিট আগে", toBn(mins));
   const h = Math.floor(mins / 60);
-  if (h < 24) return `${bn(h)} ঘণ্টা আগে`;
+  if (h < 24) return tr("{0} ঘণ্টা আগে", toBn(h));
   const d = Math.floor(h / 24);
-  if (d < 30) return `${bn(d)} দিন আগে`;
-  return `${bn(Math.floor(d / 30))} মাস আগে`;
+  if (d < 30) return tr("{0} দিন আগে", toBn(d));
+  return tr("{0} মাস আগে", toBn(Math.floor(d / 30)));
 }

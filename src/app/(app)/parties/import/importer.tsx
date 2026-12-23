@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -62,7 +63,7 @@ export function PartyImporter() {
       setHeader(h);
       setData(rows.slice(1));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ফাইল পড়া যায়নি। .xlsx ফাইল দিন।");
+      setError(e instanceof Error ? e.message : t("ফাইল পড়া যায়নি। .xlsx ফাইল দিন।"));
     }
   }
 
@@ -90,9 +91,9 @@ export function PartyImporter() {
   return (
     <div className="max-w-4xl space-y-4">
       <div className="card space-y-2 p-4 text-sm text-slate-600">
-        <div className="font-semibold text-slate-900">কীভাবে করবেন</div>
-        <p>HishabPati বা অন্য সফটওয়্যার থেকে পার্টির তালিকা Excel-এ নামিয়ে এখানে দিন। প্রথম সারিতে কলামের নাম থাকতে হবে, শুধু নাম বাধ্যতামূলক।</p>
-        <p>আগের বাকির কলাম থাকলে সেটা প্রতিটা পার্টির খাতায় "আগের বাকি" হিসেবে বসবে। একই ফোন নম্বর আগে থেকে থাকলে সেই সারি বাদ যাবে।</p>
+        <div className="font-semibold text-slate-900">{t("কীভাবে করবেন")}</div>
+        <p>{t("HishabPati বা অন্য সফটওয়্যার থেকে পার্টির তালিকা Excel-এ নামিয়ে এখানে দিন। প্রথম সারিতে কলামের নাম থাকতে হবে, শুধু নাম বাধ্যতামূলক।")}</p>
+        <p>{t("আগের বাকির কলাম থাকলে সেটা প্রতিটা পার্টির খাতায় \"আগের বাকি\" হিসেবে বসবে। একই ফোন নম্বর আগে থেকে থাকলে সেই সারি বাদ যাবে।")}</p>
       </div>
       <div className="card p-4">
         <input type="file" accept=".xlsx" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} className="block w-full text-sm" />
@@ -100,19 +101,19 @@ export function PartyImporter() {
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {result && (
         <div className="rounded-lg bg-brand-50 p-3 text-sm whitespace-pre-line text-brand-700">
-          {result} <Link href="/parties" className="font-medium underline">তালিকা দেখুন</Link>
+          {result} <Link href="/parties" className="font-medium underline">{t("তালিকা দেখুন")}</Link>
         </div>
       )}
       {file && (
         <div className="card space-y-4 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-semibold">{file}: {toBn(data.length)}টা সারি</div>
+            <div className="font-semibold">{file}: {toBn(data.length)}{t("টা সারি")}</div>
             {!map.includes("type") && (
               <label className="flex items-center gap-2 text-sm">
-                সবাই
+                {t("সবাই")}
                 <select className="input w-auto py-1" value={defType} onChange={(e) => setDefType(e.target.value as "customer")}>
-                  <option value="customer">কাস্টমার</option>
-                  <option value="supplier">সাপ্লায়ার</option>
+                  <option value="customer">{t("কাস্টমার")}</option>
+                  <option value="supplier">{t("সাপ্লায়ার")}</option>
                 </select>
               </label>
             )}
@@ -123,9 +124,9 @@ export function PartyImporter() {
                 <tr>
                   {header.map((h, i) => (
                     <th key={i} className="min-w-36 align-top">
-                      <div className="mb-1 text-xs text-slate-500">ফাইলে: {h || "(খালি)"}</div>
+                      <div className="mb-1 text-xs text-slate-500">{t("ফাইলে:")} {h || t("(খালি)")}</div>
                       <select className="input py-1 text-sm" value={map[i]} onChange={(e) => setMap((m) => m.map((v, j) => (j === i ? (e.target.value as Col) : v)))}>
-                        <option value="">— বাদ দিন —</option>
+                        <option value="">{t("— বাদ দিন —")}</option>
                         {COLS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                       </select>
                     </th>
@@ -139,7 +140,7 @@ export function PartyImporter() {
               </tbody>
             </table>
           </div>
-          {!hasName && <p className="text-sm text-red-600">কোন কলামে নাম আছে সেটা বেছে দিন।</p>}
+          {!hasName && <p className="text-sm text-red-600">{t("কোন কলামে নাম আছে সেটা বেছে দিন।")}</p>}
           <button
             className="btn-primary"
             disabled={!hasName || pending || !valid}
@@ -154,7 +155,7 @@ export function PartyImporter() {
               })
             }
           >
-            {pending ? "ইমপোর্ট হচ্ছে..." : `${toBn(valid)}জন ইমপোর্ট করুন`}
+            {pending ? t("ইমপোর্ট হচ্ছে...") : t("{0}জন ইমপোর্ট করুন", toBn(valid))}
           </button>
         </div>
       )}

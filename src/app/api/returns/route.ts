@@ -1,9 +1,10 @@
+import { withLang } from "@/lib/i18n-server";
 import { can } from "@/lib/permissions";
 import { actionCtx } from "@/lib/auth";
 import { createSaleReturn, type ReturnInput } from "@/server/returns";
 import { json } from "../_util";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   return json(async () => {
     const ctx = await actionCtx("sell");
     const input = (await req.json()) as ReturnInput;
@@ -12,3 +13,5 @@ export async function POST(req: Request) {
     return { id: r.id, returnNo: r.returnNo, total: r.total, refund: r.refund };
   });
 }
+
+export const POST = (req: Request) => withLang(() => handlePOST(req));

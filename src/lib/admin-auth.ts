@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { ADMIN_SESSION_DAYS, adminFromToken, endAdminSession, newAdminSession } from "@/server/admin";
 import { getCtx } from "./auth";
+import { initLang } from "./i18n-server";
 
 const COOKIE = "nx_admin";
 
@@ -31,6 +32,7 @@ export const getAdmin = cache(async () => {
 
 // অ্যাডমিন পাতা খোলা যায় দুইভাবে: আলাদা অ্যাডমিন লগইন, অথবা SUPER_ADMIN_PHONES-এর নম্বরে দোকানের লগইন
 export async function adminAccess(): Promise<{ adminId: string | null; userId: string | null; label: string } | null> {
+  await initLang();
   const a = await getAdmin();
   if (a) return { adminId: a.id, userId: null, label: a.email };
   const c = await getCtx();

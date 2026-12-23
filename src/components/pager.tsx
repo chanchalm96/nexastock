@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { toBn } from "@/lib/format";
 
@@ -11,9 +12,9 @@ export function Pager({ page, total, size, params }: { page: number; total: numb
   };
   return (
     <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-      {page > 1 && <Link className="btn-secondary" href={href(page - 1)}>← আগের</Link>}
-      <span className="text-slate-500">পাতা {toBn(page)} / {toBn(pages)}</span>
-      {page < pages && <Link className="btn-secondary" href={href(page + 1)}>পরের →</Link>}
+      {page > 1 && <Link className="btn-secondary" href={href(page - 1)}>{t("← আগের")}</Link>}
+      <span className="text-slate-500">{t("পাতা")} {toBn(page)} / {toBn(pages)}</span>
+      {page < pages && <Link className="btn-secondary" href={href(page + 1)}>{t("পরের →")}</Link>}
     </div>
   );
 }

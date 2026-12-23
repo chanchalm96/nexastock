@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { useState } from "react";
 
 // পাসওয়ার্ডের ঘর, ডানে চোখের বোতাম দিয়ে দেখা/লুকানো যায় (ফোনে টাইপের ভুল কমে)
@@ -12,8 +13,8 @@ export function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputEle
         type="button"
         onClick={() => setShow((s) => !s)}
         className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-slate-800"
-        aria-label={show ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
-        title={show ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+        aria-label={show ? t("পাসওয়ার্ড লুকান") : t("পাসওয়ার্ড দেখুন")}
+        title={show ? t("পাসওয়ার্ড লুকান") : t("পাসওয়ার্ড দেখুন")}
         tabIndex={-1}
       >
         {show ? (

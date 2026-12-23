@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 // সাপ্লায়ারকে মাল ফেরত: স্টক কমে, গড় কেনা দাম সেই হিসাবে বদলায়,
 // সাপ্লায়ার নগদ ফেরত দিলে টাকা ঢোকে, বাকিটা তার দেনা থেকে কাটা যায়।
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -23,13 +24,13 @@ export type PurchaseReturnInput = {
 };
 
 export async function createPurchaseReturn(actor: Actor, input: PurchaseReturnInput) {
-  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
-  if (!isUuid(input.partyId)) throw new ActionError("সাপ্লায়ার বেছে নিন");
+  if (!isUuid(input.clientKey)) throw new ActionError(t("ফর্মটা আবার খুলুন"));
+  if (!isUuid(input.partyId)) throw new ActionError(t("সাপ্লায়ার বেছে নিন"));
   const items = (input.items ?? []).filter((i) => i && i.qty > 0);
-  if (!items.length) throw new ActionError("কোন মাল ফেরত যাচ্ছে সেটা দিন");
+  if (!items.length) throw new ActionError(t("কোন মাল ফেরত যাচ্ছে সেটা দিন"));
   for (const i of items) {
-    if (!isUuid(i.productId)) throw new ActionError("প্রোডাক্ট ঠিক নেই");
-    if (!(i.price >= 0)) throw new ActionError("দাম ঠিক নেই");
+    if (!isUuid(i.productId)) throw new ActionError(t("প্রোডাক্ট ঠিক নেই"));
+    if (!(i.price >= 0)) throw new ActionError(t("দাম ঠিক নেই"));
   }
   const date = entryDate(input.date);
 
@@ -41,7 +42,7 @@ export async function createPurchaseReturn(actor: Actor, input: PurchaseReturnIn
         .select()
         .from(schema.parties)
         .where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
-      if (!party || party.type !== "supplier") throw new ActionError("সাপ্লায়ার পাওয়া যায়নি");
+      if (!party || party.type !== "supplier") throw new ActionError(t("সাপ্লায়ার পাওয়া যায়নি"));
 
       const ids = [...new Set(items.map((i) => i.productId))];
       const prods = await tx
@@ -50,7 +51,7 @@ export async function createPurchaseReturn(actor: Actor, input: PurchaseReturnIn
         .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
         .for("update");
       const byId = new Map(prods.map((p) => [p.id, p]));
-      if (byId.size !== ids.length) throw new ActionError("কিছু প্রোডাক্ট পাওয়া যায়নি");
+      if (byId.size !== ids.length) throw new ActionError(t("কিছু প্রোডাক্ট পাওয়া যায়নি"));
 
       const lines = items.map((i) => ({ i, p: byId.get(i.productId)!, price: Math.round(i.price), total: Math.round(i.qty * i.price) }));
       const total = lines.reduce((s, l) => s + l.total, 0);

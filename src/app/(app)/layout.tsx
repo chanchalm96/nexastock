@@ -1,3 +1,4 @@
+import { t, trList } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { can, ROLE_LABELS, type Action } from "@/lib/permissions";
@@ -6,7 +7,7 @@ import { toBn } from "@/lib/format";
 import { Sidebar, type NavItem } from "@/components/nav";
 import { logoutAction } from "../(auth)/actions";
 
-const NAV: (NavItem & { need?: Action })[] = [
+const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
   { href: "/sales/new", label: "নতুন বিক্রি", icon: "sale", need: "sell", group: "ব্যবসা" },
   { href: "/sales", label: "বিক্রির তালিকা", icon: "sales", need: "sell", group: "ব্যবসা" },
@@ -23,21 +24,21 @@ const NAV: (NavItem & { need?: Action })[] = [
   { href: "/users", label: "ইউজার", icon: "users", need: "users", group: "ম্যানেজমেন্ট" },
   { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "subscription", need: "subscription", group: "ম্যানেজমেন্ট" },
   { href: "/account", label: "আমার অ্যাকাউন্ট", icon: "account", group: "ম্যানেজমেন্ট" },
-];
+]);
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const items = NAV.filter((n) => !n.need || can(ctx.role, n.need)).map(({ need: _n, ...rest }) => rest);
-  if (ctx.isSuperAdmin) items.push({ href: "/admin", label: "সুপার অ্যাডমিন", icon: "admin", group: "ম্যানেজমেন্ট" });
+  if (ctx.isSuperAdmin) items.push({ href: "/admin", label: t("সুপার অ্যাডমিন"), icon: "admin", group: t("ম্যানেজমেন্ট") });
   const sub = subscriptionState(ctx.shop);
 
   let banner: React.ReactNode = null;
   if (sub.status === "expired") {
-    banner = <>সাবস্ক্রিপশনের মেয়াদ শেষ। আগের হিসাব দেখা যাবে, কিন্তু নতুন এন্ট্রি দিতে পেমেন্ট করুন।</>;
+    banner = <>{t("সাবস্ক্রিপশনের মেয়াদ শেষ। আগের হিসাব দেখা যাবে, কিন্তু নতুন এন্ট্রি দিতে পেমেন্ট করুন।")}</>;
   } else if (sub.status === "grace") {
-    banner = <>সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। কয়েকদিনের মধ্যে পেমেন্ট না করলে নতুন এন্ট্রি বন্ধ হয়ে যাবে।</>;
+    banner = <>{t("সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। কয়েকদিনের মধ্যে পেমেন্ট না করলে নতুন এন্ট্রি বন্ধ হয়ে যাবে।")}</>;
   } else if (sub.daysLeft <= 7) {
-    banner = <>{sub.status === "trial" ? "ফ্রি ট্রায়াল" : "সাবস্ক্রিপশন"} আর {toBn(sub.daysLeft)} দিন বাকি।</>;
+    banner = <>{sub.status === "trial" ? t("ফ্রি ট্রায়াল") : t("সাবস্ক্রিপশন")} {t("আর")} {toBn(sub.daysLeft)} {t("দিন বাকি।")}</>;
   }
 
   return (
@@ -49,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {banner && (
           <div className="no-print bg-amber-50 px-4 py-2 text-sm text-amber-800">
             {banner}{" "}
-            {can(ctx.role, "subscription") && <Link href="/subscription" className="font-medium underline">বিস্তারিত</Link>}
+            {can(ctx.role, "subscription") && <Link href="/subscription" className="font-medium underline">{t("বিস্তারিত")}</Link>}
           </div>
         )}
         {children}

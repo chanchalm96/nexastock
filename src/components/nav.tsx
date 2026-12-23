@@ -1,9 +1,11 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "./icons";
+import { LangToggle, ThemeToggle } from "./prefs";
 
 export type NavItem = { href: string; label: string; icon: IconName; group?: string };
 
@@ -57,7 +59,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
         <span className="text-lg font-bold tracking-tight text-slate-900">Nexa<span className="text-brand-600">Stock</span></span>
       </Link>
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || "দ"}</span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || t("দ")}</span>
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
           <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
@@ -67,18 +69,22 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
   );
 
   const footer = (
-    <form action={logout} className="border-t border-slate-200 p-3">
-      <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
-        <Icon name="logout" className="h-[18px] w-[18px]" />লগআউট
-      </button>
-    </form>
+    <div className="flex items-center gap-2 border-t border-slate-200 p-3">
+      <form action={logout} className="flex-1">
+        <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
+          <Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}
+        </button>
+      </form>
+      <LangToggle className="h-9" />
+      <ThemeToggle className="h-9 w-9" />
+    </div>
   );
 
   const tabs: { href: string; label: string; icon: IconName }[] = [
-    { href: "/", label: "হোম", icon: "home" },
-    { href: "/products", label: "প্রোডাক্ট", icon: "products" },
-    { href: "/sales/new", label: "বিক্রি", icon: "plus" },
-    { href: "/dues", label: "বাকি", icon: "dues" },
+    { href: "/", label: t("হোম"), icon: "home" },
+    { href: "/products", label: t("প্রোডাক্ট"), icon: "products" },
+    { href: "/sales/new", label: t("বিক্রি"), icon: "plus" },
+    { href: "/dues", label: t("বাকি"), icon: "dues" },
   ];
 
   return (
@@ -106,13 +112,13 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
           );
         })}
         <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-slate-500">
-          <Icon name="menu" className="h-5 w-5" />মেনু
+          <Icon name="menu" className="h-5 w-5" />{t("মেনু")}
         </button>
       </div>
 
       {open && (
         <div className="no-print fixed inset-0 z-40 lg:hidden" onClick={() => setOpen(false)}>
-          <div className="absolute inset-0 bg-slate-900/40" />
+          <div className="absolute inset-0 bg-ink-900/50" />
           <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-slate-50" onClick={(e) => e.stopPropagation()}>
             {header}
             <div className="flex-1 overflow-y-auto">{list}</div>

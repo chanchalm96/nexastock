@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -17,32 +18,32 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
   );
   return (
     <>
-      <PageHeader title="বাকির খাতা" actions={<a href={`/dues/export?side=${side}`} className="btn-secondary">Excel</a>} />
+      <PageHeader title={t("বাকির খাতা")} actions={<a href={`/dues/export?side=${side}`} className="btn-secondary">Excel</a>} />
       <PageBody className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <Stat label="মোট পাওনা (কাস্টমারের কাছে)" value={tk(list.receivable)} tone="warn" href="/dues?side=receivable" />
-          {seeSuppliers && <Stat label="মোট দেনা (সাপ্লায়ারকে)" value={tk(list.payable)} tone="bad" href="/dues?side=payable" />}
+          <Stat label={t("মোট পাওনা (কাস্টমারের কাছে)")} value={tk(list.receivable)} tone="warn" href="/dues?side=receivable" />
+          {seeSuppliers && <Stat label={t("মোট দেনা (সাপ্লায়ারকে)")} value={tk(list.payable)} tone="bad" href="/dues?side=payable" />}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {seeSuppliers && <div className="flex gap-1">{tab("any", "সব")}{tab("receivable", "পাওনা")}{tab("payable", "দেনা")}</div>}
-          <SearchBox placeholder="নাম বা ফোন" />
+          {seeSuppliers && <div className="flex gap-1">{tab("any", t("সব"))}{tab("receivable", t("পাওনা"))}{tab("payable", t("দেনা"))}</div>}
+          <SearchBox placeholder={t("নাম বা ফোন")} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>কোনো বাকি নেই</Empty>
+          <Empty>{t("কোনো বাকি নেই")}</Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
-              <thead><tr><th>নাম</th><th>ফোন</th><th className="text-right">বাকি</th><th></th></tr></thead>
+              <thead><tr><th>{t("নাম")}</th><th>{t("ফোন")}</th><th className="text-right">{t("বাকি")}</th><th></th></tr></thead>
               <tbody>
                 {list.rows.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <Link href={`/parties/${p.id}`} className="font-medium hover:text-brand-700">{p.name}</Link>
-                      <div className="text-xs text-slate-500">{p.type === "customer" ? "কাস্টমার" : "সাপ্লায়ার"}</div>
+                      <div className="text-xs text-slate-500">{p.type === "customer" ? t("কাস্টমার") : t("সাপ্লায়ার")}</div>
                     </td>
                     <td>{p.phone ? <a href={`tel:${p.phone}`} className="text-slate-600">{toBn(p.phone)}</a> : ""}</td>
-                    <td className={`text-right font-semibold ${p.balance > 0 ? "text-amber-700" : "text-red-600"}`}>{p.balance > 0 ? "পাওনা" : "দেনা"} {tk(Math.abs(p.balance))}</td>
-                    <td className="text-right"><Link href={`/parties/${p.id}#pay`} className="btn-secondary px-3 py-1 text-sm">{p.balance > 0 ? "আদায়" : "টাকা দিন"}</Link></td>
+                    <td className={`text-right font-semibold ${p.balance > 0 ? "text-amber-700" : "text-red-600"}`}>{p.balance > 0 ? t("পাওনা") : t("দেনা")} {tk(Math.abs(p.balance))}</td>
+                    <td className="text-right"><Link href={`/parties/${p.id}#pay`} className="btn-secondary px-3 py-1 text-sm">{p.balance > 0 ? t("আদায়") : t("টাকা দিন")}</Link></td>
                   </tr>
                 ))}
               </tbody>

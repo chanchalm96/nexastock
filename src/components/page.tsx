@@ -1,10 +1,11 @@
+import { t } from "@/lib/i18n";
 import Link from "next/link";
 
 export function PageHeader({ title, sub, actions, back }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; back?: string }) {
   return (
     <div className="no-print mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-1 lg:px-6 lg:pt-6">
       <div className="min-w-0">
-        {back && <Link href={back} className="text-sm text-slate-500 hover:underline">← ফিরে যান</Link>}
+        {back && <Link href={back} className="text-sm text-slate-500 hover:underline">{t("← ফিরে যান")}</Link>}
         <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
         {sub && <div className="text-sm text-slate-500">{sub}</div>}
       </div>

@@ -1,3 +1,5 @@
+import { withLang } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 import writeExcelFile from "write-excel-file/node";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -6,7 +8,7 @@ import { BASE_COLUMNS } from "@/lib/product-columns";
 
 // /products/export        -> সব প্রোডাক্টের Excel
 // /products/export?sample=1 -> ইমপোর্টের নমুনা ফাইল
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const ctx = await requireCtx("viewProducts");
   const sample = new URL(req.url).searchParams.get("sample") === "1";
   const fields = await getFields(ctx.shop.id);
@@ -20,7 +22,7 @@ export async function GET(req: Request) {
     rows.push(
       [
         ...base.map((c): Cell => {
-          const ex: Record<string, string | number> = { name: "ক্লাচ প্লেট", code: "CP-101", category: "ইঞ্জিন পার্টস", unit: "পিস", purchasePrice: 700, salePrice: 850, stock: 10, lowStock: 2 };
+          const ex: Record<string, string | number> = { name: t("ক্লাচ প্লেট"), code: "CP-101", category: t("ইঞ্জিন পার্টস"), unit: t("পিস"), purchasePrice: 700, salePrice: 850, stock: 10, lowStock: 2 };
           return { value: ex[c.id] };
         }),
         ...fields.map((f): Cell => ({ value: f.key === "bike_model" ? "R15 V3, MT15" : "" })),
@@ -56,3 +58,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const GET = (req: Request) => withLang(() => handleGET(req));

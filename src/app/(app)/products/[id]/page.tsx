@@ -1,3 +1,4 @@
+import { t, trMap } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -8,14 +9,14 @@ import { PageBody, PageHeader, Stat } from "@/components/page";
 import { ProductForm } from "../product-form";
 import { ActiveToggle, StockAdjust } from "./stock-adjust";
 
-const KIND: Record<string, string> = {
+const KIND: Record<string, string> = trMap({
   opening: "শুরুর স্টক",
   sale: "বিক্রি",
   sale_return: "বিক্রি ফেরত",
   purchase_return: "কেনা ফেরত",
   purchase: "কেনা",
   adjust: "স্টক ঠিক করা",
-};
+});
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,12 +32,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     <>
       <PageHeader title={p.name} sub={p.code ?? undefined} back="/products" actions={edit && <ActiveToggle id={p.id} active={p.active} />} />
       <PageBody className="space-y-6">
-        {!p.active && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">এই প্রোডাক্ট তালিকা থেকে লুকানো আছে।</p>}
+        {!p.active && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t("এই প্রোডাক্ট তালিকা থেকে লুকানো আছে।")}</p>}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="স্টক" value={p.isService ? "সার্ভিস" : `${qtyText(p.stock)} ${p.unit}`} tone={!p.isService && p.lowStock !== null && p.stock <= p.lowStock ? "bad" : "default"} />
-          <Stat label="বিক্রি দাম" value={tk(p.salePrice)} />
-          {showCost && <Stat label="গড় কেনা দাম" value={tk(p.avgCost)} />}
-          {showCost && !p.isService && <Stat label="স্টকের দাম" value={tk(Math.max(0, p.stock) * p.avgCost)} />}
+          <Stat label={t("স্টক")} value={p.isService ? t("সার্ভিস") : `${qtyText(p.stock)} ${t(p.unit ?? "")}`} tone={!p.isService && p.lowStock !== null && p.stock <= p.lowStock ? "bad" : "default"} />
+          <Stat label={t("বিক্রি দাম")} value={tk(p.salePrice)} />
+          {showCost && <Stat label={t("গড় কেনা দাম")} value={tk(p.avgCost)} />}
+          {showCost && !p.isService && <Stat label={t("স্টকের দাম")} value={tk(Math.max(0, p.stock) * p.avgCost)} />}
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
@@ -62,16 +63,16 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               />
             ) : (
               <div className="card space-y-1 p-4 text-sm">
-                {fields.map((f) => p.attributes[f.key] && <div key={f.key}><span className="text-slate-500">{f.label}:</span> {p.attributes[f.key]}</div>)}
+                {fields.map((f) => p.attributes[f.key] && <div key={f.key}><span className="text-slate-500">{t(f.label)}:</span> {p.attributes[f.key]}</div>)}
               </div>
             )}
           </div>
           <div className="space-y-6">
-            {edit && !p.isService && <StockAdjust id={p.id} stock={p.stock} unit={p.unit} />}
+            {edit && !p.isService && <StockAdjust id={p.id} stock={p.stock} unit={t(p.unit ?? "")} />}
             <div className="card">
-              <div className="border-b border-slate-200 p-3 font-semibold">স্টকের হিসাব</div>
+              <div className="border-b border-slate-200 p-3 font-semibold">{t("স্টকের হিসাব")}</div>
               {moves.length === 0 ? (
-                <p className="p-3 text-sm text-slate-500">এখনো কোনো আসা-যাওয়া নেই।</p>
+                <p className="p-3 text-sm text-slate-500">{t("এখনো কোনো আসা-যাওয়া নেই।")}</p>
               ) : (
                 <table className="table">
                   <tbody>

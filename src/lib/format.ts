@@ -1,8 +1,12 @@
 // টাকা, সংখ্যা ও তারিখ দেখানো/পড়ার ছোট ফাংশন। ক্লায়েন্ট ও সার্ভার দুই জায়গাতেই চলে।
 
+import { curLang } from "./i18n";
+
 const BN = "০১২৩৪৫৬৭৮৯";
 
+// বাংলা অঙ্কে দেখানো (ইংরেজি ভাষা বাছলে ইংরেজি অঙ্কই থাকে)
 export function toBn(input: string | number): string {
+  if (curLang() === "en") return String(input);
   return String(input).replace(/[0-9]/g, (d) => BN[Number(d)]);
 }
 
@@ -80,11 +84,13 @@ export function monthStart(isoDate: string): string {
 }
 
 const MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // "2026-12-22" -> "২২ ডিসেম্বর ২০২৬"
 export function dateText(iso: string | null | undefined): string {
   if (!iso) return "";
   const [y, m, d] = iso.slice(0, 10).split("-");
+  if (curLang() === "en") return `${Number(d)} ${MONTHS_EN[Number(m) - 1]} ${y}`;
   return `${toBn(Number(d))} ${MONTHS[Number(m) - 1]} ${toBn(y)}`;
 }
 

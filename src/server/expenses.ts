@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
@@ -13,9 +14,9 @@ export async function getExpenseCategories(shopId: string) {
 
 export async function addExpenseCategory(actor: Actor, name: string) {
   const n = name.trim();
-  if (!n) throw new ActionError("খরচের খাতের নাম লিখুন");
+  if (!n) throw new ActionError(t("খরচের খাতের নাম লিখুন"));
   const [c] = await db.insert(schema.expenseCategories).values({ shopId: actor.shopId, name: n }).onConflictDoNothing().returning();
-  if (!c) throw new ActionError("এই নামে খাত আগেই আছে");
+  if (!c) throw new ActionError(t("এই নামে খাত আগেই আছে"));
   return c;
 }
 
@@ -23,9 +24,9 @@ export async function createExpense(
   actor: Actor,
   input: { clientKey: string; date?: string; categoryId?: string | null; amount: number; method?: string; note?: string | null },
 ) {
-  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
+  if (!isUuid(input.clientKey)) throw new ActionError(t("ফর্মটা আবার খুলুন"));
   const amount = Math.round(input.amount);
-  if (!(amount > 0)) throw new ActionError("টাকার অংক লিখুন");
+  if (!(amount > 0)) throw new ActionError(t("টাকার অংক লিখুন"));
   const date = entryDate(input.date);
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx.select().from(E).where(and(eq(E.shopId, actor.shopId), eq(E.clientKey, input.clientKey)));
@@ -36,7 +37,7 @@ export async function createExpense(
         .select()
         .from(schema.expenseCategories)
         .where(and(eq(schema.expenseCategories.id, input.categoryId), eq(schema.expenseCategories.shopId, actor.shopId)));
-      if (!c) throw new ActionError("খাত পাওয়া যায়নি");
+      if (!c) throw new ActionError(t("খাত পাওয়া যায়নি"));
       categoryId = c.id;
     }
     const [e] = await tx
@@ -65,8 +66,8 @@ export async function voidExpense(actor: Actor, expenseId: string) {
       .from(E)
       .where(and(eq(E.id, expenseId), eq(E.shopId, actor.shopId)))
       .for("update");
-    if (!e) throw new ActionError("খরচ পাওয়া যায়নি");
-    if (e.voidedAt) throw new ActionError("এই খরচ আগেই বাতিল করা হয়েছে");
+    if (!e) throw new ActionError(t("খরচ পাওয়া যায়নি"));
+    if (e.voidedAt) throw new ActionError(t("এই খরচ আগেই বাতিল করা হয়েছে"));
     const cash = await tx
       .select()
       .from(schema.cashEntries)

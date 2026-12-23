@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, todayDhaka } from "@/lib/format";
@@ -93,7 +94,7 @@ const KIND_LABEL: Record<string, string> = {
   expense: "খরচ",
   adjust: "ক্যাশ সমন্বয়",
 };
-export const cashKindLabel = (k: string) => KIND_LABEL[k] ?? k;
+export const cashKindLabel = (k: string) => (KIND_LABEL[k] ? t(KIND_LABEL[k]) : k);
 
 // দিনের হিসাব: শুরুর টাকা, সারাদিনের প্রতিটা টাকা ঢোকা/বের হওয়া, শেষের টাকা
 export async function dayBook(shopId: string, date: string) {

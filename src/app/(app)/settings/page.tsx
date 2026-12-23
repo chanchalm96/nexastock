@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireCtx } from "@/lib/auth";
@@ -16,7 +17,7 @@ export default async function SettingsPage() {
   ]);
   return (
     <>
-      <PageHeader title="সেটিংস" sub={`ব্যবসার ধরন: ${businessType(ctx.shop.businessType).label}`} />
+      <PageHeader title={t("সেটিংস")} sub={t("ব্যবসার ধরন: {0}", businessType(ctx.shop.businessType).label)} />
       <PageBody className="max-w-3xl space-y-6">
         <ShopForm shop={{ name: ctx.shop.name, phone: ctx.shop.phone, address: ctx.shop.address, settings: ctx.shop.settings }} />
         <LogoForm logo={logo} />

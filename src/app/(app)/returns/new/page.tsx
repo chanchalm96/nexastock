@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { requireCtx } from "@/lib/auth";
 import { getSale, getSaleByInvoice } from "@/server/sales";
 import { isUuid } from "@/server/ledger";
@@ -30,16 +31,16 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title={sale ? `মাল ফেরত: ইনভয়েস #${toBn(sale.invoiceNo)}` : "মাল ফেরত"} back="/returns" />
+      <PageHeader title={sale ? t("মাল ফেরত: ইনভয়েস #{0}", toBn(sale.invoiceNo)) : t("মাল ফেরত")} back="/returns" />
       <PageBody className="space-y-4">
         {!sale && (
           <form className="card flex max-w-xl flex-wrap items-end gap-2 p-4">
             <div className="flex-1">
-              <label className="label">ইনভয়েস নম্বর জানা থাকলে</label>
-              <input name="invoice" className="input" inputMode="numeric" defaultValue={sp.invoice} placeholder="যেমন ১২৫" />
+              <label className="label">{t("ইনভয়েস নম্বর জানা থাকলে")}</label>
+              <input name="invoice" className="input" inputMode="numeric" defaultValue={sp.invoice} placeholder={t("যেমন ১২৫")} />
             </div>
-            <button className="btn-secondary">খুঁজুন</button>
-            {notFound && <p className="w-full text-sm text-red-600">এই নম্বরের ইনভয়েস পাওয়া যায়নি। নিচে সরাসরি প্রোডাক্ট বেছে ফেরত নিতে পারেন।</p>}
+            <button className="btn-secondary">{t("খুঁজুন")}</button>
+            {notFound && <p className="w-full text-sm text-red-600">{t("এই নম্বরের ইনভয়েস পাওয়া যায়নি। নিচে সরাসরি প্রোডাক্ট বেছে ফেরত নিতে পারেন।")}</p>}
           </form>
         )}
         <ReturnForm key={sale?.id ?? "manual"} sale={sale} />

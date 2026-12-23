@@ -1,3 +1,4 @@
+import { trList } from "./i18n";
 import type { FieldType } from "@/db/schema";
 
 // সাইন আপের সময় ব্যবসার ধরন বেছে নিলে এই ঘরগুলো নিজে থেকে চালু হয়।
@@ -12,7 +13,7 @@ export type BusinessType = {
   units?: string[];
 };
 
-export const BUSINESS_TYPES: BusinessType[] = [
+export const BUSINESS_TYPES: BusinessType[] = trList([
   {
     id: "bike_parts",
     label: "বাইক / গাড়ির পার্টস",
@@ -79,20 +80,20 @@ export const BUSINESS_TYPES: BusinessType[] = [
     fields: [],
     categories: [],
   },
-];
+])
 
 export const DEFAULT_UNITS = ["পিস", "কেজি", "লিটার", "বক্স", "সেট", "জোড়া", "মিটার", "প্যাকেট"];
 
 export const DEFAULT_EXPENSE_CATEGORIES = ["দোকান ভাড়া", "বিদ্যুৎ বিল", "কর্মচারীর বেতন", "নাস্তা", "যাতায়াত", "অন্যান্য"];
 
-export const PAYMENT_METHODS: { id: string; label: string }[] = [
+export const PAYMENT_METHODS: { id: string; label: string }[] = trList([
   { id: "cash", label: "ক্যাশ" },
   { id: "bkash", label: "বিকাশ" },
   { id: "nagad", label: "নগদ" },
   { id: "rocket", label: "রকেট" },
   { id: "card", label: "কার্ড" },
   { id: "bank", label: "ব্যাংক" },
-];
+])
 
 export function methodLabel(id: string): string {
   return PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id;

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Hind_Siliguri } from "next/font/google";
 import "./globals.css";
+import { getTheme, initLang } from "@/lib/i18n-server";
+import { I18nProvider } from "@/components/i18n-provider";
 
 const bn = Hind_Siliguri({
   subsets: ["bengali", "latin"],
@@ -22,10 +24,13 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [lang, theme] = await Promise.all([initLang(), getTheme()]);
   return (
-    <html lang="bn" className={bn.variable}>
-      <body>{children}</body>
+    <html lang={lang} className={`${bn.variable} ${theme === "dark" ? "dark" : ""}`} suppressHydrationWarning>
+      <body>
+        <I18nProvider lang={lang}>{children}</I18nProvider>
+      </body>
     </html>
   );
 }

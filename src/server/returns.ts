@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, desc, eq, inArray, sql, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { todayDhaka } from "@/lib/format";
@@ -22,9 +23,9 @@ export type ReturnInput = {
 };
 
 export async function createSaleReturn(actor: Actor, input: ReturnInput) {
-  if (!isUuid(input.clientKey)) throw new ActionError("ফর্মটা আবার খুলুন");
+  if (!isUuid(input.clientKey)) throw new ActionError(t("ফর্মটা আবার খুলুন"));
   const items = (input.items ?? []).filter((i) => i && i.qty > 0);
-  if (!items.length) throw new ActionError("কোন মাল ফেরত হচ্ছে সেটা দিন");
+  if (!items.length) throw new ActionError(t("কোন মাল ফেরত হচ্ছে সেটা দিন"));
   const date = entryDate(input.date);
 
   return onceMoreIfClash(() => db.transaction(async (tx) => {
@@ -40,8 +41,8 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
         .from(schema.sales)
         .where(and(eq(schema.sales.id, input.saleId), eq(schema.sales.shopId, actor.shopId)))
         .for("update");
-      if (!sale) throw new ActionError("ইনভয়েস পাওয়া যায়নি");
-      if (sale.voidedAt) throw new ActionError("এই বিক্রি বাতিল করা, ফেরত নেওয়া যাবে না");
+      if (!sale) throw new ActionError(t("ইনভয়েস পাওয়া যায়নি"));
+      if (sale.voidedAt) throw new ActionError(t("এই বিক্রি বাতিল করা, ফেরত নেওয়া যাবে না"));
       partyId = sale.partyId;
       const rows = await tx.select().from(schema.saleItems).where(eq(schema.saleItems.saleId, sale.id)).for("update");
       rows.forEach((r) => saleItems.set(r.id, r));
@@ -51,11 +52,11 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
         .select({ id: schema.parties.id })
         .from(schema.parties)
         .where(and(eq(schema.parties.id, partyId), eq(schema.parties.shopId, actor.shopId)));
-      if (!p) throw new ActionError("কাস্টমার পাওয়া যায়নি");
+      if (!p) throw new ActionError(t("কাস্টমার পাওয়া যায়নি"));
     }
 
     const ids = [...new Set(items.map((i) => i.productId))];
-    if (!ids.every(isUuid)) throw new ActionError("প্রোডাক্ট ঠিক নেই");
+    if (!ids.every(isUuid)) throw new ActionError(t("প্রোডাক্ট ঠিক নেই"));
     const prods = await tx
       .select()
       .from(schema.products)
@@ -70,14 +71,14 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
     let costTotal = 0;
     const lines = items.map((i) => {
       const p = byId.get(i.productId);
-      if (!p) throw new ActionError("প্রোডাক্ট পাওয়া যায়নি");
+      if (!p) throw new ActionError(t("প্রোডাক্ট পাওয়া যায়নি"));
       let unitCost = p.avgCost;
       let price = Math.round(i.price);
       if (sale) {
         const si = i.saleItemId ? saleItems.get(i.saleItemId) : undefined;
-        if (!si || si.productId !== p.id) throw new ActionError(`"${p.name}" এই ইনভয়েসে নেই`);
+        if (!si || si.productId !== p.id) throw new ActionError(t("\"{0}\" এই ইনভয়েসে নেই", p.name));
         const left = si.qty - si.returnedQty - (taken.get(si.id) ?? 0);
-        if (i.qty > left + 1e-9) throw new ActionError(`"${p.name}" সর্বোচ্চ ${Math.max(0, left)}টা ফেরত নেওয়া যায়`);
+        if (i.qty > left + 1e-9) throw new ActionError(t("\"{0}\" সর্বোচ্চ {1}টা ফেরত নেওয়া যায়", p.name, Math.max(0, left)));
         taken.set(si.id, (taken.get(si.id) ?? 0) + i.qty);
         unitCost = si.unitCost;
         // লাইনে বা বিলে ছাড় থাকলে ফেরতের দামও সেই অনুপাতে
@@ -96,7 +97,7 @@ export async function createSaleReturn(actor: Actor, input: ReturnInput) {
 
     const refund = Math.min(total, Math.max(0, Math.round(input.refund ?? 0)));
     const dueAdjusted = total - refund;
-    if (dueAdjusted > 0 && !partyId) throw new ActionError("কাস্টমার ছাড়া পুরো টাকা নগদে ফেরত দিতে হবে");
+    if (dueAdjusted > 0 && !partyId) throw new ActionError(t("কাস্টমার ছাড়া পুরো টাকা নগদে ফেরত দিতে হবে"));
 
     const returnNo = await nextNumber(tx, actor.shopId, "sale_return");
     const [ret] = await tx

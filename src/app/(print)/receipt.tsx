@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { dateText, qtyText, timeText, tk, toBn } from "@/lib/format";
 import type { ShopSettings } from "@/db/schema";
 
@@ -32,23 +33,23 @@ export function Receipt({ r }: { r: ReceiptData }) {
           {r.logo && <img src={r.logo} alt="" className="mx-auto mb-1 object-contain" style={{ maxHeight: thermal ? "60px" : "80px", maxWidth: "70%" }} />}
           <div style={{ fontSize: thermal ? "16px" : "22px" }} className="font-bold">{r.shop.name}</div>
           {r.shop.address && <div>{r.shop.address}</div>}
-          {r.shop.phone && <div>ফোন: {toBn(r.shop.phone)}</div>}
+          {r.shop.phone && <div>{t("ফোন:")} {toBn(r.shop.phone)}</div>}
           <div className="mt-1 font-semibold">{r.title} #{toBn(r.number)}</div>
           <div>{dateText(r.date)}, {timeText(r.createdAt)}</div>
         </div>
         {(r.party || r.customerName) && (
           <div className="mt-1 border-t border-dashed border-black pt-1">
-            কাস্টমার: {r.party?.name ?? r.customerName}
+            {t("কাস্টমার:")} {r.party?.name ?? r.customerName}
             {r.party?.phone && <> ({toBn(r.party.phone)})</>}
           </div>
         )}
         <table className="mt-1 w-full border-t border-dashed border-black" style={{ borderCollapse: "collapse" }}>
           <thead>
             <tr className="border-b border-dashed border-black text-left">
-              <th className="py-0.5 font-semibold">আইটেম</th>
-              {!thermal && <th className="text-right font-semibold">পরিমাণ</th>}
-              {!thermal && <th className="text-right font-semibold">দাম</th>}
-              <th className="text-right font-semibold">টাকা</th>
+              <th className="py-0.5 font-semibold">{t("আইটেম")}</th>
+              {!thermal && <th className="text-right font-semibold">{t("পরিমাণ")}</th>}
+              {!thermal && <th className="text-right font-semibold">{t("দাম")}</th>}
+              <th className="text-right font-semibold">{t("টাকা")}</th>
             </tr>
           </thead>
           <tbody>
@@ -58,7 +59,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
                   {i.name}
                   {thermal && <div>{qtyText(i.qty)} × {tk(i.price)}{i.discount ? ` - ${tk(i.discount)}` : ""}</div>}
                 </td>
-                {!thermal && <td className="text-right">{qtyText(i.qty)} {i.unit}</td>}
+                {!thermal && <td className="text-right">{qtyText(i.qty)} {t(i.unit ?? "")}</td>}
                 {!thermal && <td className="text-right">{tk(i.price)}</td>}
                 <td className="py-0.5 text-right">{tk(i.total)}</td>
               </tr>
@@ -73,10 +74,10 @@ export function Receipt({ r }: { r: ReceiptData }) {
             </div>
           ))}
         </div>
-        {r.note && <div className="mt-1">নোট: {r.note}</div>}
+        {r.note && <div className="mt-1">{t("নোট:")} {r.note}</div>}
         {r.shop.settings.invoiceTerms?.trim() && (
           <div className="mt-2 border-t border-dashed border-black pt-1" style={{ fontSize: thermal ? "10px" : "12px" }}>
-            <div className="font-semibold">শর্ত</div>
+            <div className="font-semibold">{t("শর্ত")}</div>
             {r.shop.settings.invoiceTerms
               .split("\n")
               .map((l) => l.trim())
@@ -86,13 +87,13 @@ export function Receipt({ r }: { r: ReceiptData }) {
         )}
         {r.shop.settings.showSignature && (
           <div className="mt-8 flex justify-between gap-4" style={{ fontSize: thermal ? "10px" : "12px" }}>
-            <div className="flex-1 border-t border-black pt-0.5 text-center">কাস্টমারের স্বাক্ষর</div>
-            <div className="flex-1 border-t border-black pt-0.5 text-center">দোকানের স্বাক্ষর</div>
+            <div className="flex-1 border-t border-black pt-0.5 text-center">{t("কাস্টমারের স্বাক্ষর")}</div>
+            <div className="flex-1 border-t border-black pt-0.5 text-center">{t("দোকানের স্বাক্ষর")}</div>
           </div>
         )}
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
           {r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
-          <div>ধন্যবাদ, আবার আসবেন</div>
+          <div>{t("ধন্যবাদ, আবার আসবেন")}</div>
           <div style={{ fontSize: "9px" }} className="mt-1">NexaStock</div>
         </div>
       </div>

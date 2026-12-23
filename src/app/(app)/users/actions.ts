@@ -1,5 +1,6 @@
 "use server";
 
+import { t } from "@/lib/i18n";
 import { revalidatePath } from "next/cache";
 import { ActionError, actionCtx, getCtx, run } from "@/lib/auth";
 import { addMember, changeOwnPassword, recordSubscriptionPayment, resetMemberPassword, updateMember } from "@/server/users";
@@ -35,7 +36,7 @@ export async function resetPasswordAction(userId: string, password: string) {
 export async function changePasswordAction(current: string, next: string) {
   return run(async () => {
     const c = await getCtx();
-    if (!c) throw new ActionError("আবার লগইন করুন");
+    if (!c) throw new ActionError(t("আবার লগইন করুন"));
     await changeOwnPassword(c.user.id, current, next, c.sessionId);
   });
 }
@@ -44,7 +45,7 @@ export async function changePasswordAction(current: string, next: string) {
 export async function createRecoveryCodeAction(password: string) {
   return run(async () => {
     const c = await getCtx();
-    if (!c) throw new ActionError("আবার লগইন করুন");
+    if (!c) throw new ActionError(t("আবার লগইন করুন"));
     const code = await createRecoveryCode(c.user.id, password);
     revalidatePath("/account");
     revalidatePath("/");

@@ -1,10 +1,11 @@
+import { withLang } from "@/lib/i18n-server";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getFields } from "@/server/products";
 import { quickProductSearch } from "@/server/sales";
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const ctx = await getCtx();
   if (!ctx) return NextResponse.json({ error: "login" }, { status: 401 });
   const q = new URL(req.url).searchParams.get("q") ?? "";
@@ -26,3 +27,5 @@ export async function GET(req: Request) {
     { headers: { "Cache-Control": "no-store" } },
   );
 }
+
+export const GET = (req: Request) => withLang(() => handleGET(req));

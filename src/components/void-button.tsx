@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { useTransition } from "react";
 import { safe } from "@/lib/api-client";
 
@@ -29,7 +30,7 @@ export function VoidButton({
         });
       }}
     >
-      {pending ? "বাতিল হচ্ছে..." : label}
+      {pending ? t("বাতিল হচ্ছে...") : label}
     </button>
   );
 }

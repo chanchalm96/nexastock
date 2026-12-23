@@ -1,10 +1,11 @@
+import { withLang } from "@/lib/i18n-server";
 import { can } from "@/lib/permissions";
 import { actionCtx } from "@/lib/auth";
 import { createSale, type SaleInput } from "@/server/sales";
 import { json } from "../_util";
 
 // বিক্রি সেভ। একই client_key আবার এলে আগের বিক্রিই ফেরত দেয়, তাই নেট কেটে গেলে নিশ্চিন্তে আবার পাঠানো যায়।
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   return json(async () => {
     const ctx = await actionCtx("sell");
     const input = (await req.json()) as SaleInput;
@@ -13,3 +14,5 @@ export async function POST(req: Request) {
     return { id: r.sale.id, invoiceNo: r.sale.invoiceNo, total: r.sale.total, due: r.sale.due, change: r.change, duplicate: r.duplicate };
   });
 }
+
+export const POST = (req: Request) => withLang(() => handlePOST(req));

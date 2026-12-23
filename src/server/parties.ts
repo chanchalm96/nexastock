@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { normalizePhone, tk, todayDhaka } from "@/lib/format";
@@ -21,12 +22,12 @@ export type PartyInput = {
 
 function clean(input: PartyInput) {
   const name = input.name?.trim();
-  if (!name) throw new ActionError("নাম লিখুন");
-  if (input.type !== "customer" && input.type !== "supplier") throw new ActionError("কাস্টমার না সাপ্লায়ার বেছে নিন");
+  if (!name) throw new ActionError(t("নাম লিখুন"));
+  if (input.type !== "customer" && input.type !== "supplier") throw new ActionError(t("কাস্টমার না সাপ্লায়ার বেছে নিন"));
   let phone: string | null = null;
   if (input.phone?.trim()) {
     phone = normalizePhone(input.phone);
-    if (!phone) throw new ActionError("মোবাইল নম্বর ঠিক নেই (০১ দিয়ে শুরু, ১১ অঙ্ক)");
+    if (!phone) throw new ActionError(t("মোবাইল নম্বর ঠিক নেই (০১ দিয়ে শুরু, ১১ অঙ্ক)"));
   }
   return { name, phone, address: input.address?.trim() || null };
 }
@@ -39,7 +40,7 @@ export async function createParty(actor: Actor, input: PartyInput) {
         .select({ name: T.name })
         .from(T)
         .where(and(eq(T.shopId, actor.shopId), eq(T.type, input.type), eq(T.phone, c.phone)));
-      if (dup) throw new ActionError(`এই নম্বরে আগেই "${dup.name}" আছে`);
+      if (dup) throw new ActionError(t("এই নম্বরে আগেই \"{0}\" আছে", dup.name));
     }
     const [p] = await tx
       .insert(T)
@@ -67,7 +68,7 @@ export async function updateParty(actor: Actor, id: string, input: Omit<PartyInp
     .set({ ...c, searchText: partySearchText(c) })
     .where(and(eq(T.id, id), eq(T.shopId, actor.shopId)))
     .returning();
-  if (!p) throw new ActionError("পাওয়া যায়নি");
+  if (!p) throw new ActionError(t("পাওয়া যায়নি"));
   return p;
 }
 
@@ -127,7 +128,7 @@ export async function recordPartyPayment(
 ) {
   const amount = Math.round(input.amount);
   const discount = Math.max(0, Math.round(input.discount ?? 0));
-  if (amount < 0 || amount + discount <= 0) throw new ActionError("টাকার অংক লিখুন");
+  if (amount < 0 || amount + discount <= 0) throw new ActionError(t("টাকার অংক লিখুন"));
   const date = entryDate(input.date);
   return onceMoreIfClash(() => db.transaction(async (tx) => {
     const [dup] = await tx
@@ -140,7 +141,7 @@ export async function recordPartyPayment(
       .from(T)
       .where(and(eq(T.id, input.partyId), eq(T.shopId, actor.shopId)))
       .for("update");
-    if (!party) throw new ActionError("পার্টি পাওয়া যায়নি");
+    if (!party) throw new ActionError(t("পার্টি পাওয়া যায়নি"));
     const direction = party.type === "customer" ? "in" : "out";
     const receiptNo = await nextNumber(tx, actor.shopId, "receipt");
     const [pay] = await tx

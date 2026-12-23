@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { ShopSettings } from "@/db/schema";
@@ -9,7 +10,7 @@ export async function updateShop(
   input: { name: string; phone?: string; address?: string; settings: ShopSettings },
 ) {
   const name = input.name.trim();
-  if (!name) throw new ActionError("দোকানের নাম লিখুন");
+  if (!name) throw new ActionError(t("দোকানের নাম লিখুন"));
   const [old] = await db.select().from(schema.shops).where(eq(schema.shops.id, actor.shopId));
   await db
     .update(schema.shops)

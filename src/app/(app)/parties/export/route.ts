@@ -1,10 +1,12 @@
+import { withLang } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 import writeExcelFile from "write-excel-file/node";
 import { requireCtx } from "@/lib/auth";
 import { listParties } from "@/server/parties";
 
-export async function GET() {
+async function handleGET() {
   const ctx = await requireCtx("purchase");
-  const header = ["নাম", "ধরন", "ফোন", "ঠিকানা", "বাকি", "পাওনা/দেনা"].map((value) => ({ value, fontWeight: "bold" as const }));
+  const header = [t("নাম"), t("ধরন"), t("ফোন"), t("ঠিকানা"), t("বাকি"), t("পাওনা/দেনা")].map((value) => ({ value, fontWeight: "bold" as const }));
   const rows: { value: string | number }[][] = [];
   let offset = 0;
   for (;;) {
@@ -12,11 +14,11 @@ export async function GET() {
     for (const p of page) {
       rows.push([
         { value: p.name },
-        { value: p.type === "customer" ? "কাস্টমার" : "সাপ্লায়ার" },
+        { value: p.type === "customer" ? t("কাস্টমার") : t("সাপ্লায়ার") },
         { value: p.phone ?? "" },
         { value: p.address ?? "" },
         { value: Math.abs(p.balance) / 100 },
-        { value: p.balance > 0 ? "পাওনা" : p.balance < 0 ? "দেনা" : "" },
+        { value: p.balance > 0 ? t("পাওনা") : p.balance < 0 ? t("দেনা") : "" },
       ]);
     }
     if (page.length < 1000) break;
@@ -30,3 +32,5 @@ export async function GET() {
     },
   });
 }
+
+export const GET = () => withLang(() => handleGET());

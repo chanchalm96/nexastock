@@ -1,5 +1,7 @@
 "use server";
 
+import { initLang } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { run } from "@/lib/auth";
@@ -13,15 +15,16 @@ import { ActionError } from "@/server/errors";
 export type AdminFormState = { error?: string } | undefined;
 
 export async function adminLoginAction(_: AdminFormState, form: FormData): Promise<AdminFormState> {
+  await initLang();
   const email = normalizeEmail(String(form.get("email") ?? ""));
   const password = String(form.get("password") ?? "");
-  if (!email) return { error: "সঠিক ইমেইল দিন" };
+  if (!email) return { error: t("সঠিক ইমেইল দিন") };
   const key = `admin:${email}`;
-  if (loginBlocked(key)) return { error: "অনেকবার ভুল হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।" };
+  if (loginBlocked(key)) return { error: t("অনেকবার ভুল হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।") };
   const a = await checkAdminLogin(email, password);
   if (!a) {
     noteLoginFail(key);
-    return { error: "ইমেইল বা পাসওয়ার্ড মিলছে না" };
+    return { error: t("ইমেইল বা পাসওয়ার্ড মিলছে না") };
   }
   clearLoginFails(key);
   await startAdminSession(a.id);
@@ -29,10 +32,11 @@ export async function adminLoginAction(_: AdminFormState, form: FormData): Promi
 }
 
 export async function adminSetupAction(_: AdminFormState, form: FormData): Promise<AdminFormState> {
+  await initLang();
   const email = normalizeEmail(String(form.get("email") ?? ""));
-  if (!email) return { error: "সঠিক ইমেইল দিন" };
+  if (!email) return { error: t("সঠিক ইমেইল দিন") };
   const key = `admin-setup:${email}`;
-  if (loginBlocked(key)) return { error: "অনেকবার চেষ্টা হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।" };
+  if (loginBlocked(key)) return { error: t("অনেকবার চেষ্টা হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।") };
   let id: string;
   try {
     id = await setupAdminPassword(email, String(form.get("password") ?? ""), String(form.get("again") ?? ""));
@@ -49,14 +53,16 @@ export async function adminSetupAction(_: AdminFormState, form: FormData): Promi
 }
 
 export async function adminLogoutAction() {
+  await initLang();
   await stopAdminSession();
   redirect("/admin/login");
 }
 
 export async function recordSubscriptionAction(input: { shopId: string; plan: string; months: number; amount: number; method?: string; reference?: string }) {
+  await initLang();
   return run(async () => {
     const who = await adminAccess();
-    if (!who) throw new ActionError("অনুমতি নেই");
+    if (!who) throw new ActionError(t("অনুমতি নেই"));
     await recordSubscriptionPayment({ userId: who.userId, adminId: who.adminId }, input);
     revalidatePath("/admin", "layout");
   });
@@ -64,11 +70,12 @@ export async function recordSubscriptionAction(input: { shopId: string; plan: st
 
 async function mustAdmin() {
   const who = await adminAccess();
-  if (!who) throw new ActionError("অনুমতি নেই");
+  if (!who) throw new ActionError(t("অনুমতি নেই"));
   return who;
 }
 
 export async function extendTrialAction(shopId: string, days: number) {
+  await initLang();
   return run(async () => {
     await mustAdmin();
     await extendTrial(shopId, days);
@@ -77,6 +84,7 @@ export async function extendTrialAction(shopId: string, days: number) {
 }
 
 export async function suspendShopAction(shopId: string, suspended: boolean) {
+  await initLang();
   return run(async () => {
     await mustAdmin();
     await setShopSuspended(shopId, suspended);
@@ -85,6 +93,7 @@ export async function suspendShopAction(shopId: string, suspended: boolean) {
 }
 
 export async function adminNoteAction(shopId: string, note: string) {
+  await initLang();
   return run(async () => {
     await mustAdmin();
     await saveAdminNote(shopId, note);

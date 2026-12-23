@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { PageBody, PageHeader } from "@/components/page";
@@ -8,7 +9,7 @@ export default async function NewPartyPage({ searchParams }: { searchParams: Pro
   const { type } = await searchParams;
   return (
     <>
-      <PageHeader title="নতুন কাস্টমার / সাপ্লায়ার" back="/parties" />
+      <PageHeader title={t("নতুন কাস্টমার / সাপ্লায়ার")} back="/parties" />
       <PageBody>
         <PartyForm defaultType={type === "supplier" ? "supplier" : "customer"} allowSupplier={can(ctx.role, "purchase")} />
       </PageBody>

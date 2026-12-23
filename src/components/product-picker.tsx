@@ -115,6 +115,9 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
     ref.current?.focus();
   }
 
+  // বড় পর্দায় HishabPati-র মতো এক লাইনে কলাম: নাম | কেনা দাম (যারা দেখতে পারে) | বিক্রি দাম | স্টক
+  const costCol = items.some((p) => p.purchasePrice !== undefined);
+  const cols = costCol ? "md:grid-cols-[minmax(0,1fr)_7rem_7rem_5.5rem]" : "md:grid-cols-[minmax(0,1fr)_7rem_5.5rem]";
   return (
     <div className="relative">
       <input
@@ -146,8 +149,8 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
       {open && q.trim() && (
         <div className="absolute z-20 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
           {(onCreate || items.length > 0) && (
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="flex items-center gap-3">
+            <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs md:grid ${cols}`}>
+              <span className="flex min-w-0 items-center gap-3">
                 {onCreate && (
                   <button
                     type="button"
@@ -162,7 +165,14 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
                   <span className="font-medium text-slate-600">{tr("মোট {0}টা", toBn(items.length) + (items.length >= SEARCH_LIMIT ? "+" : ""))}</span>
                 )}
               </span>
-              {items.length > 0 && <span className="text-slate-500">{showCost ? tr("কেনা দাম") : tr("বিক্রি দাম")} · {tr("স্টক")}</span>}
+              {items.length > 0 && (
+                <>
+                  <span className="text-slate-500 md:hidden">{showCost ? tr("কেনা দাম") : tr("বিক্রি দাম")} · {tr("স্টক")}</span>
+                  {costCol && <span className="hidden text-right font-medium text-slate-600 md:block">{tr("কেনা দাম")}</span>}
+                  <span className="hidden text-right font-medium text-slate-600 md:block">{tr("বিক্রি দাম")}</span>
+                  <span className="hidden text-right font-medium text-slate-600 md:block">{tr("স্টক")}</span>
+                </>
+              )}
             </div>
           )}
           {items.length === 0 && !loading && (
@@ -171,25 +181,35 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
               {onCreate && <> · {tr("Enter চাপলে \"{0}\" নামে নতুন প্রোডাক্ট", q.trim())}</>}
             </div>
           )}
-          {items.map((p, i) => (
-            <button
-              type="button"
-              key={p.id}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(p)}
-              onMouseEnter={() => setActive(i)}
-              className={`flex w-full items-start justify-between gap-3 px-3 py-2 text-left ${i === active ? "bg-brand-50" : ""}`}
-            >
-              <div className="min-w-0">
-                <div className="font-medium">{p.name}</div>
-                <div className="truncate text-xs text-slate-500">{[p.code, p.info, p.mrp ? `MRP ${tk(p.mrp)}` : ""].filter(Boolean).join(" · ")}</div>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="font-semibold">{tk(showCost && p.purchasePrice !== undefined ? p.purchasePrice : p.salePrice)}</div>
-                {!p.isService && <div className={`text-xs ${p.stock <= 0 ? "text-red-600" : "text-slate-500"}`}>{tr("স্টক")} {qtyText(p.stock)}</div>}
-              </div>
-            </button>
-          ))}
+          {items.map((p, i) => {
+            const sub = [p.code, p.info, p.mrp ? `MRP ${tk(p.mrp)}` : ""].filter(Boolean).join(" · ");
+            return (
+              <button
+                type="button"
+                key={p.id}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p)}
+                onMouseEnter={() => setActive(i)}
+                className={`flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left last:border-b-0 md:grid md:items-center md:py-1.5 ${cols} ${i === active ? "bg-brand-50" : ""}`}
+              >
+                {/* নাম, পাশে কোড/বাড়তি তথ্য ছোট করে */}
+                <div className="min-w-0 md:truncate">
+                  <span className="font-medium">{p.name}</span>
+                  {sub && <span className="block truncate text-xs text-slate-500 md:ml-2 md:inline">{sub}</span>}
+                </div>
+                {/* ফোনে আগের মতো ডানে দাম আর নিচে স্টক */}
+                <div className="shrink-0 text-right md:hidden">
+                  <div className="font-semibold">{tk(showCost && p.purchasePrice !== undefined ? p.purchasePrice : p.salePrice)}</div>
+                  {!p.isService && <div className={`text-xs ${p.stock <= 0 ? "text-red-600" : "text-slate-500"}`}>{tr("স্টক")} {qtyText(p.stock)}</div>}
+                </div>
+                {costCol && <div className="money hidden text-right text-sm tabular-nums text-slate-600 md:block">{p.purchasePrice !== undefined ? tk(p.purchasePrice) : ""}</div>}
+                <div className="hidden text-right text-sm font-semibold tabular-nums md:block">{tk(p.salePrice)}</div>
+                <div className={`hidden text-right text-sm tabular-nums md:block ${!p.isService && p.stock <= 0 ? "font-semibold text-red-600" : "text-slate-600"}`}>
+                  {p.isService ? "–" : qtyText(p.stock)}
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

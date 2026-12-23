@@ -53,6 +53,7 @@ export type ShopSettings = {
   showSignature?: boolean; // রসিদে স্বাক্ষরের জায়গা
   banglaDigits?: boolean;
   paymentMethods?: string[];
+  modelGroups?: string[]; // একসাথে চলে এমন মডেল, প্রতি লাইনে একটা দল ("MT15, R15, R15M"); না থাকলে দোকানের ধরনের ডিফল্ট
 };
 
 export const users = pgTable("users", {
@@ -84,6 +85,20 @@ export const adminSessions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("admin_sessions_admin_idx").on(t.adminId)],
+);
+
+// খাতার লেখা বা দোকানদারের নিজের নাম, যেটা মালিক কোনো প্রোডাক্টের সাথে মিলিয়েছে। পরেরবার সেটা নিজে মেলে।
+export const productAliases = pgTable(
+  "product_aliases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    alias: text("alias").notNull(), // ছোট হাতের, বাড়তি ফাঁকা বাদ
+    productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+    uses: integer("uses").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("product_aliases_shop_alias").on(t.shopId, t.alias), index("product_aliases_product").on(t.productId)],
 );
 
 // রসিদের লোগো আলাদা টেবিলে, যাতে প্রতিটা পেজে দোকানের তথ্যের সাথে ছবি না আসে

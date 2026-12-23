@@ -9,6 +9,7 @@ import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from 
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
 import type { Candidate, PhotoLine } from "@/server/photo-sales";
+import { saveAliasesAction } from "./actions";
 
 type Row = {
   key: string;
@@ -20,7 +21,29 @@ type Row = {
   candidates: Candidate[];
   product: Candidate | null;
   searching: boolean;
+  via: PhotoLine["via"];
+  touched: boolean; // মালিক নিজে বদলেছে
 };
+
+// কাছাকাছি কয়েকটা প্রায় সমান মিললে আগে থেকে বাছি না, মালিক বেছে দেবে
+function firstPick(l: PhotoLine): Candidate | null {
+  const [a, b] = l.candidates;
+  if (!a) return null;
+  if (l.via === "alias" || l.via === "ai") return a;
+  if ((a.score ?? 0) < 0.75) return null;
+  if (b && (a.score ?? 0) - (b.score ?? 0) < 0.04) return null;
+  return a;
+}
+
+function MatchBadge({ r }: { r: Row }) {
+  if (!r.product) return <span className="badge bg-amber-50 text-amber-800">{r.candidates.length ? t("কয়েকটা মেলে, বেছে দিন") : t("মেলেনি, প্রোডাক্ট বাছুন")}</span>;
+  if (r.touched) return <span className="badge bg-slate-100 text-slate-600">{t("আপনি বেছেছেন")}</span>;
+  if (r.via === "alias") return <span className="badge bg-brand-50 text-brand-700">{t("আগে আপনি এভাবে মিলিয়েছিলেন")}</span>;
+  const sc = r.product.score ?? 0;
+  const label = r.via === "ai" ? t("AI বেছেছে") : sc >= 0.85 ? t("ভালো মিল") : t("মিল কম, দেখে নিন");
+  const tone = r.via === "ai" || sc >= 0.85 ? "bg-brand-50 text-brand-700" : "bg-amber-50 text-amber-800";
+  return <span className={`badge ${tone}`}>{label}{sc ? ` · ${toBn(Math.round(sc * 100))}%` : ""}</span>;
+}
 
 // ছবি ব্রাউজারেই ছোট করা হয় (নেট খরচ আর সময় কম)
 async function shrink(file: File): Promise<{ data: string; mime: string; url: string }> {
@@ -74,8 +97,10 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           qty: String(l.qty),
           amount: moneyInput(l.amount),
           candidates: l.candidates,
-          product: l.candidates[0] ?? null,
+          product: firstPick(l),
           searching: false,
+          via: l.via,
+          touched: false,
         })),
       );
     } catch {
@@ -90,7 +115,13 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
   const missing = (rows ?? []).filter((r) => r.include && !r.product).length;
   const total = chosen.reduce((s, r) => s + parseMoney(r.amount), 0);
 
-  function toSale() {
+  async function toSale() {
+    // মালিক যা মিলিয়েছে সেটা মনে রাখা (না হলেও বিক্রিতে নেওয়া আটকায় না)
+    try {
+      await Promise.race([saveAliasesAction(chosen.map((r) => ({ text: r.text, productId: r.product!.id }))), new Promise((res) => setTimeout(res, 4000))]);
+    } catch {
+      /* পরেরবার আবার চেষ্টা */
+    }
     try {
       const old = localStorage.getItem(saleKey);
       if (old && JSON.parse(old)?.lines?.length && !window.confirm(t("বিক্রির পাতায় একটা অসম্পূর্ণ বিক্রি আছে। সেটা মুছে এগুলো বসাবেন?"))) return;
@@ -154,7 +185,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           onClose={() => setQuickFor(null)}
           onDone={(p) => {
             const c = fromCandidate(p);
-            setRow(quickFor, { product: c, candidates: [c, ...rows[quickFor].candidates], include: true });
+            setRow(quickFor, { product: c, candidates: [c, ...rows[quickFor].candidates], include: true, touched: true });
             setQuickFor(null);
           }}
         />
@@ -197,7 +228,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                   </div>
                   <div className="min-w-0 space-y-1">
                     {r.searching ? (
-                      <ProductPicker autoFocus onPick={(p) => setRow(i, { product: fromCandidate(p), searching: false })} placeholder={t("প্রোডাক্ট খুঁজুন...")} className="input" />
+                      <ProductPicker autoFocus onPick={(p) => setRow(i, { product: fromCandidate(p), searching: false, touched: true })} placeholder={t("প্রোডাক্ট খুঁজুন...")} className="input" />
                     ) : (
                       <select
                         className={`input ${r.product ? "" : "border-amber-400 bg-amber-50"}`}
@@ -205,17 +236,18 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                         onChange={(e) => {
                           if (e.target.value === "__search") return setRow(i, { searching: true });
                           if (e.target.value === "__new") return setQuickFor(i);
-                          setRow(i, { product: r.candidates.find((c) => c.id === e.target.value) ?? null });
+                          setRow(i, { product: r.candidates.find((c) => c.id === e.target.value) ?? null, touched: true });
                         }}
                       >
                         <option value="">{t("— প্রোডাক্ট বাছুন —")}</option>
                         {r.candidates.map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}{c.code ? ` (${c.code})` : ""}</option>
+                          <option key={c.id} value={c.id}>{c.name}{c.code ? ` (${c.code})` : ""}{c.score ? ` · ${toBn(Math.round(c.score * 100))}%` : ""}</option>
                         ))}
                         <option value="__search">{t("🔍 অন্য প্রোডাক্ট খুঁজুন")}</option>
                         {canAddProduct && <option value="__new">{t("+ নতুন প্রোডাক্ট বানান")}</option>}
                       </select>
                     )}
+                    <MatchBadge r={r} />
                     {r.product && !r.product.isService && <div className="text-xs text-slate-500">{t("স্টক")} {qtyText(r.product.stock)} {t(r.product.unit)} · {t("দাম")} {tk(r.product.salePrice)}</div>}
                   </div>
                   <label className="text-xs text-slate-500">

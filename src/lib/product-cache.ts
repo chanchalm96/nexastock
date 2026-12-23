@@ -3,6 +3,7 @@
 // দোকানের প্রোডাক্ট তালিকা ব্রাউজারে (IndexedDB) রাখা থাকে, তাই বিক্রি/কেনার স্ক্রিনে সার্চ
 // নেট ছাড়াই সাথে সাথে হয়। পেছনে মাঝে মাঝে সার্ভার থেকে শুধু বদলানো প্রোডাক্টগুলো এনে মেলানো হয়।
 import { matchesAll, norm, searchWords } from "./search-text";
+import { hasBangla, productWords, rankProducts } from "./bn-match";
 
 export type CachedProduct = {
   id: string;
@@ -143,5 +144,21 @@ export function searchCatalog(q: string, limit = 12): CachedProduct[] {
   for (const p of state.items.values()) if (matchesAll(p.s, words)) out.push(p);
   const rank = (p: CachedProduct) => ((p.code ?? "").toLowerCase() === t ? 0 : norm(p.name).startsWith(t) ? 1 : 2);
   out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "bn"));
+  // বাংলায় লিখলে ("ব্রেক প্যাড") ইংরেজি নামের প্রোডাক্টও কাছাকাছি মিলিয়ে দেখানো
+  if (out.length < limit && hasBangla(q)) {
+    const have = new Set(out.map((p) => p.id));
+    const more = rankProducts(q, [...state.items.values()], wordsOf, { limit: limit - out.length + have.size, min: 0.6 });
+    for (const m of more) if (!have.has(m.item.id)) out.push(m.item);
+  }
   return out.slice(0, limit);
+}
+
+const wordCache = new WeakMap<CachedProduct, string[]>();
+function wordsOf(p: CachedProduct): string[] {
+  let w = wordCache.get(p);
+  if (!w) {
+    w = productWords(p.s);
+    wordCache.set(p, w);
+  }
+  return w;
 }

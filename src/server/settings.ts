@@ -24,6 +24,14 @@ export async function updateShop(
         ...(input.settings.invoiceTerms !== undefined ? { invoiceTerms: String(input.settings.invoiceTerms).slice(0, 600) } : {}),
         ...(input.settings.invoiceFooter !== undefined ? { invoiceFooter: String(input.settings.invoiceFooter).slice(0, 200) } : {}),
         ...(input.settings.showSignature !== undefined ? { showSignature: !!input.settings.showSignature } : {}),
+        ...(input.settings.modelGroups !== undefined
+          ? {
+              modelGroups: (Array.isArray(input.settings.modelGroups) ? input.settings.modelGroups : [])
+                .map((l) => String(l).replace(/\s+/g, " ").trim().slice(0, 200))
+                .filter(Boolean)
+                .slice(0, 40),
+            }
+          : {}),
         ...(input.settings.defaultLowStock !== undefined
           ? { defaultLowStock: Number(input.settings.defaultLowStock) > 0 ? Number(input.settings.defaultLowStock) : null }
           : {}),

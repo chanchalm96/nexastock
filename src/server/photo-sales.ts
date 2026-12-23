@@ -1,15 +1,16 @@
 import { t as tr } from "@/lib/i18n";
 import { isDate } from "./ledger";
 import { ActionError } from "./errors";
-import { quickProductSearch } from "./sales";
+import { shopMatcher } from "./product-match";
 import { todayDhaka } from "@/lib/format";
 
 // খাতার ছবি থেকে বিক্রির লাইন: Gemini ছবি পড়ে, আমরা দোকানের প্রোডাক্টের সাথে মেলাই।
 // কিছুই সেভ হয় না; মালিক দেখে ঠিক করার পর বিক্রির পাতায় নিয়ে সেভ করে।
 
 export type ReadLine = { text: string; en: string; qty: number; amount: number };
-export type Candidate = { id: string; name: string; code: string | null; unit: string; salePrice: number; wholesalePrice: number | null; stock: number; isService: boolean };
-export type PhotoLine = ReadLine & { candidates: Candidate[] };
+export type Candidate = { id: string; name: string; code: string | null; unit: string; salePrice: number; wholesalePrice: number | null; stock: number; isService: boolean; score?: number };
+// via: alias = আগে মালিক মিলিয়েছিল, ai = AI কাছের তালিকা থেকে বেছেছে, match = শুধু নাম মিলিয়ে
+export type PhotoLine = ReadLine & { candidates: Candidate[]; via: "alias" | "ai" | "match" | "none" };
 
 export function photoAiReady() {
   return !!process.env.GEMINI_API_KEY;
@@ -17,6 +18,11 @@ export function photoAiReady() {
 
 const PROMPT = `This is a photo of a page from a shop's handwritten daily sales notebook in Bangladesh.
 The writing is Bangla mixed with English (brand names, bike model short forms like FZ, MT, R15, Pulsar, etc).
+The shop's product list is in English, so the "en" field matters most. Common shorthand in these notebooks:
+"সু:" = Suzuki, "ইয়া:" = Yamaha, "হো:" = Honda, "ফি:" = filter, "মবিল ফি:" = mobil filter (oil filter), "এয়ার ফি:" = air filter,
+"B2/B3/B4" after a model = V2/V3/V4 (version), "MT" = MT15, "Pz" or "পাল:" may be Pulsar, "জিক্সার" = Gixxer, "চেসিস বুশ" = chessis bosh.
+Write part names in "en" the way shops write them in English: brake pad, brake shoe, clutch plate, clutch lever, ball racer, bearing,
+mobil filter, air filter, spark plug, plug cap, chain sprocket kit, drum rubber, horn, helmet, mirror, grip, lock, cable, bulb, seal.
 Each line is one item sold, with its total price (taka) at the right. Read every sold-item line, top to bottom.
 
 Rules:
@@ -96,27 +102,73 @@ export async function readNotebookPhoto(image: string, mime: string): Promise<{ 
   return r;
 }
 
-// প্রতিটা লাইনের জন্য সম্ভাব্য প্রোডাক্ট: আগে পুরো লেখা, না পেলে শব্দ কমিয়ে কমিয়ে (বাংলা আর ইংরেজি দুটোই)
-export async function matchLines(shopId: string, lines: ReadLine[]): Promise<PhotoLine[]> {
-  const out: PhotoLine[] = [];
-  for (const l of lines) {
-    const seen = new Map<string, Candidate>();
-    const tries: string[] = [];
-    for (const s of [l.text, l.en]) {
-      const words = s.split(/\s+/).filter((w) => w.length > 1);
-      for (let n = words.length; n >= 1 && tries.length < 8; n--) tries.push(words.slice(0, n).join(" "));
-      if (words.length > 1) tries.push(words.slice(1).join(" "));
+// প্রতিটা লাইনের জন্য সম্ভাব্য প্রোডাক্ট: বাংলা লেখা ইংরেজিতে বদলে কাছাকাছি নাম, মালিকের আগের মেলানো সবার আগে।
+// তারপর AI-কে প্রতিটা লাইনের কাছের তালিকা দেখিয়ে সবচেয়ে ঠিকটা বাছতে বলা (না পারলে নামের মিলই থাকে)।
+export async function matchLines(shopId: string, lines: ReadLine[], useAi = true): Promise<PhotoLine[]> {
+  const m = await shopMatcher(shopId);
+  const out: PhotoLine[] = lines.map((l) => {
+    const r = m.rank(l.text, l.en, 6);
+    const candidates = r.map(({ row, score }) => ({
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      unit: row.unit as string,
+      salePrice: row.salePrice as number,
+      wholesalePrice: (row.wholesalePrice as number | null) ?? null,
+      stock: row.stock as number,
+      isService: row.isService as boolean,
+      score: Math.round(score * 100) / 100,
+    }));
+    return { ...l, candidates, via: r[0]?.via === "alias" ? "alias" : candidates.length ? "match" : "none" };
+  });
+  if (useAi && process.env.GEMINI_API_KEY) {
+    const ask = out.map((l, i) => ({ i, l })).filter(({ l }) => l.via === "match" && l.candidates.length > 1);
+    if (ask.length) {
+      const picks = await aiPick(ask.map(({ l }) => ({ text: l.text, en: l.en, options: l.candidates.map((c) => c.name) }))).catch(() => null);
+      picks?.forEach((pick, k) => {
+        const line = out[ask[k].i];
+        if (pick === null || pick < 0 || pick >= line.candidates.length) return;
+        const [c] = line.candidates.splice(pick, 1);
+        line.candidates.unshift(c);
+        line.via = "ai";
+      });
     }
-    for (const q of [...new Set(tries)]) {
-      if (seen.size >= 3) break;
-      const rows = await quickProductSearch(shopId, q, 3);
-      for (const r of rows) {
-        if (seen.size >= 3) break;
-        if (!seen.has(r.id))
-          seen.set(r.id, { id: r.id, name: r.name, code: r.code, unit: r.unit, salePrice: r.salePrice, wholesalePrice: r.wholesalePrice, stock: r.stock, isService: r.isService });
-      }
-    }
-    out.push({ ...l, candidates: [...seen.values()] });
   }
   return out;
+}
+
+const PICK_PROMPT = `A bike/auto parts shop in Bangladesh wrote sales in a notebook in Bangla shorthand. For each line, choose which product
+from its numbered options is the item sold. Bike models that share parts: MT15 = R15 = R15M; "B3" = "V3". Brand shorthand: সু = Suzuki, ইয়া = Yamaha.
+If none of the options is clearly the same item, answer -1. Do not guess between different parts.
+Return only JSON: {"picks": [index or -1 for each line, in order]}.
+Lines:
+`;
+
+async function aiPick(lines: { text: string; en: string; options: string[] }[]): Promise<(number | null)[] | null> {
+  const body = lines.map((l, i) => `${i + 1}. "${l.text}" (${l.en})\n${l.options.map((o, j) => `   ${j}: ${o}`).join("\n")}`).join("\n");
+  const text = await gemini([{ text: PICK_PROMPT + body }], 30_000);
+  const parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { picks?: unknown[] };
+  if (!Array.isArray(parsed.picks) || parsed.picks.length !== lines.length) return null;
+  return parsed.picks.map((p) => (typeof p === "number" && Number.isInteger(p) ? p : null));
+}
+
+async function gemini(parts: unknown[], timeoutMs: number): Promise<string> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("no key");
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`gemini ${res.status}`);
+    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    return data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  } finally {
+    clearTimeout(timer);
+  }
 }

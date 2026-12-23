@@ -22,7 +22,7 @@ function useAction() {
   return { pending, go, note };
 }
 
-export function ShopForm({ shop }: { shop: { name: string; phone: string | null; address: string | null; settings: ShopSettings } }) {
+export function ShopForm({ shop, modelGroups }: { shop: { name: string; phone: string | null; address: string | null; settings: ShopSettings }; modelGroups: string[] }) {
   const { pending, go, note } = useAction();
   return (
     <form
@@ -41,6 +41,7 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
               invoiceTerms: String(fd.get("invoiceTerms") ?? "").slice(0, 600),
               showSignature: fd.get("showSignature") === "on",
               defaultLowStock: String(fd.get("defaultLowStock") ?? "").trim() ? parseQty(String(fd.get("defaultLowStock"))) : null,
+              modelGroups: String(fd.get("modelGroups") ?? "").split("\n").map((l) => l.trim()).filter(Boolean),
             },
           }),
         );
@@ -81,6 +82,11 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
         <div className="sm:col-span-2">
           <label className="label">{t("রসিদে শর্ত (ঐচ্ছিক, প্রতি লাইনে একটা)")}</label>
           <textarea name="invoiceTerms" className="input min-h-20" maxLength={600} defaultValue={shop.settings.invoiceTerms ?? ""} placeholder={t("যেমন: ওয়ারেন্টি ৬ মাস\nভাঙা মাল ফেরত হবে না")} />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label">{t("একসাথে চলে এমন মডেল (প্রতি লাইনে একটা দল, কমা দিয়ে)")}</label>
+          <textarea name="modelGroups" className="input min-h-24 font-mono text-sm" maxLength={2000} defaultValue={modelGroups.join("\n")} placeholder={t("যেমন: MT15, R15, R15M")} />
+          <p className="mt-1 text-xs text-slate-500">{t("এক লাইনের মডেলগুলোর মাল একই ধরা হয়। খাতার ছবি আর বাংলা সার্চে \"MT\" লিখলে R15-এর মালও দেখাবে।")}</p>
         </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="showSignature" defaultChecked={!!shop.settings.showSignature} className="h-4 w-4" />

@@ -1,3 +1,5 @@
+import { hasBangla } from "@/lib/bn-match";
+import { fuzzyProductSearch } from "./product-match";
 import { t as tr } from "@/lib/i18n";
 import { and, desc, eq, inArray, isNull, sql, gte, lte } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
@@ -258,6 +260,16 @@ export async function listSales(
 
 // বিক্রির স্ক্রিনের প্রোডাক্ট সার্চ: ছোট আর দ্রুত উত্তর
 export async function quickProductSearch(shopId: string, q: string, limit = 12) {
+  const rows = await plainProductSearch(shopId, q, limit);
+  // বাংলায় লেখা হলে ইংরেজি নামের প্রোডাক্টও কাছাকাছি মিলিয়ে
+  if (rows.length < limit && hasBangla(q)) {
+    const have = new Set(rows.map((r) => r.id));
+    for (const r of await fuzzyProductSearch(shopId, q, limit)) if (!have.has(r.id) && rows.length < limit) rows.push(r as (typeof rows)[number]);
+  }
+  return rows;
+}
+
+async function plainProductSearch(shopId: string, q: string, limit: number) {
   const P = schema.products;
   const s = searchWhere(P.searchText, q);
   if (!s) return [];

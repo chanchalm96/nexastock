@@ -1,4 +1,5 @@
 import { t as tr, trArr } from "@/lib/i18n";
+import { SaleTag } from "@/components/icons";
 import Link from "next/link";
 import {
   AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, BookOpen, Boxes, CalendarRange, HandCoins, PackageX,
@@ -44,7 +45,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const first = ctx.user.name.split(" ")[0];
 
   const actions = [
-    can(ctx.role, "sell") && { href: "/sales/new", label: tr("নতুন বিক্রি"), icon: Receipt, primary: true },
+    can(ctx.role, "sell") && { href: "/sales/new", label: tr("নতুন বিক্রি"), icon: SaleTag, primary: true },
     can(ctx.role, "purchase") && { href: "/purchases/new", label: tr("কেনা"), icon: ShoppingCart },
     can(ctx.role, "collectDue") && { href: "/dues", label: tr("বাকি আদায়"), icon: HandCoins },
     can(ctx.role, "expense") && { href: "/expenses", label: tr("খরচ"), icon: Wallet },

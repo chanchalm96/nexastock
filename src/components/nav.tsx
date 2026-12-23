@@ -84,7 +84,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
   const tabs: { href: string; label: string; icon: IconName }[] = [
     { href: "/", label: t("হোম"), icon: "home" },
     { href: "/products", label: t("প্রোডাক্ট"), icon: "products" },
-    { href: "/sales/new", label: t("বিক্রি"), icon: "plus" },
+    { href: "/sales/new", label: t("বিক্রি"), icon: "sale" },
     { href: "/dues", label: t("বাকি"), icon: "dues" },
   ];
 

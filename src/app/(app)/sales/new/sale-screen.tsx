@@ -91,9 +91,10 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false }: {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false, blockNoStock = false }: {
   storageKey: string;
   allowBelowCost?: boolean;
+  blockNoStock?: boolean;
   nextNo?: number;
   canBackdate: boolean;
   canAddProduct: boolean;
@@ -243,6 +244,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   async function save(print: boolean, andNew = false) {
     if (!d.lines.length) return setStatus({ kind: "failed", error: tr("অন্তত একটা প্রোডাক্ট যোগ করুন") });
     // কোটেশনে শুধু সতর্কতা; বিক্রি আর সেলস অর্ডারে দোকান অনুমতি না দিলে আটকায় (সার্ভারও দেখে)
+    // স্টকের চেয়ে বেশি: মালিক চালু করলে বিক্রি আটকায় (অর্ডার/কোটেশনে স্টক বদলায় না, তাই আটকায় না)
+    if (!quote && !order && blockNoStock && stockWarn)
+      return setStatus({ kind: "failed", error: tr("কিছু প্রোডাক্ট স্টকে নেই বা কম আছে (লাল লেখা)। পরিমাণ কমান বা আগে কেনা লিখুন।") });
     if (!quote && !allowBelowCost && belowCost.some(Boolean))
       return setStatus({ kind: "failed", error: tr("কিছু লাইনের দাম কেনা দামের চেয়ে কম। দাম ঠিক করুন; কম দিতে হলে ছাড়ের ঘরে দিন।") });
     if (order && t.paid > 0 && !d.party) return setStatus({ kind: "failed", error: tr("অগ্রিম নিতে কাস্টমার বেছে নিন") });
@@ -548,7 +552,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           </div>
         )}
       </div>
-      {stockWarn && <p className="text-sm text-amber-700">{tr("কিছু প্রোডাক্ট স্টকের চেয়ে বেশি বিক্রি হচ্ছে। সেভ করা যাবে, কিন্তু স্টক মাইনাসে যাবে।")}</p>}
+      {stockWarn && (
+        <p className={`text-sm ${blockNoStock && !quote && !order ? "text-red-600" : "text-amber-700"}`}>
+          {blockNoStock && !quote && !order ? tr("কিছু প্রোডাক্ট স্টকে নেই বা কম আছে। দোকানের সেটিংসে এমন বিক্রি বন্ধ, তাই সেভ হবে না।") : tr("কিছু প্রোডাক্ট স্টকের চেয়ে বেশি বিক্রি হচ্ছে। সেভ করা যাবে, কিন্তু স্টক মাইনাসে যাবে।")}
+        </p>
+      )}
 
       {/* নিচে: বাঁয়ে টাকা নেওয়া, ডানে হিসাব */}
       <div className="card grid gap-6 p-4 lg:grid-cols-2 lg:p-5">

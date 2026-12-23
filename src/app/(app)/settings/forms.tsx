@@ -41,7 +41,7 @@ export function ShopForm({ shop, modelGroups, isOwner }: { shop: { name: string;
               invoiceFooter: String(fd.get("invoiceFooter") ?? ""),
               invoiceTerms: String(fd.get("invoiceTerms") ?? "").slice(0, 600),
               showSignature: fd.get("showSignature") === "on",
-              ...(isOwner ? { allowBelowCost: fd.get("allowBelowCost") === "on", staffSeeCost: fd.get("staffSeeCost") === "on" } : {}),
+              ...(isOwner ? { allowBelowCost: fd.get("allowBelowCost") === "on", staffSeeCost: fd.get("staffSeeCost") === "on", blockNoStock: fd.get("blockNoStock") === "on" } : {}),
               defaultLowStock: String(fd.get("defaultLowStock") ?? "").trim() ? parseQty(String(fd.get("defaultLowStock"))) : null,
               modelGroups: String(fd.get("modelGroups") ?? "").split("\n").map((l) => l.trim()).filter(Boolean),
             },
@@ -99,6 +99,13 @@ export function ShopForm({ shop, modelGroups, isOwner }: { shop: { name: string;
           <span>
             {t("কেনা দামের চেয়ে কমে বিক্রি করতে দিন")}
             <span className="block text-xs text-slate-500">{t("বন্ধ থাকলে কোনো লাইনের দাম কেনা দামের চেয়ে কম হলে বিক্রি সেভ হবে না। কম দিতে হলে ছাড় হিসেবে দেওয়া যায়, সেটা লাভ থেকে কাটে। শুধু মালিক বদলাতে পারেন।")}</span>
+          </span>
+        </label>
+        <label className={`flex items-start gap-2 text-sm sm:col-span-2 ${isOwner ? "" : "opacity-60"}`}>
+          <input type="checkbox" name="blockNoStock" defaultChecked={!!shop.settings.blockNoStock} disabled={!isOwner} className="mt-0.5 h-4 w-4" />
+          <span>
+            {t("স্টকে না থাকলে বিক্রি আটকাবে")}
+            <span className="block text-xs text-slate-500">{t("বন্ধ থাকলে স্টকের চেয়ে বেশি বিক্রিতে শুধু লাল সতর্কতা আসে, বিক্রি সেভ হয় আর স্টক মাইনাসে যায়। চালু করলে বিক্রি সেভ হবে না। শুধু মালিক বদলাতে পারেন।")}</span>
           </span>
         </label>
         <label className={`flex items-start gap-2 text-sm sm:col-span-2 ${isOwner ? "" : "opacity-60"}`}>

@@ -106,3 +106,21 @@ test("কেনা দামের চেয়ে কমে বিক্রি 
   await updateShop(actor, { name: shop.name, settings: { allowBelowCost: true } });
   await sale(40000);
 });
+
+test("স্টকে না থাকলে: ডিফল্টে বিক্রি হয় (মাইনাস), মালিক চালু করলে আটকায়", async () => {
+  const { createProduct, getProduct } = await import("@/server/products");
+  const { createSale } = await import("@/server/sales");
+  const { updateShop } = await import("@/server/settings");
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const { randomUUID } = await import("node:crypto");
+  const { actor } = await newShop();
+  const p = await createProduct(actor, { name: "FZ Oil Seal", salePrice: 45000, purchasePrice: 30000, openingStock: 1 });
+  const sale = (qty: number) =>
+    createSale(actor, { clientKey: randomUUID(), items: [{ productId: p.id, qty, price: 45000 }], payments: [{ method: "cash", amount: qty * 45000 }] });
+  await sale(2); // ডিফল্ট: চলে
+  assert.equal((await getProduct(actor.shopId, p.id))!.stock, -1);
+  const [shop] = await db.select().from(schema.shops).where(eq(schema.shops.id, actor.shopId));
+  await updateShop(actor, { name: shop.name, settings: { blockNoStock: true } });
+  await assert.rejects(sale(1), /স্টকে নেই বা কম/);
+});

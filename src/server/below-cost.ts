@@ -25,3 +25,22 @@ export async function checkBelowCost(tx: Tx, shopId: string, items: { productId:
   if (low.length) throw new ActionError(tr("কেনা দামের চেয়ে কমে বিক্রি করা যাবে না: {0}", [...new Set(low)].slice(0, 5).join(", ")));
 }
 
+
+// স্টকের চেয়ে বেশি বিক্রি: মালিক সেটিংসে চালু করলে আটকায় (ডিফল্ট শুধু সতর্কতা, স্টক মাইনাসে যায়)।
+// stocks = এই ট্রানজেকশনে লক করা প্রোডাক্টের এখনকার স্টক।
+export async function checkNoStock(
+  tx: Tx,
+  shopId: string,
+  items: { productId: string; qty: number }[],
+  prods: Map<string, { name: string; stock: number; isService: boolean }>,
+) {
+  const [shop] = await tx.select({ settings: schema.shops.settings }).from(schema.shops).where(eq(schema.shops.id, shopId));
+  if (!shop?.settings?.blockNoStock) return;
+  const want = new Map<string, number>();
+  for (const i of items) want.set(i.productId, (want.get(i.productId) ?? 0) + i.qty);
+  const low = [...want].filter(([id, q]) => {
+    const p = prods.get(id);
+    return p && !p.isService && q > p.stock;
+  }).map(([id]) => prods.get(id)!.name);
+  if (low.length) throw new ActionError(tr("স্টকে নেই বা কম আছে: {0}", low.slice(0, 5).join(", ")));
+}

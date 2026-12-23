@@ -28,6 +28,7 @@ export async function updateShop(
         ...(input.settings.showSignature !== undefined ? { showSignature: !!input.settings.showSignature } : {}),
         ...(input.settings.allowBelowCost !== undefined ? { allowBelowCost: !!input.settings.allowBelowCost } : {}),
         ...(input.settings.staffSeeCost !== undefined ? { staffSeeCost: !!input.settings.staffSeeCost } : {}),
+        ...(input.settings.blockNoStock !== undefined ? { blockNoStock: !!input.settings.blockNoStock } : {}),
         ...(input.settings.modelGroups !== undefined
           ? {
               modelGroups: (Array.isArray(input.settings.modelGroups) ? input.settings.modelGroups : [])

@@ -20,6 +20,7 @@ export async function saveShopAction(input: { name: string; phone?: string; addr
     if (c.role !== "owner") {
       delete settings.allowBelowCost;
       delete settings.staffSeeCost;
+      delete settings.blockNoStock;
     }
     await updateShop({ shopId: c.shop.id, userId: c.user.id }, { ...input, settings });
     revalidatePath("/", "layout");

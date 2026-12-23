@@ -174,7 +174,7 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
           const center = i.href === "/sales/new";
           const active = isActive(path, i.href);
           return (
-            <Link key={i.href} href={i.href} className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-center text-[11px] leading-tight ${center ? "font-semibold text-brand-700" : active ? "font-medium text-brand-700" : "text-slate-500"}`}>
+            <Link key={i.href} href={i.href} className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-center text-[11px] leading-tight ${active ? "font-medium text-brand-700" : "text-slate-500"}`}>
               {center ? (
                 <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-ink-900 shadow-lg shadow-brand-600/30"><Icon name="plus" className="h-6 w-6" /></span>
               ) : (

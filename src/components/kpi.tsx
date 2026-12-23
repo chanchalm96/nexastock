@@ -27,19 +27,19 @@ export function Kpi({ label, value, icon: I, tone = "slate", change, note, href,
 }) {
   const t = TONES[tone];
   const body = (
-    <div className={`h-full rounded-2xl p-4 ring-1 transition ${t.box} ${href ? "hover:shadow-sm hover:ring-slate-300" : ""}`}>
-      <div className="flex items-start justify-between gap-2">
-        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${t.icon}`}><I className="h-[18px] w-[18px]" strokeWidth={2} /></span>
+    <div className={`h-full rounded-2xl p-3 ring-1 transition sm:p-4 ${t.box} ${href ? "hover:shadow-sm hover:ring-slate-300" : ""}`}>
+      <div className="flex items-center gap-2">
+        <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${t.icon}`}><I className="h-4 w-4" strokeWidth={2} /></span>
+        <span className="min-w-0 flex-1 text-[13px] leading-tight text-slate-600">{label}</span>
         {change !== undefined && change !== null && (
-          <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium ${change >= 0 ? "bg-white/80 text-brand-700" : "bg-white/80 text-rose-600"}`}>
-            {change >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+          <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium ${change >= 0 ? "bg-white/80 text-brand-700" : "bg-white/80 text-rose-600"}`}>
+            {change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
             {toBn(Math.abs(change))}%
           </span>
         )}
       </div>
-      <div className="mt-3 text-[13px] text-slate-600">{label}</div>
-      <div className={`mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl ${money ? "money" : ""}`}>{value}</div>
-      {note && <div className="mt-1 text-xs text-slate-500">{note}</div>}
+      <div className={`mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl ${money ? "money" : ""}`}>{value}</div>
+      {note && <div className="mt-0.5 text-xs leading-snug text-slate-500">{note}</div>}
     </div>
   );
   return href ? <Link href={href} className="block h-full">{body}</Link> : body;

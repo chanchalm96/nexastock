@@ -333,6 +333,16 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   }
   const busy = status.kind === "saving";
 
+  // লেখার ঘর তালিকার নিচে: একটা মাল বাছলে সেটা পরের ক্রমে বসে, নিচে আবার খালি ঘর (খাতার মতো)
+  const entryRow = (
+    <div className={`flex items-center gap-2 p-3 ${d.lines.length ? "border-t border-slate-200" : ""}`}>
+      <span className="hidden w-8 shrink-0 text-center text-slate-400 md:block">{d.lines.length ? toBn(d.lines.length + 1) : "#"}</span>
+      <div className="min-w-0 flex-1">
+        <ProductPicker onPick={addProduct} onCreate={canAddProduct ? (name) => setQuickName(name) : undefined} />
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4 p-4 lg:p-6">
       {quickName !== null && (
@@ -439,19 +449,15 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           <span>{tr("মোট দাম")}</span>
           <span />
         </div>
-        <div className="flex items-center gap-2 border-b border-slate-200 p-3">
-          <span className="hidden w-8 shrink-0 text-center text-slate-400 md:block">#</span>
-          <div className="min-w-0 flex-1">
-            <ProductPicker onPick={addProduct} onCreate={canAddProduct ? (name) => setQuickName(name) : undefined} />
-          </div>
-        </div>
-
         {d.lines.length === 0 ? (
-          <div className="p-8 text-center text-slate-500">
-            {tr("উপরে প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
+          <>
+            {entryRow}
+            <div className="p-8 pt-4 text-center text-slate-500">
+            {tr("প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
             {canAddProduct && <div className="mt-1 text-sm">{tr("তালিকায় না থাকলে \"+ নতুন প্রোডাক্ট\" থেকে এখনই বানানো যায়।")}</div>}
             <div className="mt-1 text-xs">{tr("সেভ: Ctrl+S বা F9")}</div>
-          </div>
+            </div>
+          </>
         ) : (
           <div className="divide-y divide-slate-100">
             {d.lines.map((l, i) => {
@@ -521,6 +527,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                 </div>
               );
             })}
+            {entryRow}
             <div className="flex items-center justify-between rounded-b-2xl bg-slate-50 px-3 py-2 text-sm">
               <span className="text-slate-500">{tr("{0}টা আইটেম", toBn(d.lines.length))}</span>
               <span className="font-semibold">{tk(subtotal)}</span>

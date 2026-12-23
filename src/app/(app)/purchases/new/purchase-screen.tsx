@@ -126,7 +126,6 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
         {d.purchaseOrderId && d.orderNo && (
           <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t("পারচেজ অর্ডার #{0}-এর বাকি মাল আনা হয়েছে। যা এসেছে সেটুকু রেখে সেভ করুন।", toBn(d.orderNo))}</div>
         )}
-        <ProductPicker onPick={add} showCost placeholder={order ? t("কোন প্রোডাক্ট অর্ডার দেবেন? নাম বা কোড লিখুন") : t("কোন প্রোডাক্ট কিনলেন? নাম বা কোড লিখুন")} />
         {d.lines.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
             {t("প্রোডাক্ট খুঁজে যোগ করুন। নতুন প্রোডাক্ট হলে আগে")} <Link href="/products/new" className="text-brand-700 underline">{t("প্রোডাক্ট যোগ")}</Link> {t("করুন।")}
@@ -148,6 +147,8 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
             ))}
           </div>
         )}
+        {/* লেখার ঘর তালিকার নিচে, একটা মাল বাছলে নিচে আবার খালি ঘর */}
+        <ProductPicker onPick={add} showCost placeholder={order ? t("কোন প্রোডাক্ট অর্ডার দেবেন? নাম বা কোড লিখুন") : t("কোন প্রোডাক্ট কিনলেন? নাম বা কোড লিখুন")} />
       </div>
       <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
         <div className="card space-y-3 p-4">

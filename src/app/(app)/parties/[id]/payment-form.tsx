@@ -7,6 +7,7 @@ import { moneyInput, parseMoney, tk, toBn, todayDhaka } from "@/lib/format";
 import { uuid, safe } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { recordPaymentAction } from "../actions";
+import { DateInput } from "@/components/date-input";
 
 // কাস্টমারের কাছ থেকে বাকি আদায়, বা সাপ্লায়ারকে টাকা দেওয়া
 export function PaymentForm({ partyId, type, balance, canBackdate }: { partyId: string; type: "customer" | "supplier"; balance: number; canBackdate: boolean }) {
@@ -34,7 +35,7 @@ export function PaymentForm({ partyId, type, balance, canBackdate }: { partyId: 
           {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
         <input className="input" inputMode="decimal" placeholder={t("ছাড় (ঐচ্ছিক)")} value={discount} onChange={(e) => setDiscount(e.target.value)} />
-        {canBackdate && <input type="date" className="input col-span-2" value={date} max={todayDhaka()} onChange={(e) => setDate(e.target.value)} />}
+        {canBackdate && <DateInput className="col-span-2" value={date} max={todayDhaka()} onChange={setDate} />}
         <input className="input col-span-2" placeholder={t("নোট (ঐচ্ছিক)")} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       {(amount || discount) && <p className="text-sm text-slate-600">{t("এরপর")} {type === "customer" ? t("পাওনা") : t("দেনা")} {t("থাকবে")} {tk(Math.max(0, after))}{after < 0 && t(" (অগ্রিম {0})", tk(-after))}</p>}

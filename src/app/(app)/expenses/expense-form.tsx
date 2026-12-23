@@ -7,6 +7,7 @@ import { parseMoney, todayDhaka } from "@/lib/format";
 import { uuid, safe } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { addExpenseCategoryAction, createExpenseAction } from "./actions";
+import { DateInput } from "@/components/date-input";
 
 export function ExpenseForm({ categories }: { categories: { id: string; name: string }[] }) {
   const router = useRouter();
@@ -47,7 +48,7 @@ export function ExpenseForm({ categories }: { categories: { id: string; name: st
         <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
           {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
-        <input type="date" className="input" value={date} max={todayDhaka()} onChange={(e) => setDate(e.target.value)} />
+        <DateInput value={date} max={todayDhaka()} onChange={setDate} />
       </div>
       <input className="input" placeholder={t("বিবরণ (ঐচ্ছিক)")} value={note} onChange={(e) => setNote(e.target.value)} />
       {msg && <p className={`text-sm ${msg.ok ? "text-brand-700" : "text-red-600"}`}>{msg.text}</p>}

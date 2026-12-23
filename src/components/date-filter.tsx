@@ -1,6 +1,7 @@
 import { t as tr } from "@/lib/i18n";
 import Link from "next/link";
 import { addDays, monthStart, todayDhaka } from "@/lib/format";
+import { DateInput } from "@/components/date-input";
 
 // তারিখের ফিল্টার: আজ, গতকাল, এই মাস, বা নিজের পছন্দের সময়
 export function DateFilter({ from, to, extra = {}, children }: { from: string; to: string; extra?: Record<string, string | undefined>; children?: React.ReactNode }) {
@@ -27,9 +28,9 @@ export function DateFilter({ from, to, extra = {}, children }: { from: string; t
           </Link>
         ))}
       </div>
-      <input type="date" name="from" defaultValue={from} className="input w-auto" />
-      <span className="pb-2 text-slate-500">{tr("থেকে")}</span>
-      <input type="date" name="to" defaultValue={to} className="input w-auto" />
+      <DateInput key={`f${from}`} name="from" defaultValue={from} className="w-auto" />
+      <span className="pb-2 text-slate-500">–</span>
+      <DateInput key={`t${to}`} name="to" defaultValue={to} className="w-auto" />
       {children}
       <button className="btn-secondary">{tr("দেখান")}</button>
     </form>

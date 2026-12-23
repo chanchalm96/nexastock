@@ -10,6 +10,7 @@ import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
 import type { Candidate, PhotoLine } from "@/server/photo-sales";
 import { saveAliasesAction } from "./actions";
+import { DateInput } from "@/components/date-input";
 
 type Row = {
   key: string;
@@ -292,7 +293,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
               {canBackdate && (
                 <label className="flex items-center gap-2 text-sm">
                   <span className="text-slate-600">{t("তারিখ")}</span>
-                  <input type="date" className="input w-auto py-1" value={date} max={todayDhaka()} onChange={(e) => setDate(e.target.value)} />
+                  <DateInput className="w-auto py-1" value={date} max={todayDhaka()} onChange={setDate} />
                 </label>
               )}
             </div>

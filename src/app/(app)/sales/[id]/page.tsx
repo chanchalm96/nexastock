@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { getSale } from "@/server/sales";
+import { canEditSale, getSale } from "@/server/sales";
 import { isUuid } from "@/server/ledger";
 import { methodLabel } from "@/lib/business-types";
 import { dateText, qtyText, timeText, tk, toBn } from "@/lib/format";
@@ -30,6 +30,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <>
             <a href={`/sales/${sale.id}/print`} target="_blank" className="btn-secondary">{t("🖨 প্রিন্ট")}</a>
             {canReturn && <Link href={`/returns/new?sale=${sale.id}`} className="btn-secondary">{t("মাল ফেরত")}</Link>}
+            {canEditSale(sale) && can(ctx.role, "deleteRecords") && <Link href={`/sales/${sale.id}/edit`} className="btn-secondary">{t("এডিট")}</Link>}
             {!sale.voidedAt && can(ctx.role, "deleteRecords") && sale.returnedTotal === 0 && <VoidButton id={sale.id} />}
           </>
         }

@@ -12,8 +12,9 @@ import { computeSale, lineTotal } from "@/lib/sale-math";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { postJson, uuid } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
+import { DateInput } from "@/components/date-input";
 
-type Line = {
+export type Line = {
   productId: string;
   name: string;
   code: string | null;
@@ -46,10 +47,11 @@ function autoDisc(l: Pick<Line, "pd" | "pdPct">, qty: number, price: number): nu
   return Math.max(0, Math.min(gross, d));
 }
 
-type Draft = {
+export type Draft = {
   v: 1;
   clientKey: string;
   date: string;
+  dateTouched?: boolean; // হাতে তারিখ বদলানো হলে; না হলে সবসময় আজকের তারিখ (পুরোনো ড্রাফটে গতকালের তারিখ যাতে না থাকে)
   lines: Line[];
   party: PickedParty | null;
   customerName: string;
@@ -67,6 +69,7 @@ type Draft = {
   advanceAvail?: number; // অর্ডারের কাটার মতো অগ্রিম (পয়সা)
   dueDate?: string; // শুধু অর্ডারে: মাল দেওয়ার তারিখ
   validUntil?: string; // শুধু কোটেশনে
+  editOldQty?: Record<string, number>; // এডিটে: আগের বিলে যে পরিমাণ ছিল, সেভে সেটা স্টকে ফেরে
   updatedAt: number;
 };
 
@@ -103,8 +106,9 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false, blockNoStock = false }: {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false, blockNoStock = false, edit }: {
   storageKey: string;
+  edit?: { id: string; invoiceNo: number; draft: Draft }; // বিক্রি এডিট
   allowBelowCost?: boolean;
   blockNoStock?: boolean;
   nextNo?: number;
@@ -120,12 +124,12 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   const base = quote ? "quotations" : order ? "orders" : "sales";
   const [quickName, setQuickName] = useState<string | null>(null);
   const [swapIdx, setSwapIdx] = useState<number | null>(null); // কোন লাইনের প্রোডাক্ট বদলানো হচ্ছে
-  const [d, setD] = useState<Draft>(emptyDraft);
+  const [d, setD] = useState<Draft>(() => edit?.draft ?? emptyDraft());
   const [restored, setRestored] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [lastSaved, setLastSaved] = useState<Saved | null>(null);
-  const [no, setNo] = useState(nextNo ?? 0);
+  const [no, setNo] = useState(edit?.invoiceNo ?? nextNo ?? 0);
   const printWin = useRef<Window | null>(null);
 
   // ব্রাউজারে রাখা আগের অসম্পূর্ণ বিক্রি ফিরিয়ে আনা
@@ -135,7 +139,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       if (raw) {
         const saved = JSON.parse(raw) as Draft;
         if (saved?.v === 1 && saved.lines?.length) {
-          setD(saved);
+          setD(edit ? saved : saved.dateTouched ? saved : { ...saved, date: todayDhaka() });
           setRestored(true);
         }
       }
@@ -211,7 +215,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     ? t.total - delivery - d.lines.reduce((sum, l, i) => sum + Math.round(items[i].qty * (l.cost ?? 0)), 0)
     : null;
 
-  const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock);
+  const oldQty = (id: string) => d.editOldQty?.[id] ?? 0;
+  const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock + oldQty(l.productId));
 
   function addProduct(p: PickedProduct) {
     const idx = d.lines.findIndex((l) => l.productId === p.id);
@@ -314,8 +319,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    setD(emptyDraft());
-    if (status.kind === "saved") setNo(status.sale.invoiceNo + 1);
+    setD(edit ? edit.draft : emptyDraft());
+    if (status.kind === "saved" && !edit) setNo(status.sale.invoiceNo + 1);
     setStatus({ kind: "idle" });
     setRestored(false);
   }
@@ -334,7 +339,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     setStatus({ kind: "saving" });
     const body = {
       clientKey: d.clientKey,
-      date: d.date,
+      date: edit || d.dateTouched ? d.date : todayDhaka(),
       partyId: d.party?.id ?? null,
       customerName: d.customerName,
       items: d.lines.map((l, i) => ({ productId: l.productId, qty: items[i].qty, price: items[i].price, discount: items[i].discount })),
@@ -342,7 +347,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       deliveryFee: delivery,
       note: d.note,
     };
-    const r = quote
+    const r = edit
+      ? await postJson<Saved>(`/api/sales/${edit.id}`, { ...body, payments }, 20000, "PUT")
+      : quote
       ? await postJson<Saved>("/api/quotations", { ...body, validUntil: d.validUntil || null })
       : order
         ? await postJson<Saved>("/api/orders", { ...body, kind: "sale", dueDate: d.dueDate || null, advance: t.paid, advanceMethod: userPays[0]?.method ?? "cash" })
@@ -400,7 +407,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       <div className={`mx-auto space-y-4 p-4 text-center ${items.length ? "max-w-3xl" : "max-w-md"}`}>
         <div className="card space-y-2 p-6">
           <div className="text-4xl">✓</div>
-          <div className="text-xl font-semibold text-brand-700">{kindNo}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
+          <div className="text-xl font-semibold text-brand-700">{kindNo}{toBn(s.invoiceNo)} {edit ? tr("এডিট হয়েছে") : tr("সেভ হয়েছে")}</div>
           <div className="text-slate-600">{tr("মোট")} {tk(s.total)}{s.due > 0 && <> {tr("· বাকি")} {tk(s.due)}</>}</div>
           {order && <div className="text-sm text-slate-500">{tr("স্টক বদলায়নি। মাল দেওয়ার দিন অর্ডারের পাতা থেকে বিক্রিতে নিন।")}</div>}
           {quote && <div className="text-sm text-slate-500">{tr("স্টক বা হিসাবে কিছু বদলায়নি। কাস্টমার রাজি হলে কোটেশনের পাতা থেকে বিক্রিতে নিন।")}</div>}
@@ -456,7 +463,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         )}
         <div className="flex justify-center gap-2">
           {!order && <a href={`/${base}/${s.id}/print`} target="_blank" className="btn-secondary">{tr("🖨 প্রিন্ট")}</a>}
-          <button className="btn-primary" autoFocus onClick={startNew}>{quote ? tr("+ নতুন কোটেশন") : order ? tr("+ নতুন অর্ডার") : tr("+ নতুন বিক্রি")}</button>
+          {edit ? (
+            <Link href="/sales/new" className="btn-primary" autoFocus>{tr("+ নতুন বিক্রি")}</Link>
+          ) : (
+            <button className="btn-primary" autoFocus onClick={startNew}>{quote ? tr("+ নতুন কোটেশন") : order ? tr("+ নতুন অর্ডার") : tr("+ নতুন বিক্রি")}</button>
+          )}
         </div>
         <Link href={`/${base}/${s.id}`} className="block text-sm text-slate-500 underline">{order ? tr("অর্ডারের বিস্তারিত") : quote ? tr("কোটেশনের বিস্তারিত") : tr("বিক্রির বিস্তারিত")}</Link>
       </div>
@@ -512,7 +523,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       {restored && (
         <div className="flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
           <span>
-            {d.quotationId && d.quoteNo
+            {edit
+              ? tr("এই বিক্রির আগের না-সেভ করা এডিট ফিরিয়ে আনা হয়েছে।")
+              : d.quotationId && d.quoteNo
               ? tr("কোটেশন #{0} থেকে আনা হয়েছে। দাম আর পরিমাণ মিলিয়ে সেভ করুন।", toBn(d.quoteNo))
               : d.salesOrderId && d.orderNo
                 ? tr("সেলস অর্ডার #{0}-এর বাকি মাল আনা হয়েছে। যা দিচ্ছেন সেটুকু রেখে সেভ করুন।", toBn(d.orderNo))
@@ -522,7 +535,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                 ? tr("আগের অসম্পূর্ণ কোটেশনটা ফিরিয়ে আনা হয়েছে।")
                 : tr("আগের অসম্পূর্ণ বিক্রিটা ফিরিয়ে আনা হয়েছে।")}
           </span>
-          <button className="underline" onClick={startNew}>{tr("মুছে নতুন শুরু")}</button>
+          <button className="underline" onClick={startNew}>{edit ? tr("আবার শুরু") : tr("মুছে নতুন শুরু")}</button>
         </div>
       )}
 
@@ -552,18 +565,18 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           )}
           <div>
             <div className="label">{tr("তারিখ")}</div>
-            <input type="date" className="input w-auto" value={d.date} max={todayDhaka()} disabled={!canBackdate} onChange={(e) => update({ date: e.target.value })} />
+            <DateInput className="w-auto" value={d.date} max={todayDhaka()} disabled={!canBackdate} onChange={(v) => update({ date: v, dateTouched: true })} />
           </div>
           {quote && (
             <div>
               <div className="label">{tr("মেয়াদ (ঐচ্ছিক)")}</div>
-              <input type="date" className="input w-auto" value={d.validUntil ?? ""} min={d.date} onChange={(e) => update({ validUntil: e.target.value })} />
+              <DateInput className="w-auto" value={d.validUntil ?? ""} min={d.date} onChange={(v) => update({ validUntil: v })} />
             </div>
           )}
           {order && (
             <div>
               <div className="label">{tr("মাল দেওয়ার তারিখ")}</div>
-              <input type="date" className="input w-auto" value={d.dueDate ?? ""} min={d.date} onChange={(e) => update({ dueDate: e.target.value })} />
+              <DateInput className="w-auto" value={d.dueDate ?? ""} min={d.date} onChange={(v) => update({ dueDate: v })} />
             </div>
           )}
           {!quote && !order && (
@@ -602,7 +615,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         ) : (
           <div className="divide-y divide-slate-100">
             {d.lines.map((l, i) => {
-              const over = !l.isService && items[i].qty > l.stock;
+              const over = !l.isService && items[i].qty > l.stock + oldQty(l.productId);
               return (
                 <div key={l.productId} className="grid grid-cols-2 gap-2 p-3 md:grid-cols-[2rem_minmax(0,1fr)_6.5rem_7.5rem_11rem_8rem_2rem] md:items-start md:py-2">
                   <span className="hidden h-10 items-center justify-center text-sm text-slate-500 md:flex">{toBn(i + 1)}</span>
@@ -631,7 +644,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                       )}
                       <div className={`mt-0.5 px-1 text-xs ${over ? "text-red-600" : "text-slate-500"}`}>
                         {l.code && <>{l.code} · </>}
-                        {l.isService ? tr("সার্ভিস") : <>{tr("স্টক")} {qtyText(l.stock)} {tr(l.unit ?? "")}{over && tr(" (স্টকের চেয়ে বেশি)")}</>}
+                        {l.isService ? tr("সার্ভিস") : <>{tr("স্টক")} {qtyText(l.stock + oldQty(l.productId))} {tr(l.unit ?? "")}{over && tr(" (স্টকের চেয়ে বেশি)")}</>}
                       </div>
                     </div>
                     <button className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-400 hover:text-red-600 md:hidden" onClick={() => update({ lines: d.lines.filter((_, j) => j !== i) })} title={tr("বাদ দিন")} aria-label={tr("বাদ দিন")}>
@@ -797,14 +810,14 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
       {status.kind === "failed" && (
         <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          <div className="font-medium">{quote ? tr("কোটেশন সেভ হয়নি") : order ? tr("অর্ডার সেভ হয়নি") : tr("বিক্রি সেভ হয়নি")}</div>
+          <div className="font-medium">{quote ? tr("কোটেশন সেভ হয়নি") : order ? tr("অর্ডার সেভ হয়নি") : edit ? tr("এডিট সেভ হয়নি") : tr("বিক্রি সেভ হয়নি")}</div>
           <div>{status.error}</div>
           {status.network && <div className="mt-1">{tr("ড্রাফট এই ফোন/কম্পিউটারে রাখা আছে, কিছু হারায়নি। আবার চেষ্টা করুন; দুইবার সেভ হবে না।")}</div>}
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2 sm:flex sm:justify-end">
-        <button className="btn-secondary px-5 py-3" disabled={busy} onClick={() => save(false, true)}>{tr("সেভ ও নতুন")}</button>
+      <div className={`grid ${edit ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:flex sm:justify-end`}>
+        {!edit && <button className="btn-secondary px-5 py-3" disabled={busy} onClick={() => save(false, true)}>{tr("সেভ ও নতুন")}</button>}
         <button className="btn-secondary px-5 py-3" disabled={busy} onClick={() => save(true)}>{tr("সেভ ও প্রিন্ট")}</button>
         <button className="btn-primary px-8 py-3" disabled={busy} onClick={() => save(false)}>
           {busy ? tr("সেভ হচ্ছে...") : status.kind === "failed" ? tr("আবার চেষ্টা") : tr("সেভ")}

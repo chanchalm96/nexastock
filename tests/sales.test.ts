@@ -134,3 +134,54 @@ test("বিলে ছাড় থাকলে ফেরতের টাকা�
   assert.equal(ret.total, 90000);
   assert.equal((await getProduct(actor.shopId, p.id))!.stock, 10);
 });
+
+test("বিক্রি এডিট: আগের লাইন ফেরত, নতুন লাইন বসে, নম্বর একই, আবার এডিট আর বাতিলেও হিসাব মেলে", async () => {
+  const { editSale } = await import("@/server/sales");
+  const { actor } = await newShop();
+  const a = await createProduct(actor, { name: "প্লাগ", salePrice: 30000, purchasePrice: 20000, openingStock: 10 });
+  const b = await createProduct(actor, { name: "ফিল্টার", salePrice: 50000, purchasePrice: 35000, openingStock: 5 });
+  const c = await createParty(actor, { type: "customer", name: "করিম", phone: "01822222222" });
+
+  const { sale } = await createSale(actor, {
+    clientKey: randomUUID(),
+    items: [{ productId: a.id, qty: 3, price: 30000 }],
+    payments: [{ method: "cash", amount: 90000 }],
+  });
+  assert.equal(await cashTotal(actor.shopId), 90000);
+
+  // প্লাগ ২টা, ফিল্টার ১টা, কাস্টমার করিম, ৩০০ টাকা বিকাশ, বাকি
+  const r = await editSale(actor, sale.id, {
+    partyId: c.id,
+    items: [
+      { productId: a.id, qty: 2, price: 30000 },
+      { productId: b.id, qty: 1, price: 50000 },
+    ],
+    payments: [{ method: "bkash", amount: 30000 }],
+  });
+  assert.equal(r.sale.invoiceNo, sale.invoiceNo);
+  assert.equal(r.sale.total, 110000);
+  assert.equal(r.sale.due, 80000);
+  assert.equal(r.sale.costTotal, 2 * 20000 + 35000);
+  assert.equal((await getProduct(actor.shopId, a.id))!.stock, 8);
+  assert.equal((await getProduct(actor.shopId, b.id))!.stock, 4);
+  assert.equal(await cashTotal(actor.shopId), 0);
+  assert.equal(await cashTotal(actor.shopId, "bkash"), 30000);
+  assert.equal((await getParty(actor.shopId, c.id))!.balance, 80000);
+  const full = await getSale(actor.shopId, sale.id);
+  assert.equal(full!.items.length, 2);
+  assert.deepEqual(full!.payments.map((p) => [p.method, p.amount]), [["bkash", 30000]]);
+
+  // আবার এডিট: নগদে পুরো টাকা, কাস্টমার ছাড়া
+  await editSale(actor, sale.id, { items: [{ productId: b.id, qty: 2, price: 50000 }], payments: [{ method: "cash", amount: 100000 }] });
+  assert.equal((await getProduct(actor.shopId, a.id))!.stock, 10);
+  assert.equal((await getProduct(actor.shopId, b.id))!.stock, 3);
+  assert.equal(await cashTotal(actor.shopId), 100000);
+  assert.equal(await cashTotal(actor.shopId, "bkash"), 0);
+  assert.equal((await getParty(actor.shopId, c.id))!.balance, 0);
+
+  // বাতিল করলে সব আগের অবস্থায়
+  await voidSale(actor, sale.id);
+  assert.equal((await getProduct(actor.shopId, b.id))!.stock, 5);
+  assert.equal(await cashTotal(actor.shopId), 0);
+  await assert.rejects(editSale(actor, sale.id, { items: [{ productId: a.id, qty: 1, price: 30000 }], payments: [] }), /বাতিল/);
+});

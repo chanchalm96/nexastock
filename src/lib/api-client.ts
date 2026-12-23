@@ -1,12 +1,12 @@
 // সার্ভারে JSON পাঠানো, সময়সীমাসহ। ঝুলে থাকলে ব্যবহারকারীকে জানানো যায়।
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; network?: boolean };
 
-export async function postJson<T>(url: string, body: unknown, timeoutMs = 20000): Promise<ApiResult<T>> {
+export async function postJson<T>(url: string, body: unknown, timeoutMs = 20000, method: "POST" | "PUT" = "POST"): Promise<ApiResult<T>> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: ctrl.signal,

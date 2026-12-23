@@ -201,6 +201,144 @@ export async function voidSale(actor: Actor, saleId: string) {
   });
 }
 
+// কোন বিক্রি এডিট করা যায় (মাল ফেরত, অর্ডারের অগ্রিম বা বাতিল হলে নয়)
+export function canEditSale(s: { voidedAt: Date | null; returnedTotal: number; salesOrderId: string | null; advanceUsed: number }) {
+  return !s.voidedAt && s.returnedTotal === 0 && !s.salesOrderId && s.advanceUsed === 0;
+}
+
+// বিক্রি এডিট (মালিক): একই ইনভয়েস নম্বর থাকে। আগের লাইনের স্টক, টাকা আর বাকি উল্টো এন্ট্রি দিয়ে ফেরত,
+// তারপর নতুন লাইন বসে, সব একটা ট্রানজেকশনে। মাল ফেরত হওয়া বা অর্ডারের অগ্রিম কাটা বিক্রি এডিট হয় না।
+export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInput, "clientKey" | "quotationId" | "salesOrderId">) {
+  const items = (input.items ?? []).filter((i) => i && i.qty);
+  if (!items.length) throw new ActionError(tr("অন্তত একটা প্রোডাক্ট যোগ করুন"));
+  for (const i of items) {
+    if (!isUuid(i.productId)) throw new ActionError(tr("প্রোডাক্ট ঠিক নেই"));
+    if (!(i.qty > 0)) throw new ActionError(tr("পরিমাণ শূন্যের বেশি হতে হবে"));
+    if (!(i.price >= 0)) throw new ActionError(tr("দাম ঠিক নেই"));
+  }
+  if (input.payments.some((p) => p.method === "advance")) throw new ActionError(tr("অগ্রিম শুধু অর্ডার থেকে কাটা যায়"));
+  const t = computeSale(input);
+  if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError(tr("ছাড় বিলের চেয়ে বেশি হতে পারে না"));
+
+  return db.transaction(async (tx) => {
+    const [sale] = await tx.select().from(S).where(and(eq(S.id, saleId), eq(S.shopId, actor.shopId))).for("update");
+    if (!sale) throw new ActionError(tr("বিক্রি পাওয়া যায়নি"));
+    if (sale.voidedAt) throw new ActionError(tr("বাতিল করা বিক্রি এডিট করা যায় না"));
+    if (sale.returnedTotal > 0) throw new ActionError(tr("এই বিক্রির কিছু মাল ফেরত হয়েছে, তাই এডিট করা যাবে না"));
+    if (sale.salesOrderId || sale.advanceUsed > 0) throw new ActionError(tr("অর্ডার থেকে আসা বিক্রি এডিট করা যায় না। বাতিল করে নতুন করে লিখুন।"));
+    const date = input.date ? entryDate(input.date) : sale.date;
+    const note = `বিক্রি #${sale.invoiceNo} এডিট`;
+
+    // ১. আগের লাইনের স্টক ফেরত
+    const old = await tx.select().from(schema.saleItems).where(and(eq(schema.saleItems.shopId, actor.shopId), eq(schema.saleItems.saleId, sale.id)));
+    const oldIds = old.map((i) => i.productId).filter(Boolean) as string[];
+    const oldServices = new Set(
+      oldIds.length
+        ? (await tx.select({ id: schema.products.id }).from(schema.products).where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, oldIds), eq(schema.products.isService, true)))).map((p) => p.id)
+        : [],
+    );
+    for (const i of old) {
+      if (!i.productId || oldServices.has(i.productId)) continue;
+      await changeStock(tx, actor, { productId: i.productId, qty: i.qty, kind: "sale", refId: sale.id, unitCost: i.unitCost, note });
+    }
+    // ২. আগে নেওয়া টাকা (আগের এডিটের উল্টো এন্ট্রি মিলিয়ে) মাধ্যম অনুযায়ী ফেরত
+    const cash = await tx
+      .select()
+      .from(schema.cashEntries)
+      .where(and(eq(schema.cashEntries.shopId, actor.shopId), eq(schema.cashEntries.refId, sale.id), eq(schema.cashEntries.kind, "sale")));
+    const net = new Map<string, number>();
+    for (const c of cash) net.set(c.method, (net.get(c.method) ?? 0) + (c.direction === "in" ? c.amount : -c.amount));
+    for (const [method, amount] of net) {
+      if (amount === 0) continue;
+      await postCash(tx, actor, { date: sale.date, method, direction: amount > 0 ? "out" : "in", amount: Math.abs(amount), kind: "sale", refId: sale.id, partyId: sale.partyId, note });
+    }
+    // ৩. আগের বাকি খাতা থেকে ফেরত
+    if (sale.partyId && sale.due > 0) {
+      await postLedger(tx, actor, { partyId: sale.partyId, date: sale.date, kind: "sale", amount: -sale.due, refId: sale.id, note });
+    }
+
+    // ৪. নতুন লাইন যাচাই (স্টক ফেরতের পরের সংখ্যায়)
+    let partyId: string | null = null;
+    if (input.partyId) {
+      const [p] = await tx.select().from(schema.parties).where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
+      if (!p) throw new ActionError(tr("কাস্টমার পাওয়া যায়নি"));
+      partyId = p.id;
+    }
+    if (t.due > 0 && !partyId) throw new ActionError(tr("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন"));
+    const ids = [...new Set(items.map((i) => i.productId))];
+    const prods = await tx
+      .select()
+      .from(schema.products)
+      .where(and(eq(schema.products.shopId, actor.shopId), inArray(schema.products.id, ids)))
+      .for("update");
+    const byId = new Map(prods.map((p) => [p.id, p]));
+    if (byId.size !== ids.length) throw new ActionError(tr("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন"));
+    await checkBelowCost(tx, actor.shopId, items);
+    await checkNoStock(tx, actor.shopId, items, byId);
+
+    const costTotal = items.reduce((a, i) => a + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
+    let excess = t.change;
+    const pays = input.payments
+      .map((p) => ({ method: p.method || "cash", amount: Math.max(0, Math.round(p.amount || 0)) }))
+      .filter((p) => p.amount > 0)
+      .sort((a, b) => rank(a.method) - rank(b.method))
+      .map((p) => {
+        const cut = Math.min(excess, p.amount);
+        excess -= cut;
+        return { ...p, amount: p.amount - cut };
+      });
+
+    // ৫. বিলের লাইন বদলানো, নতুন স্টক, টাকা আর বাকি
+    await tx.delete(schema.saleItems).where(and(eq(schema.saleItems.shopId, actor.shopId), eq(schema.saleItems.saleId, sale.id)));
+    await tx.insert(schema.saleItems).values(
+      items.map((i) => {
+        const p = byId.get(i.productId)!;
+        return {
+          shopId: actor.shopId,
+          saleId: sale.id,
+          productId: p.id,
+          name: p.name,
+          unit: p.unit,
+          qty: i.qty,
+          price: Math.round(i.price),
+          discount: Math.max(0, Math.round(i.discount ?? 0)),
+          total: lineTotal(i),
+          unitCost: p.avgCost,
+        };
+      }),
+    );
+    for (const i of items) {
+      const p = byId.get(i.productId)!;
+      if (p.isService) continue;
+      await changeStock(tx, actor, { productId: p.id, qty: -i.qty, kind: "sale", refId: sale.id, unitCost: p.avgCost, note });
+    }
+    for (const p of pays) {
+      if (p.amount > 0) await postCash(tx, actor, { date, method: p.method, direction: "in", amount: p.amount, kind: "sale", refId: sale.id, partyId, note });
+    }
+    if (partyId && t.due > 0) {
+      await postLedger(tx, actor, { partyId, date, kind: "sale", amount: t.due, refId: sale.id, note: `বিক্রি #${sale.invoiceNo} (এডিট)` });
+    }
+    const [updated] = await tx
+      .update(S)
+      .set({
+        date,
+        partyId,
+        customerName: input.customerName?.trim() || null,
+        subtotal: t.subtotal,
+        discount: Math.max(0, Math.round(input.discount ?? 0)),
+        deliveryFee: Math.max(0, Math.round(input.deliveryFee ?? 0)),
+        total: t.total,
+        paid: t.paid,
+        due: t.due,
+        costTotal,
+        note: input.note?.trim() || null,
+      })
+      .where(and(eq(S.id, sale.id), eq(S.shopId, actor.shopId)))
+      .returning();
+    return { sale: updated, change: t.change };
+  });
+}
+
 export async function getSale(shopId: string, id: string) {
   const [row] = await db
     .select({ sale: S, party: schema.parties, seller: schema.users.name })
@@ -214,7 +352,20 @@ export async function getSale(shopId: string, id: string) {
     .select()
     .from(schema.cashEntries)
     .where(and(eq(schema.cashEntries.shopId, shopId), eq(schema.cashEntries.refId, id), eq(schema.cashEntries.kind, "sale")));
-  return { ...row, items, payments };
+  return { ...row, items, payments: netPayments(payments) };
+}
+
+// এডিট বা বাতিলের পর একই বিক্রির টাকা ঢোকা আর উল্টো এন্ট্রি মিলিয়ে মাধ্যম অনুযায়ী আসল জমা
+export function netPayments<T extends { id: string; method: string; direction: string; amount: number }>(rows: T[]): T[] {
+  const net = new Map<string, number>();
+  for (const r of rows) net.set(r.method, (net.get(r.method) ?? 0) + (r.direction === "in" ? r.amount : -r.amount));
+  const out: T[] = [];
+  for (const r of rows) {
+    if (r.direction !== "in" || out.some((o) => o.method === r.method)) continue;
+    const amount = net.get(r.method) ?? 0;
+    if (amount > 0) out.push({ ...r, amount });
+  }
+  return out;
 }
 
 export async function getSaleByInvoice(shopId: string, invoiceNo: number) {
@@ -242,12 +393,18 @@ export async function listSales(
   }
   const where = and(...conds);
   const rows = await db
-    .select({ sale: S, party: schema.parties.name, seller: schema.users.name })
+    .select({
+      sale: S,
+      party: schema.parties.name,
+      partyCategory: schema.parties.category,
+      seller: schema.users.name,
+      itemCount: sql<number>`(select count(*)::int from ${schema.saleItems} si where si.sale_id = ${S.id} and si.shop_id = ${S.shopId})`,
+    })
     .from(S)
     .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
     .leftJoin(schema.users, eq(schema.users.id, S.createdBy))
     .where(where)
-    .orderBy(desc(S.date), desc(S.invoiceNo))
+    .orderBy(desc(S.date), desc(S.createdAt), desc(S.invoiceNo))
     .limit(o.limit ?? 50)
     .offset(o.offset ?? 0);
   const [agg] = await db

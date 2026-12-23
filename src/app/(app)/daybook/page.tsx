@@ -6,6 +6,7 @@ import { addDays, dateText, timeText, tk, toBn, todayDhaka } from "@/lib/format"
 import { PageBody, PageHeader, Stat } from "@/components/page";
 import Link from "next/link";
 import { PrintButton } from "@/components/print-button";
+import { DateInput } from "@/components/date-input";
 
 export default async function DayBookPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const ctx = await requireCtx("reports");
@@ -20,7 +21,7 @@ export default async function DayBookPage({ searchParams }: { searchParams: Prom
       <PageBody className="space-y-4">
         <form className="no-print flex flex-wrap items-center gap-2">
           <Link href={`/daybook?date=${addDays(date, -1)}`} className="btn-secondary">{t("← আগের দিন")}</Link>
-          <input type="date" name="date" defaultValue={date} max={today} className="input w-auto" />
+          <DateInput key={date} name="date" defaultValue={date} max={today} className="w-auto" />
           <button className="btn-secondary">{t("দেখান")}</button>
           {date < today && <Link href={`/daybook?date=${addDays(date, 1)}`} className="btn-secondary">{t("পরের দিন →")}</Link>}
         </form>

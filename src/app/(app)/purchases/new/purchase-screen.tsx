@@ -9,12 +9,14 @@ import { PartyPicker, balanceText, type PickedParty } from "@/components/party-p
 import { moneyInput, parseMoney, parseQty, tk, toBn, todayDhaka } from "@/lib/format";
 import { postJson, uuid } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
+import { DateInput } from "@/components/date-input";
 
 type Line = { productId: string; name: string; unit: string; qty: string; price: string; salePrice: string; oldSale: number };
 type Draft = {
   v: 1;
   clientKey: string;
   date: string;
+  dateTouched?: boolean; // হাতে বদলানো না হলে সবসময় আজকের তারিখ
   party: PickedParty | null;
   supplierBillNo: string;
   lines: Line[];
@@ -39,7 +41,7 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
     try {
       const raw = localStorage.getItem(storageKey);
       const s = raw ? (JSON.parse(raw) as Draft) : null;
-      if (s?.v === 1 && s.lines?.length) setD(s);
+      if (s?.v === 1 && s.lines?.length) setD(s.dateTouched ? s : { ...s, date: todayDhaka() });
     } catch {}
     setLoaded(true);
   }, [storageKey]);
@@ -78,7 +80,7 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
       ? await postJson<{ id: string; billNo: number; total: number; due: number }>("/api/orders", {
           kind: "purchase",
           clientKey: d.clientKey,
-          date: d.date,
+          date: d.dateTouched ? d.date : todayDhaka(),
           dueDate: d.dueDate || null,
           partyId: d.party.id,
           items,
@@ -89,7 +91,7 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
         })
       : await postJson<{ id: string; billNo: number; total: number; due: number }>("/api/purchases", {
           clientKey: d.clientKey,
-          date: d.date,
+          date: d.dateTouched ? d.date : todayDhaka(),
           partyId: d.party.id,
           supplierBillNo: d.supplierBillNo,
           items,
@@ -158,14 +160,14 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
             {order ? (
               <label className="text-xs text-slate-500">
                 {t("মাল আসার তারিখ")}
-                <input type="date" className="input mt-1" value={d.dueDate ?? ""} min={d.date} onChange={(e) => up({ dueDate: e.target.value })} />
+                <DateInput className="mt-1" value={d.dueDate ?? ""} min={d.date} onChange={(v) => up({ dueDate: v })} />
               </label>
             ) : (
               <input className="input" placeholder={t("সাপ্লায়ারের মেমো নং")} value={d.supplierBillNo} onChange={(e) => up({ supplierBillNo: e.target.value })} />
             )}
             <label className={order ? "text-xs text-slate-500" : ""}>
               {order && t("অর্ডারের তারিখ")}
-              <input type="date" className={`input ${order ? "mt-1" : ""}`} value={d.date} max={todayDhaka()} onChange={(e) => up({ date: e.target.value })} />
+              <DateInput className={order ? "mt-1" : ""} value={d.date} max={todayDhaka()} onChange={(v) => up({ date: v, dateTouched: true })} />
             </label>
           </div>
         </div>

@@ -71,45 +71,69 @@ function fromCandidate(c: Candidate | PickedProduct): Candidate {
 
 export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { saleKey: string; canAddProduct: boolean; canBackdate: boolean; units: string[] }) {
   const router = useRouter();
-  const [preview, setPreview] = useState<string | null>(null);
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [date, setDate] = useState(todayDhaka());
   const [quickFor, setQuickFor] = useState<number | null>(null);
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
+  // একই পাতার কয়েকটা ছবি: আগের লাইন থাকলে নতুন ছবির লাইন নিচে যোগ হয় (উপরে-নিচে ক্রম ঠিক রেখে)।
+  // আগের ছবির শেষ লাইনগুলো সার্ভারে যায়, যাতে আবার আসা লাইন বাদ যায় আর উপরের "〃" ঠিক খোলে।
+  async function readOne(file: File, existing: Row[]): Promise<Row[] | null> {
+    const s = await shrink(file);
+    setPreviews((p) => [...p, s.url]);
+    const prev = existing.slice(-6).map((r) => ({ text: r.text, amount: parseMoney(r.amount) }));
+    const r = await postJson<{ date: string | null; lines: PhotoLine[] }>("/api/photo-sales", { image: s.data, mime: s.mime, prev }, 90_000);
+    if (!r.ok) {
+      setError(t(r.error));
+      return null;
+    }
+    if (r.data.date && !existing.length) setDate(r.data.date);
+    if (existing.length && !r.data.lines.length) setNote(t("এই ছবিতে নতুন লাইন পাওয়া যায়নি (আগের ছবির লাইনই আবার এসেছে)"));
+    return r.data.lines.map((l) => ({
+        key: uuid(),
+        text: l.text,
+        en: l.en,
+        raw: l.raw,
+        include: true,
+        qty: String(l.qty),
+        amount: moneyInput(l.amount),
+        candidates: l.candidates,
+        product: firstPick(l),
+        searching: false,
+        via: l.via,
+        touched: false,
+      }));
+  }
+
+  async function pickFiles(files: File[]) {
+    if (!files.length) return;
     setError(null);
-    setRows(null);
+    setNote(null);
     setBusy(true);
+    let cur = rows ?? [];
     try {
-      const s = await shrink(file);
-      setPreview(s.url);
-      const r = await postJson<{ date: string | null; lines: PhotoLine[] }>("/api/photo-sales", { image: s.data, mime: s.mime }, 90_000);
-      if (!r.ok) return setError(t(r.error));
-      if (r.data.date) setDate(r.data.date);
-      setRows(
-        r.data.lines.map((l) => ({
-          key: uuid(),
-          text: l.text,
-          en: l.en,
-          raw: l.raw,
-          include: true,
-          qty: String(l.qty),
-          amount: moneyInput(l.amount),
-          candidates: l.candidates,
-          product: firstPick(l),
-          searching: false,
-          via: l.via,
-          touched: false,
-        })),
-      );
+      for (const f of files) {
+        const added = await readOne(f, cur);
+        if (!added) break;
+        cur = [...cur, ...added];
+        // মালিক এর মধ্যে আগের লাইন বদলালে সেটা রেখে নিচে যোগ
+        setRows((rs) => [...(rs ?? []), ...added]);
+      }
     } catch {
       setError(t("ছবিটা খোলা যায়নি, আরেকবার চেষ্টা করুন"));
     } finally {
       setBusy(false);
     }
+  }
+
+  function startOver() {
+    setRows(null);
+    setPreviews([]);
+    setError(null);
+    setNote(null);
   }
 
   // মালিক বাছলেই মনে রাখা, পরের ছবিতে এই লেখা নিজে মিলবে (বিক্রিতে নিলে আবারও সেভ হয়)
@@ -204,15 +228,23 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           capture="environment"
           compact={!!rows}
           busy={busy}
-          title={rows ? t("আরেকটা খাতার পাতার ছবি দিন") : t("খাতার পাতার ছবি এখানে টেনে আনুন")}
-          hint={t("পাতা সোজা করে, আলোতে, পুরোটা ফ্রেমে রেখে তুলুন। JPG বা PNG।")}
-          onFile={(f) => pick(f)}
+          multiple
+          title={rows ? t("একই পাতার পরের অংশের ছবি দিন (নিচে যোগ হবে)") : t("খাতার পাতার ছবি এখানে টেনে আনুন")}
+          hint={rows ? t("উপরে থেকে নিচে ক্রমে দিন। আগের ছবির শেষ লাইন আবার এলে বাদ যাবে।") : t("পাতা সোজা করে, আলোতে, পুরোটা ফ্রেমে রেখে তুলুন। JPG বা PNG। একসাথে কয়েকটা ছবিও বাছা যায়, উপরের অংশ আগে।")}
+          onFile={(f) => pickFiles([f])}
+          onFiles={(fs) => pickFiles(fs)}
         />
+        {rows && !busy && (
+          <button type="button" className="text-xs text-slate-500 underline" onClick={startOver}>
+            {t("সব মুছে নতুন পাতা শুরু করুন")}
+          </button>
+        )}
         <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
         <p className="text-xs text-slate-500">{t("আপনি কোনো লাইনে প্রোডাক্ট বাছলে সেটা মনে থাকে: পরের ছবিতে একই লেখা নিজে মিলবে, আর AI-কেও আপনার লেখার ধরন জানানো হয়।")}</p>
         <p className="text-xs text-slate-500">{t("লাইনে \"২টা\" বা \"2 pcs\" লেখা থাকলে পরিমাণ ২ ধরা হয়, কিছু লেখা না থাকলে ১। ডানের টাকা পুরো লাইনের মোট, তাই প্রতিটার দাম = মোট ÷ পরিমাণ।")}</p>
         {busy && <p className="text-sm text-slate-600">{t("AI ছবিটা পড়ছে, ১৫-৩০ সেকেন্ড লাগতে পারে...")}</p>}
         {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {note && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{note}</p>}
       </div>
 
       {rows && (
@@ -307,7 +339,9 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           </div>
 
           <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-            {preview && <img src={preview} alt={t("খাতার ছবি")} className="card max-h-96 w-full object-contain p-1" />}
+            {previews.map((src, i) => (
+              <img key={i} src={src} alt={t("খাতার ছবি")} className="card max-h-96 w-full object-contain p-1" />
+            ))}
             <div className="card space-y-2 p-4">
               <div className="flex justify-between"><span className="text-slate-600">{t("নেওয়া লাইন")}</span><span>{toBn(chosen.length)}</span></div>
               <div className="flex justify-between text-lg font-bold"><span>{t("মোট")}</span><span>{tk(total)}</span></div>

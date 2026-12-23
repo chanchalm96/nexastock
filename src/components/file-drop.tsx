@@ -9,6 +9,8 @@ export function FileDrop(p: {
   accept: string;
   hint: string; // কোন ফাইল চলে, যেমন "Excel (.xlsx) বা CSV"
   onFile: (f: File) => void;
+  onFiles?: (fs: File[]) => void; // multiple হলে একসাথে কয়েকটা ফাইল (যে ক্রমে বাছা)
+  multiple?: boolean;
   fileName?: string | null;
   busy?: boolean;
   capture?: "environment" | "user";
@@ -20,6 +22,12 @@ export function FileDrop(p: {
   const [over, setOver] = useState(false);
   const pick = (f?: File | null) => {
     if (f && !p.busy) p.onFile(f);
+  };
+  const pickMany = (list?: FileList | null) => {
+    const fs = Array.from(list ?? []);
+    if (!fs.length || p.busy) return;
+    if (p.multiple && p.onFiles) p.onFiles(fs);
+    else pick(fs[0]);
   };
   return (
     <div
@@ -41,7 +49,7 @@ export function FileDrop(p: {
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        pick(e.dataTransfer.files?.[0]);
+        pickMany(e.dataTransfer.files);
       }}
       className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-center transition outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
         p.compact ? "px-4 py-5" : "px-6 py-10"
@@ -74,10 +82,11 @@ export function FileDrop(p: {
         type="file"
         accept={p.accept}
         capture={p.capture}
+        multiple={p.multiple}
         className="hidden"
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
-          pick(e.target.files?.[0]);
+          pickMany(e.target.files);
           e.target.value = "";
         }}
       />

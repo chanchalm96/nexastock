@@ -92,3 +92,16 @@ test("খাতার চিহ্নসহ লেখা (raw) আলাদা �
   assert.equal(r.lines[1].raw, "〃 ইন্ডু 〃");
   assert.equal(r.lines[1].text, "MT ইন্ডু ক্লাচ প্লেট");
 });
+
+test("একই পাতার দ্বিতীয় ছবি: আগের ছবির শেষ লাইন আবার এলে বাদ", async () => {
+  const { dropOverlap } = await import("@/server/photo-sales");
+  const L = (text: string, amount: number) => ({ text, en: text, qty: 1, amount });
+  const prev = [{ text: "FZ লোয়ার ফিল্টার", amount: 80000 }, { text: "ইয়ামা: মবিল অয়েল", amount: 280000 }, { text: "MT বল রেসার", amount: 25000 }];
+  // উপরের তিনটা আবার এসেছে (লেখা একটু অন্যভাবে), তারপর নতুন
+  const got = dropOverlap(prev, [L("FZ লোয়ার ফিল্টার", 80000), L("ইয়ামাহা মবিল অয়েল", 280000), L("MT বল রেসার", 25000), L("MT স্প্রকেট", 65000)]);
+  assert.deepEqual(got.map((l) => l.text), ["MT স্প্রকেট"]);
+  // কিছু মেলেনি: সব থাকে
+  assert.equal(dropOverlap(prev, [L("FZ স্প্রকেট", 25000)]).length, 1);
+  // শুধু টাকা এক, লেখা আলাদা, একটা লাইন: বাদ যায় না
+  assert.equal(dropOverlap(prev, [L("Pz ক্লাচ লিভার", 25000)]).length, 1);
+});

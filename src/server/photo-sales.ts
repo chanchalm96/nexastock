@@ -134,7 +134,24 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
   return { date, lines };
 }
 
-export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = []): Promise<{ date: string | null; lines: ReadLine[] }> {
+export type PrevLine = { text: string; amount: number }; // আগের ছবির শেষ লাইন (টাকা পয়সায়)
+
+// একই পাতার কয়েকটা ছবি: নতুন ছবির শুরুতে আগের ছবির শেষের লাইনগুলো আবার এলে বাদ।
+// আগের তালিকার শেষ k লাইন আর নতুন তালিকার প্রথম k লাইন একই হলে (লেখা বা টাকা মিলিয়ে) সবচেয়ে বড় k বাদ দেয়।
+export function dropOverlap(prev: PrevLine[], lines: ReadLine[]): ReadLine[] {
+  const key = (s: string) => s.toLowerCase().replace(/[\s.:,'"`\-]+/g, "");
+  const same = (a: PrevLine, b: ReadLine) => a.amount === b.amount && (key(a.text) === key(b.text) || a.amount > 0);
+  for (let k = Math.min(prev.length, lines.length); k > 0; k--) {
+    let ok = true;
+    for (let i = 0; i < k && ok; i++) ok = same(prev[prev.length - k + i], lines[i]);
+    // একটা মাত্র লাইন মিললে লেখাও মিলতে হবে (শুধু টাকা একই হলে অন্য মাল হতে পারে)
+    if (ok && k === 1 && key(prev[prev.length - 1].text) !== key(lines[0].text)) ok = false;
+    if (ok) return lines.slice(k);
+  }
+  return lines;
+}
+
+export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = [], prev: PrevLine[] = []): Promise<{ date: string | null; lines: ReadLine[] }> {
   if (!process.env.GEMINI_API_KEY) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new ActionError(tr("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
@@ -145,7 +162,11 @@ export async function readNotebookPhoto(image: string, mime: string, hints: { te
     const learned = hints.length
       ? `\n\nThis shop's own shorthand, learned from the owner's past corrections (handwritten text = product):\n${hints.map((h) => `"${h.text.replace(/"/g, "'")}" = ${h.name.replace(/\n/g, " ")}`).join("\n")}\nWhen a line matches one of these, write that product's name in "en".`
       : "";
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned }], 42_000, READ_SCHEMA);
+    // একই পাতার পরের ছবি: আগের ছবির শেষ লাইনগুলো জানানো, যাতে উপরের "〃" ঠিক খোলে আর একই লাইন দুবার না আসে
+    const cont = prev.length
+      ? `\n\nThis photo continues the same notebook page from an earlier photo. The last lines already read from the earlier photo were, in order:\n${prev.map((l) => `"${l.text.replace(/"/g, "'")}" ${Math.round(l.amount / 100)}`).join("\n")}\nThe top of this photo may show some of these same lines again: do not return those again; start from the first line after them. For ditto marks on the first new line, "the line above" is the last of these lines.`
+      : "";
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned + cont }], 42_000, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }

@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { Icon, type IconName } from "./icons";
 
-export type NavItem = { href: string; label: string; icon: string };
+export type NavItem = { href: string; label: string; icon: IconName; group?: string };
 
 function isActive(path: string, href: string) {
   if (href === "/") return path === "/";
+  if (href === "/sales") return path === "/sales" || (path.startsWith("/sales/") && !path.startsWith("/sales/new"));
   return path === href || path.startsWith(`${href}/`);
 }
 
@@ -20,71 +22,98 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const groups = [...new Set(items.map((i) => i.group ?? ""))];
 
   const list = (
-    <nav className="flex flex-col gap-0.5 p-2">
-      {items.map((i) => (
-        <Link
-          key={i.href}
-          href={i.href}
-          onClick={() => setOpen(false)}
-          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] ${isActive(path, i.href) ? "bg-brand-50 font-semibold text-brand-700" : "text-slate-700 hover:bg-slate-100"}`}
-        >
-          <span className="w-5 text-center" aria-hidden>{i.icon}</span>
-          {i.label}
-        </Link>
+    <nav className="space-y-4 px-3 py-3">
+      {groups.map((g) => (
+        <div key={g}>
+          {g && <div className="mb-1 px-3 text-[11px] font-semibold tracking-wide text-slate-400">{g}</div>}
+          <div className="space-y-0.5">
+            {items.filter((i) => (i.group ?? "") === g).map((i) => {
+              const active = isActive(path, i.href);
+              return (
+                <Link
+                  key={i.href}
+                  href={i.href}
+                  onClick={() => setOpen(false)}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${active ? "bg-brand-600 font-medium text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+                >
+                  <Icon name={i.icon} className="h-[18px] w-[18px] shrink-0" />
+                  {i.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       ))}
     </nav>
   );
 
   const header = (
-    <div className="border-b border-slate-200 p-4">
-      <div className="text-lg font-bold text-brand-700">NexaStock</div>
-      <div className="truncate text-sm font-medium">{shopName}</div>
-      <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
+    <div className="px-5 pt-5 pb-3">
+      <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">N</span>
+        <span className="text-lg font-bold tracking-tight text-slate-900">Nexa<span className="text-brand-600">Stock</span></span>
+      </Link>
+      <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || "দ"}</span>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
+          <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
+        </div>
+      </div>
     </div>
   );
 
   const footer = (
     <form action={logout} className="border-t border-slate-200 p-3">
-      <button className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">লগআউট</button>
+      <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
+        <Icon name="logout" className="h-[18px] w-[18px]" />লগআউট
+      </button>
     </form>
   );
 
+  const tabs: { href: string; label: string; icon: IconName }[] = [
+    { href: "/", label: "হোম", icon: "home" },
+    { href: "/products", label: "প্রোডাক্ট", icon: "products" },
+    { href: "/sales/new", label: "বিক্রি", icon: "plus" },
+    { href: "/dues", label: "বাকি", icon: "dues" },
+  ];
+
   return (
     <>
-      <aside className="no-print sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+      <aside className="no-print sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-50/60 lg:flex">
         {header}
         <div className="flex-1 overflow-y-auto">{list}</div>
         {footer}
       </aside>
 
       {/* মোবাইলে নিচের বার */}
-      <div className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {[
-          { href: "/", label: "হোম", icon: "🏠" },
-          { href: "/products", label: "প্রোডাক্ট", icon: "📦" },
-          { href: "/sales/new", label: "বিক্রি", icon: "＋" },
-          { href: "/dues", label: "বাকি", icon: "📒" },
-        ].map((i) => (
-          <Link
-            key={i.href}
-            href={i.href}
-            className={`flex flex-col items-center py-2 text-xs ${i.href === "/sales/new" ? "font-semibold text-brand-700" : isActive(path, i.href) ? "text-brand-700" : "text-slate-600"}`}
-          >
-            <span className={i.href === "/sales/new" ? "flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-lg text-white" : "text-lg"}>{i.icon}</span>
-            {i.label}
-          </Link>
-        ))}
-        <button onClick={() => setOpen(true)} className="flex flex-col items-center py-2 text-xs text-slate-600">
-          <span className="text-lg">☰</span>মেনু
+      <div className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {tabs.map((i) => {
+          const center = i.href === "/sales/new";
+          const active = isActive(path, i.href);
+          return (
+            <Link key={i.href} href={i.href} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${center ? "font-semibold text-brand-700" : active ? "font-medium text-brand-700" : "text-slate-500"}`}>
+              {center ? (
+                <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/30"><Icon name="plus" className="h-6 w-6" /></span>
+              ) : (
+                <Icon name={i.icon} className="h-5 w-5" />
+              )}
+              {i.label}
+            </Link>
+          );
+        })}
+        <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-slate-500">
+          <Icon name="menu" className="h-5 w-5" />মেনু
         </button>
       </div>
 
       {open && (
         <div className="no-print fixed inset-0 z-40 lg:hidden" onClick={() => setOpen(false)}>
-          <div className="absolute inset-0 bg-black/30" />
-          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white" onClick={(e) => e.stopPropagation()}>
+          <div className="absolute inset-0 bg-slate-900/40" />
+          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-slate-50" onClick={(e) => e.stopPropagation()}>
             {header}
             <div className="flex-1 overflow-y-auto">{list}</div>
             {footer}

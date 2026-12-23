@@ -89,7 +89,7 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
     .innerJoin(schema.shops, eq(schema.shops.id, schema.shopMembers.shopId))
     .where(and(eq(schema.shopMembers.shopId, row.s.shopId), eq(schema.shopMembers.userId, row.u.id)))
     .limit(1);
-  if (!m[0] || !m[0].active) return null;
+  if (!m[0] || !m[0].active || m[0].shop.suspendedAt) return null;
 
   // মেয়াদ অর্ধেকের কম বাকি থাকলে আবার বাড়িয়ে দাও
   if (row.s.expiresAt.getTime() - Date.now() < (SESSION_DAYS / 2) * DAY) {

@@ -37,6 +37,9 @@ export const shops = pgTable("shops", {
   plan: text("plan").notNull().default("trial"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   paidUntil: timestamp("paid_until", { withTimezone: true }),
+  // সুপার অ্যাডমিন দোকান বন্ধ করলে (লগইন হয় না, ডাটা থাকে); আর অ্যাডমিনের নিজের নোট
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  adminNote: text("admin_note"),
   // প্রিন্ট ও অন্যান্য সেটিং
   settings: jsonb("settings").$type<ShopSettings>().notNull().default({}),
   createdAt: createdAt(),

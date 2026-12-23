@@ -2,10 +2,10 @@ import Link from "next/link";
 
 export function PageHeader({ title, sub, actions, back }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; back?: string }) {
   return (
-    <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 lg:px-6">
+    <div className="no-print mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-1 lg:px-6 lg:pt-6">
       <div className="min-w-0">
         {back && <Link href={back} className="text-sm text-slate-500 hover:underline">← ফিরে যান</Link>}
-        <h1 className="truncate text-xl font-semibold">{title}</h1>
+        <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
         {sub && <div className="text-sm text-slate-500">{sub}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -14,7 +14,7 @@ export function PageHeader({ title, sub, actions, back }: { title: string; sub?:
 }
 
 export function PageBody({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`p-4 lg:p-6 ${className}`}>{children}</div>;
+  return <div className={`mx-auto max-w-7xl p-4 lg:p-6 ${className}`}>{children}</div>;
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
@@ -24,7 +24,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
 export function Stat({ label, value, tone = "default", href }: { label: string; value: React.ReactNode; tone?: "default" | "good" | "bad" | "warn"; href?: string }) {
   const color = { default: "text-slate-900", good: "text-brand-700", bad: "text-red-600", warn: "text-amber-600" }[tone];
   const inner = (
-    <div className="card p-4">
+    <div className="card h-full p-4">
       <div className="text-sm text-slate-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold ${color}`}>{value}</div>
     </div>

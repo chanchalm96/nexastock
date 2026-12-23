@@ -7,6 +7,7 @@ import { adminAccess, startAdminSession, stopAdminSession } from "@/lib/admin-au
 import { clearLoginFails, loginBlocked, noteLoginFail } from "@/lib/login-limit";
 import { checkAdminLogin, normalizeEmail, setupAdminPassword } from "@/server/admin";
 import { recordSubscriptionPayment } from "@/server/users";
+import { extendTrial, saveAdminNote, setShopSuspended } from "@/server/admin-stats";
 import { ActionError } from "@/server/errors";
 
 export type AdminFormState = { error?: string } | undefined;
@@ -57,6 +58,36 @@ export async function recordSubscriptionAction(input: { shopId: string; plan: st
     const who = await adminAccess();
     if (!who) throw new ActionError("অনুমতি নেই");
     await recordSubscriptionPayment({ userId: who.userId, adminId: who.adminId }, input);
-    revalidatePath("/admin");
+    revalidatePath("/admin", "layout");
+  });
+}
+
+async function mustAdmin() {
+  const who = await adminAccess();
+  if (!who) throw new ActionError("অনুমতি নেই");
+  return who;
+}
+
+export async function extendTrialAction(shopId: string, days: number) {
+  return run(async () => {
+    await mustAdmin();
+    await extendTrial(shopId, days);
+    revalidatePath("/admin", "layout");
+  });
+}
+
+export async function suspendShopAction(shopId: string, suspended: boolean) {
+  return run(async () => {
+    await mustAdmin();
+    await setShopSuspended(shopId, suspended);
+    revalidatePath("/admin", "layout");
+  });
+}
+
+export async function adminNoteAction(shopId: string, note: string) {
+  return run(async () => {
+    await mustAdmin();
+    await saveAdminNote(shopId, note);
+    revalidatePath(`/admin/shops/${shopId}`);
   });
 }

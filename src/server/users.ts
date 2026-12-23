@@ -145,16 +145,3 @@ export async function subscriptionPayments(shopId: string) {
     .where(eq(schema.subscriptionPayments.shopId, shopId))
     .orderBy(desc(schema.subscriptionPayments.createdAt));
 }
-
-export async function allShops() {
-  return db
-    .select({
-      shop: schema.shops,
-      owner: sql<string>`(select u.name || ' · ' || u.phone from shop_members m join users u on u.id = m.user_id where m.shop_id = ${schema.shops.id} and m.role = 'owner' order by m.created_at limit 1)`,
-      users: sql<number>`(select count(*)::int from shop_members m where m.shop_id = ${schema.shops.id} and m.active)`,
-      sales: sql<number>`(select count(*)::int from sales s where s.shop_id = ${schema.shops.id})`,
-    })
-    .from(schema.shops)
-    .orderBy(desc(schema.shops.createdAt))
-    .limit(500);
-}

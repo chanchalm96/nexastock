@@ -7,28 +7,28 @@ import { Sidebar, type NavItem } from "@/components/nav";
 import { logoutAction } from "../(auth)/actions";
 
 const NAV: (NavItem & { need?: Action })[] = [
-  { href: "/", label: "ড্যাশবোর্ড", icon: "🏠" },
-  { href: "/sales/new", label: "নতুন বিক্রি", icon: "🧾", need: "sell" },
-  { href: "/sales", label: "বিক্রির তালিকা", icon: "📄", need: "sell" },
-  { href: "/returns", label: "বিক্রি ফেরত", icon: "↩️", need: "sell" },
-  { href: "/purchases", label: "কেনা", icon: "🛒", need: "purchase" },
-  { href: "/products", label: "প্রোডাক্ট ও স্টক", icon: "📦", need: "viewProducts" },
-  { href: "/parties", label: "কাস্টমার ও সাপ্লায়ার", icon: "👥", need: "editParties" },
-  { href: "/dues", label: "বাকির খাতা", icon: "📒", need: "collectDue" },
-  { href: "/expenses", label: "খরচ", icon: "💸", need: "expense" },
-  { href: "/cash", label: "ক্যাশ", icon: "💰", need: "reports" },
-  { href: "/daybook", label: "দিনের হিসাব", icon: "📅", need: "reports" },
-  { href: "/reports", label: "রিপোর্ট", icon: "📊", need: "reports" },
-  { href: "/settings", label: "সেটিংস", icon: "⚙️", need: "settings" },
-  { href: "/users", label: "ইউজার", icon: "🔑", need: "users" },
-  { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "⭐", need: "subscription" },
-  { href: "/account", label: "আমার অ্যাকাউন্ট", icon: "👤" },
+  { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
+  { href: "/sales/new", label: "নতুন বিক্রি", icon: "sale", need: "sell", group: "ব্যবসা" },
+  { href: "/sales", label: "বিক্রির তালিকা", icon: "sales", need: "sell", group: "ব্যবসা" },
+  { href: "/returns", label: "বিক্রি ফেরত", icon: "returns", need: "sell", group: "ব্যবসা" },
+  { href: "/purchases", label: "কেনা", icon: "purchase", need: "purchase", group: "ব্যবসা" },
+  { href: "/products", label: "প্রোডাক্ট ও স্টক", icon: "products", need: "viewProducts", group: "ব্যবসা" },
+  { href: "/parties", label: "কাস্টমার ও সাপ্লায়ার", icon: "parties", need: "editParties", group: "ব্যবসা" },
+  { href: "/dues", label: "বাকির খাতা", icon: "dues", need: "collectDue", group: "হিসাব" },
+  { href: "/expenses", label: "খরচ", icon: "expense", need: "expense", group: "হিসাব" },
+  { href: "/cash", label: "ক্যাশ", icon: "cash", need: "reports", group: "হিসাব" },
+  { href: "/daybook", label: "দিনের হিসাব", icon: "daybook", need: "reports", group: "হিসাব" },
+  { href: "/reports", label: "রিপোর্ট", icon: "reports", need: "reports", group: "হিসাব" },
+  { href: "/settings", label: "সেটিংস", icon: "settings", need: "settings", group: "ম্যানেজমেন্ট" },
+  { href: "/users", label: "ইউজার", icon: "users", need: "users", group: "ম্যানেজমেন্ট" },
+  { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "subscription", need: "subscription", group: "ম্যানেজমেন্ট" },
+  { href: "/account", label: "আমার অ্যাকাউন্ট", icon: "account", group: "ম্যানেজমেন্ট" },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const items = NAV.filter((n) => !n.need || can(ctx.role, n.need)).map(({ need: _n, ...rest }) => rest);
-  if (ctx.isSuperAdmin) items.push({ href: "/admin", label: "সব দোকান (অ্যাডমিন)", icon: "🛡️" });
+  if (ctx.isSuperAdmin) items.push({ href: "/admin", label: "সুপার অ্যাডমিন", icon: "admin", group: "ম্যানেজমেন্ট" });
   const sub = subscriptionState(ctx.shop);
 
   let banner: React.ReactNode = null;

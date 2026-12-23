@@ -29,11 +29,15 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   }
   clearLoginFails(phone);
   const members = await db
-    .select({ shopId: schema.shopMembers.shopId, active: schema.shopMembers.active })
+    .select({ shopId: schema.shopMembers.shopId, active: schema.shopMembers.active, suspendedAt: schema.shops.suspendedAt })
     .from(schema.shopMembers)
+    .innerJoin(schema.shops, eq(schema.shops.id, schema.shopMembers.shopId))
     .where(eq(schema.shopMembers.userId, user.id));
-  const active = members.find((m) => m.active);
-  if (!active) return { error: "এই নম্বরে কোনো চালু দোকান নেই। দোকানের মালিকের সাথে কথা বলুন।" };
+  const active = members.find((m) => m.active && !m.suspendedAt);
+  if (!active) {
+    if (members.some((m) => m.active && m.suspendedAt)) return { error: "এই দোকানের অ্যাকাউন্ট এখন বন্ধ আছে। NexaStock-এর সাথে যোগাযোগ করুন।" };
+    return { error: "এই নম্বরে কোনো চালু দোকান নেই। দোকানের মালিকের সাথে কথা বলুন।" };
+  }
   await createSession(user.id, active.shopId);
   redirect("/");
 }

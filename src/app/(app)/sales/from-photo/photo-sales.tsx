@@ -110,6 +110,10 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
     }
   }
 
+  // মালিক বাছলেই মনে রাখা, পরের ছবিতে এই লেখা নিজে মিলবে (বিক্রিতে নিলে আবারও সেভ হয়)
+  const learn = (text: string, productId: string | undefined) => {
+    if (productId) saveAliasesAction([{ text, productId }]).catch(() => {});
+  };
   const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const chosen = (rows ?? []).filter((r) => r.include && r.product && parseQty(r.qty) > 0);
   const missing = (rows ?? []).filter((r) => r.include && !r.product).length;
@@ -186,6 +190,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           onDone={(p) => {
             const c = fromCandidate(p);
             setRow(quickFor, { product: c, candidates: [c, ...rows[quickFor].candidates], include: true, touched: true });
+            learn(rows[quickFor].text, c.id);
             setQuickFor(null);
           }}
         />
@@ -202,6 +207,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           onFile={(f) => pick(f)}
         />
         <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
+        <p className="text-xs text-slate-500">{t("আপনি কোনো লাইনে প্রোডাক্ট বাছলে সেটা মনে থাকে: পরের ছবিতে একই লেখা নিজে মিলবে, আর AI-কেও আপনার লেখার ধরন জানানো হয়।")}</p>
         <p className="text-xs text-slate-500">{t("লাইনে \"২টা\" বা \"2 pcs\" লেখা থাকলে পরিমাণ ২ ধরা হয়, কিছু লেখা না থাকলে ১। ডানের টাকা পুরো লাইনের মোট, তাই প্রতিটার দাম = মোট ÷ পরিমাণ।")}</p>
         {busy && <p className="text-sm text-slate-600">{t("AI ছবিটা পড়ছে, ১৫-৩০ সেকেন্ড লাগতে পারে...")}</p>}
         {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
@@ -237,6 +243,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                               const c = fromCandidate(p);
                               // খুঁজে পাওয়া প্রোডাক্ট তালিকায় না থাকলে যোগ, নাহলে বাছাইয়ের ঘরে দেখায় না
                               setRow(i, { product: c, candidates: r.candidates.some((x) => x.id === c.id) ? r.candidates : [c, ...r.candidates], searching: false, touched: true });
+                              learn(r.text, c.id);
                             }}
                             placeholder={t("প্রোডাক্ট খুঁজুন...")}
                             className="input"
@@ -251,7 +258,9 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                         onChange={(e) => {
                           if (e.target.value === "__search") return setRow(i, { searching: true });
                           if (e.target.value === "__new") return setQuickFor(i);
-                          setRow(i, { product: r.candidates.find((c) => c.id === e.target.value) ?? null, touched: true });
+                          const c = r.candidates.find((x) => x.id === e.target.value) ?? null;
+                          setRow(i, { product: c, touched: true });
+                          learn(r.text, c?.id);
                         }}
                       >
                         <option value="">{t("— প্রোডাক্ট বাছুন —")}</option>

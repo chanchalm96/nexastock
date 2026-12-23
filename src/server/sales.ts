@@ -292,7 +292,14 @@ async function plainProductSearch(shopId: string, q: string, limit: number) {
     })
     .from(P)
     .where(and(eq(P.shopId, shopId), eq(P.active, true), s))
-    .orderBy(desc(sql`(${P.code} ilike ${t} )`), desc(sql`(${P.name} ilike ${`${t}%`})`), P.name)
+    // আগে হুবহু কোড, তারপর নামের শুরু মেলা; একই রকম মিললে যেটার স্টক আছে, বেশি স্টক আগে
+    .orderBy(
+      desc(sql`(${P.code} ilike ${t} )`),
+      desc(sql`(${P.name} ilike ${`${t}%`})`),
+      desc(sql`(${P.isService} or ${P.stock} > 0)`),
+      desc(sql`case when ${P.isService} then 0 else ${P.stock} end`),
+      P.name,
+    )
     .limit(limit);
 }
 

@@ -38,10 +38,18 @@ type Row = { id: string; name: string; code: string | null; attributes: Record<s
 // একবারে দোকানের সব চালু প্রোডাক্ট আর মালিকের মেলানো নাম নিয়ে মেলানোর যন্ত্র
 export async function shopMatcher(shopId: string) {
   const [shop] = await db.select({ businessType: schema.shops.businessType, settings: schema.shops.settings }).from(schema.shops).where(eq(schema.shops.id, shopId));
-  const [rows, aliases] = await Promise.all([
+  const SI = schema.saleItems;
+  const [rows, aliases, sold] = await Promise.all([
     db.select(cols).from(P).where(and(eq(P.shopId, shopId), eq(P.active, true))),
     db.select({ alias: A.alias, productId: A.productId, uses: A.uses }).from(A).where(eq(A.shopId, shopId)),
+    // কোনটা কতবার বিক্রি হয়েছে: কাছাকাছি মিললে বেশি চলা মাল আগে
+    db
+      .select({ productId: SI.productId, n: sql<number>`count(*)::int` })
+      .from(SI)
+      .where(and(eq(SI.shopId, shopId), sql`${SI.productId} is not null`))
+      .groupBy(SI.productId),
   ]);
+  const soldCount = new Map(sold.map((x) => [x.productId as string, Number(x.n)]));
   const groups = buildModelGroups(shop ? modelGroupLines(shop) : DEFAULT_MODEL_GROUPS);
   const aliasOf = new Map<string, string[]>();
   const exact = new Map<string, string>();
@@ -61,10 +69,22 @@ export async function shopMatcher(shopId: string) {
       const hit = exact.get(aliasKey(text)) ?? (en ? exact.get(aliasKey(en)) : undefined);
       const hr = hit ? byId.get(hit) : undefined;
       if (hr) out.push({ row: hr, score: 1, via: "alias" });
-      for (const s of rankProducts(text, rows as Row[], (r) => words.get(r.id)!, { groups, limit: limit + 1, extraQuery: en })) {
+      const found = rankProducts(text, rows as Row[], (r) => words.get(r.id)!, { groups, limit: limit + 4, extraQuery: en });
+      // প্রায় সমান মিললে স্টক থাকা আর বেশি বিক্রি হওয়া মাল আগে (দেখানো শতাংশ বদলায় না)
+      const boost = (r: Row) => (r.isService || (r.stock as number) > 0 ? 0.03 : 0) + 0.02 * Math.min(1, (soldCount.get(r.id) ?? 0) / 20);
+      found.sort((a, b) => b.score + boost(b.item) - (a.score + boost(a.item)));
+      for (const s of found) {
         if (s.item.id !== hr?.id) out.push({ row: s.item, score: s.score, via: "match" });
       }
       return out.slice(0, limit);
+    },
+    // AI-কে দেওয়ার জন্য মালিকের শেখানো লেখা → প্রোডাক্ট (বেশি ব্যবহৃত আগে)
+    hints(max = 40): { text: string; name: string }[] {
+      return [...aliases]
+        .sort((x, y) => y.uses - x.uses)
+        .map((a) => ({ text: a.alias, name: byId.get(a.productId)?.name ?? "" }))
+        .filter((h) => h.name && hasBangla(h.text))
+        .slice(0, max);
     },
   };
 }

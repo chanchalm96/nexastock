@@ -143,7 +143,10 @@ export function searchCatalog(q: string, limit = 12): CachedProduct[] {
   const out: CachedProduct[] = [];
   for (const p of state.items.values()) if (matchesAll(p.s, words)) out.push(p);
   const rank = (p: CachedProduct) => ((p.code ?? "").toLowerCase() === t ? 0 : norm(p.name).startsWith(t) ? 1 : 2);
-  out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "bn"));
+  // একই রকম মিললে যেটার স্টক আছে, বেশি স্টক আগে; স্টক শেষ হলে শেষে
+  const has = (p: CachedProduct) => (p.isService || p.stock > 0 ? 0 : 1);
+  const qty = (p: CachedProduct) => (p.isService ? 0 : p.stock);
+  out.sort((a, b) => rank(a) - rank(b) || has(a) - has(b) || qty(b) - qty(a) || a.name.localeCompare(b.name, "bn"));
   // বাংলায় লিখলে ("ব্রেক প্যাড") ইংরেজি নামের প্রোডাক্টও কাছাকাছি মিলিয়ে দেখানো
   if (out.length < limit && hasBangla(q)) {
     const have = new Set(out.map((p) => p.id));

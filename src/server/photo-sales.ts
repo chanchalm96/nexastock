@@ -120,14 +120,18 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
   return { date, lines };
 }
 
-export async function readNotebookPhoto(image: string, mime: string): Promise<{ date: string | null; lines: ReadLine[] }> {
+export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = []): Promise<{ date: string | null; lines: ReadLine[] }> {
   if (!process.env.GEMINI_API_KEY) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new ActionError(tr("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
   let text: string;
   try {
     // Hostinger প্রায় ১ মিনিটে অনুরোধ কেটে দেয়, তাই পড়া ৪২ সেকেন্ডের মধ্যে
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 42_000, READ_SCHEMA);
+    // এই দোকানে আগে মালিক যেভাবে মিলিয়েছে, সেটা AI-কে উদাহরণ হিসেবে
+    const learned = hints.length
+      ? `\n\nThis shop's own shorthand, learned from the owner's past corrections (handwritten text = product):\n${hints.map((h) => `"${h.text.replace(/"/g, "'")}" = ${h.name.replace(/\n/g, " ")}`).join("\n")}\nWhen a line matches one of these, write that product's name in "en".`
+      : "";
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned }], 42_000, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }
@@ -148,8 +152,8 @@ export async function readNotebookPhoto(image: string, mime: string): Promise<{ 
 
 // প্রতিটা লাইনের জন্য সম্ভাব্য প্রোডাক্ট: বাংলা লেখা ইংরেজিতে বদলে কাছাকাছি নাম, মালিকের আগের মেলানো সবার আগে।
 // তারপর AI-কে প্রতিটা লাইনের কাছের তালিকা দেখিয়ে সবচেয়ে ঠিকটা বাছতে বলা (না পারলে নামের মিলই থাকে)।
-export async function matchLines(shopId: string, lines: ReadLine[], useAi = true, aiMs = 12_000): Promise<PhotoLine[]> {
-  const m = await shopMatcher(shopId);
+export async function matchLines(shopId: string, lines: ReadLine[], useAi = true, aiMs = 12_000, matcher?: Awaited<ReturnType<typeof shopMatcher>>): Promise<PhotoLine[]> {
+  const m = matcher ?? (await shopMatcher(shopId));
   const out: PhotoLine[] = lines.map((l) => {
     const r = m.rank(l.text, l.en, 6);
     const candidates = r.map(({ row, score }) => ({

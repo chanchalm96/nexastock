@@ -66,3 +66,18 @@ test("AI-র উত্তর অন্য আকারে এলেও লাই
   const c = cleanRead({ items: [{ Text: "ইয়া: ফ্লাশ", EN: "yamaha flash", Amount: 2250 }] });
   assert.equal(c.lines[0].en, "yamaha flash");
 });
+
+test("সার্চে স্টক থাকা মাল আগে, মালিকের শেখানো লেখা AI-কে যায়", async () => {
+  const { quickProductSearch } = await import("@/server/sales");
+  const { shopMatcher, saveAliases } = await import("@/server/product-match");
+  const { actor } = await newShop();
+  await createProduct(actor, { name: "AHK Discover Spocket", salePrice: 65000, openingStock: 0 });
+  const many = await createProduct(actor, { name: "AHK Front Spocket FZ", salePrice: 65000, openingStock: 66 });
+  await createProduct(actor, { name: "AHK Hayate Spocket", salePrice: 65000, openingStock: 2 });
+  const r = await quickProductSearch(actor.shopId, "spocket");
+  assert.deepEqual(r.map((x) => x.name), ["AHK Front Spocket FZ", "AHK Hayate Spocket", "AHK Discover Spocket"]);
+  await saveAliases(actor, [{ text: "সু: প্যাকেট AHK", productId: many.id }]);
+  const m = await shopMatcher(actor.shopId);
+  assert.equal(m.rank("সু: প্যাকেট AHK")[0].row.id, many.id);
+  assert.deepEqual(m.hints(), [{ text: "সু প্যাকেট ahk", name: "AHK Front Spocket FZ" }]);
+});

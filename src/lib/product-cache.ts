@@ -82,6 +82,11 @@ export function onCatalogChange(fn: () => void) {
   return () => listeners.delete(fn);
 }
 
+// একটা প্রোডাক্টের এখনকার তথ্য (ব্রাউজারে রাখা তালিকা থেকে)
+export function cachedProduct(id: string): CachedProduct | undefined {
+  return state.items.get(id);
+}
+
 export function catalogReady() {
   return state.loaded && state.at !== null;
 }

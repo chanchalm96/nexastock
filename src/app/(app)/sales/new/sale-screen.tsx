@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
-import { syncCatalog } from "@/lib/product-cache";
+import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
@@ -143,6 +143,31 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       /* স্টোরেজ ভর্তি */
     }
   }, [d, loaded, storageKey, status.kind]);
+
+  // লাইনে রাখা স্টক পুরোনো হতে পারে (ড্রাফট আগে বানানো, পরে স্টক বদলেছে)। তালিকা আপডেট হলেই
+  // প্রতিটা লাইনের স্টক এখনকার সংখ্যায় মেলানো, যাতে "স্টকের চেয়ে বেশি" ভুল না দেখায়।
+  useEffect(() => {
+    if (!loaded) return;
+    const refresh = () =>
+      setD((x) => {
+        let changed = false;
+        const lines = x.lines.map((l) => {
+          const p = cachedProduct(l.productId);
+          if (p && p.stock !== l.stock) {
+            changed = true;
+            return { ...l, stock: p.stock };
+          }
+          return l;
+        });
+        return changed ? { ...x, lines } : x;
+      });
+    refresh();
+    const off = onCatalogChange(refresh);
+    syncCatalog(true);
+    return () => {
+      off();
+    };
+  }, [loaded]);
 
   const update = (patch: Partial<Draft>) => {
     if (status.kind === "failed") setStatus({ kind: "idle" });

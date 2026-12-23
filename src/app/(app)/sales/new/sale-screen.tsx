@@ -107,6 +107,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   const kindNo = quote ? tr("কোটেশন #") : order ? tr("সেলস অর্ডার #") : tr("বিক্রি #");
   const base = quote ? "quotations" : order ? "orders" : "sales";
   const [quickName, setQuickName] = useState<string | null>(null);
+  const [swapIdx, setSwapIdx] = useState<number | null>(null); // কোন লাইনের প্রোডাক্ট বদলানো হচ্ছে
   const [d, setD] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -149,6 +150,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   };
 
   const items = d.lines.map((l) => ({ qty: parseQty(l.qty), price: parseMoney(l.price), discount: parseMoney(l.discount) }));
+  // লাইন যোগ/বাদ হলে চলতি "প্রোডাক্ট বদলানো" বন্ধ (ক্রম সরে যায়)
+  useEffect(() => setSwapIdx(null), [d.lines.length]);
   const subtotal = items.reduce((s, i) => s + lineTotal(i), 0);
   // ছাড়ের আগের দাম কেনা দামের চেয়ে কম কিনা (কেনা দাম জানা থাকলে); ছাড় দিয়ে কম দেওয়া চলে, সেটা লাভ থেকে কাটে
   const belowCost = d.lines.map((l, i) => !l.isService && !!l.cost && items[i].price < l.cost);
@@ -202,6 +205,45 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         ],
       });
     }
+  }
+
+  // লাইনের নামে চাপ দিয়ে অন্য প্রোডাক্ট বাছলে: পরিমাণ থাকে, দাম আর প্রোডাক্টের ছাড় নতুন প্রোডাক্ট থেকে।
+  // নতুনটা আগেই অন্য লাইনে থাকলে পরিমাণ সেখানে যোগ হয়ে এই লাইন বাদ।
+  function swapProduct(i: number, p: PickedProduct) {
+    setSwapIdx(null);
+    const old = d.lines[i];
+    if (!old || old.productId === p.id) return;
+    const qty = parseQty(old.qty) || 1;
+    const other = d.lines.findIndex((l, j) => j !== i && l.productId === p.id);
+    if (other >= 0) {
+      const merged = d.lines.map((l, j) => (j === other ? withAuto(l, { qty: String(parseQty(l.qty) + qty) }) : l));
+      update({ lines: merged.filter((_, j) => j !== i) });
+      return;
+    }
+    const price = d.wholesale && p.wholesalePrice ? p.wholesalePrice : p.salePrice;
+    const disc = autoDisc({ pd: p.discount, pdPct: p.discountPct }, qty, price);
+    update({
+      lines: d.lines.map((l, j) =>
+        j === i
+          ? {
+              productId: p.id,
+              name: p.name,
+              code: p.code,
+              unit: p.unit,
+              stock: p.stock,
+              isService: p.isService,
+              qty: old.qty,
+              price: moneyInput(price),
+              discount: moneyInput(disc),
+              retail: p.salePrice,
+              wholesale: p.wholesalePrice ?? null,
+              cost: p.purchasePrice,
+              pd: p.discount ?? null,
+              pdPct: !!p.discountPct,
+            }
+          : l,
+      ),
+    });
   }
 
   // খুচরা/পাইকারি বদলালে লাইনের দামও বদলায় (যে প্রোডাক্টের পাইকারি দাম নেই সেটা খুচরাতেই থাকে)
@@ -485,7 +527,25 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                   <div className="col-span-2 flex min-w-0 items-start gap-2 md:col-span-1">
                     <span className="pt-2.5 text-sm text-slate-400 md:hidden">{toBn(i + 1)}.</span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex h-10 items-center truncate rounded-xl border border-slate-200 bg-(--nx-surface) px-3 text-[15px] font-medium" title={l.name}>{l.name}</div>
+                      {swapIdx === i ? (
+                        <div className="flex items-center gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <ProductPicker autoFocus className="input h-10" placeholder={tr("অন্য প্রোডাক্ট খুঁজুন...")} onPick={(p) => swapProduct(i, p)} />
+                          </div>
+                          <button type="button" className="btn-secondary h-10 px-2 text-sm" onClick={() => setSwapIdx(null)}>
+                            {tr("বাতিল")}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="flex h-10 w-full items-center truncate rounded-xl border border-slate-200 bg-(--nx-surface) px-3 text-left text-[15px] font-medium hover:border-brand-500"
+                          title={tr("চাপ দিয়ে অন্য প্রোডাক্ট বাছুন")}
+                          onClick={() => setSwapIdx(i)}
+                        >
+                          <span className="truncate">{l.name}</span>
+                        </button>
+                      )}
                       <div className={`mt-0.5 px-1 text-xs ${over ? "text-red-600" : "text-slate-500"}`}>
                         {l.code && <>{l.code} · </>}
                         {l.isService ? tr("সার্ভিস") : <>{tr("স্টক")} {qtyText(l.stock)} {tr(l.unit ?? "")}{over && tr(" (স্টকের চেয়ে বেশি)")}</>}

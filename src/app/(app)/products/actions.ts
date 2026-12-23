@@ -52,3 +52,23 @@ export async function addCategoryAction(name: string) {
     return { id: cat.id, name: cat.name };
   });
 }
+
+// বিক্রি/কেনার পাতা থেকে তাড়াতাড়ি নতুন প্রোডাক্ট (পাতা না ছেড়ে)
+export async function quickCreateProduct(input: ProductInput) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    const p = await svc.createProduct(actor(c), input);
+    revalidatePath("/products");
+    return {
+      id: p.id,
+      name: p.name,
+      code: p.code,
+      unit: p.unit,
+      salePrice: p.salePrice,
+      purchasePrice: p.purchasePrice,
+      stock: p.stock,
+      isService: p.isService,
+      info: "",
+    };
+  });
+}

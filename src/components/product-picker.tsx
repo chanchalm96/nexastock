@@ -18,11 +18,14 @@ export type PickedProduct = {
 };
 
 // নাম/কোড/বাড়তি ঘর লিখলে নিচে ফলাফল; ↑↓ দিয়ে বাছাই, Enter দিয়ে যোগ
-export function ProductPicker({ onPick, placeholder = tr("প্রোডাক্টের নাম, কোড বা মডেল লিখুন..."), showCost = false, autoFocus = true }: {
+export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রোডাক্টের নাম, কোড বা মডেল লিখুন..."), showCost = false, autoFocus = true, className = "input py-3 text-lg" }: {
   onPick: (p: PickedProduct) => void;
+  // দিলে তালিকার মাথায় "+ নতুন প্রোডাক্ট" (লেখা নামটা সাথে যায়)
+  onCreate?: (name: string) => void;
   placeholder?: string;
   showCost?: boolean;
   autoFocus?: boolean;
+  className?: string;
 }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<PickedProduct[]>([]);
@@ -90,6 +93,15 @@ export function ProductPicker({ onPick, placeholder = tr("প্রোডাক�
     return () => clearTimeout(t);
   }, [q, ver]);
 
+  function create() {
+    if (!onCreate) return;
+    const name = q.trim();
+    setOpen(false);
+    setQ("");
+    setItems([]);
+    onCreate(name);
+  }
+
   function pick(p: PickedProduct) {
     onPick(p);
     setQ("");
@@ -117,17 +129,36 @@ export function ProductPicker({ onPick, placeholder = tr("প্রোডাক�
           } else if (e.key === "Enter") {
             e.preventDefault();
             if (items[active]) pick(items[active]);
+            else if (onCreate && q.trim() && !loading) create();
           } else if (e.key === "Escape") {
             setOpen(false);
           }
         }}
         placeholder={placeholder}
-        className="input py-3 text-lg"
+        className={className}
       />
       {loading && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
       {open && q.trim() && (
         <div className="absolute z-20 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-          {items.length === 0 && !loading && <div className="p-3 text-sm text-slate-500">{tr("কিছু পাওয়া যায়নি")}</div>}
+          {onCreate && (
+            <div className="sticky top-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={create}
+                className="rounded-md px-1 text-sm font-semibold text-brand-700 hover:underline"
+              >
+                {tr("+ নতুন প্রোডাক্ট")}
+              </button>
+              {items.length > 0 && <span className="text-slate-500">{showCost ? tr("কেনা দাম") : tr("বিক্রি দাম")} · {tr("স্টক")}</span>}
+            </div>
+          )}
+          {items.length === 0 && !loading && (
+            <div className="p-3 text-sm text-slate-500">
+              {tr("কিছু পাওয়া যায়নি")}
+              {onCreate && <> · {tr("Enter চাপলে \"{0}\" নামে নতুন প্রোডাক্ট", q.trim())}</>}
+            </div>
+          )}
           {items.map((p, i) => (
             <button
               type="button"

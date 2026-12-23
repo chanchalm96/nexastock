@@ -4,6 +4,7 @@ import { t as tr } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { QuickProduct } from "@/components/quick-product";
 import { syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { computeSale, lineTotal } from "@/lib/sale-math";
@@ -60,7 +61,8 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; canBackdate: boolean }) {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { storageKey: string; canBackdate: boolean; canAddProduct: boolean; units: string[] }) {
+  const [quickName, setQuickName] = useState<string | null>(null);
   const [d, setD] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -221,6 +223,18 @@ export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; ca
 
   return (
     <div className="grid gap-4 p-4 lg:grid-cols-[1fr_380px] lg:p-6">
+      {quickName !== null && (
+        <QuickProduct
+          name={quickName}
+          units={units}
+          showCost={canBackdate}
+          onClose={() => setQuickName(null)}
+          onDone={(p) => {
+            setQuickName(null);
+            addProduct(p);
+          }}
+        />
+      )}
       <div className="space-y-3">
         {restored && (
           <div className="flex items-center justify-between rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
@@ -228,46 +242,68 @@ export function SaleScreen({ storageKey, canBackdate }: { storageKey: string; ca
             <button className="underline" onClick={startNew}>{tr("মুছে নতুন শুরু")}</button>
           </div>
         )}
-        <ProductPicker onPick={addProduct} />
+        <div className="card">
+          <div className="hidden gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase sm:grid sm:grid-cols-[2.5rem_minmax(0,1fr)_9.5rem_7rem_6.5rem_7.5rem_2rem]">
+            <span className="text-center">{tr("ক্রম")}</span>
+            <span>{tr("আইটেম")}</span>
+            <span className="text-center">{tr("পরিমাণ")}</span>
+            <span>{tr("দাম")}</span>
+            <span>{tr("ছাড়")}</span>
+            <span className="text-right">{tr("মোট দাম")}</span>
+            <span />
+          </div>
+          <div className="flex items-center gap-2 border-b border-slate-200 p-3">
+            <span className="hidden w-10 shrink-0 text-center text-slate-400 sm:block">#</span>
+            <div className="min-w-0 flex-1">
+              <ProductPicker onPick={addProduct} onCreate={canAddProduct ? (name) => setQuickName(name) : undefined} />
+            </div>
+          </div>
 
-        {d.lines.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
-            {tr("উপরে প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
-            <div className="mt-1 text-xs">{tr("সেভ: Ctrl+S বা F9")}</div>
-          </div>
-        ) : (
-          <div className="card divide-y divide-slate-100">
-            {d.lines.map((l, i) => {
-              const over = !l.isService && items[i].qty > l.stock;
-              return (
-                <div key={l.productId} className="grid grid-cols-[1fr_auto] gap-2 p-3 sm:grid-cols-[1fr_120px_110px_90px_100px_32px] sm:items-center">
-                  <div className="min-w-0">
-                    <div className="font-medium">{l.name}</div>
-                    <div className={`text-xs ${over ? "text-red-600" : "text-slate-500"}`}>
-                      {l.code && <>{l.code} · </>}
-                      {l.isService ? tr("সার্ভিস") : <>{tr("স্টক")} {qtyText(l.stock)} {tr(l.unit ?? "")}{over && tr(" (স্টকের চেয়ে বেশি)")}</>}
+          {d.lines.length === 0 ? (
+            <div className="p-10 text-center text-slate-500">
+              {tr("উপরে প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
+              {canAddProduct && <div className="mt-1 text-sm">{tr("তালিকায় না থাকলে \"+ নতুন প্রোডাক্ট\" থেকে এখনই বানানো যায়।")}</div>}
+              <div className="mt-1 text-xs">{tr("সেভ: Ctrl+S বা F9")}</div>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {d.lines.map((l, i) => {
+                const over = !l.isService && items[i].qty > l.stock;
+                return (
+                  <div key={l.productId} className="grid grid-cols-[1fr_auto] gap-2 p-3 sm:items-center sm:grid-cols-[2.5rem_minmax(0,1fr)_9.5rem_7rem_6.5rem_7.5rem_2rem]">
+                    <span className="hidden text-center text-sm text-slate-400 sm:block">{toBn(i + 1)}</span>
+                    <div className="min-w-0">
+                      <div className="font-medium"><span className="text-slate-400 sm:hidden">{toBn(i + 1)}. </span>{l.name}</div>
+                      <div className={`text-xs ${over ? "text-red-600" : "text-slate-500"}`}>
+                        {l.code && <>{l.code} · </>}
+                        {l.isService ? tr("সার্ভিস") : <>{tr("স্টক")} {qtyText(l.stock)} {tr(l.unit ?? "")}{over && tr(" (স্টকের চেয়ে বেশি)")}</>}
+                      </div>
                     </div>
+                    <button className="text-slate-400 hover:text-red-600 sm:order-last" onClick={() => update({ lines: d.lines.filter((_, j) => j !== i) })} title={tr("বাদ দিন")}>✕</button>
+                    <div className="col-span-2 flex items-center justify-center gap-1 sm:col-span-1">
+                      <button className="btn-secondary h-9 w-9 shrink-0 p-0" onClick={() => setLine(i, { qty: String(Math.max(0, parseQty(l.qty) - 1)) })}>−</button>
+                      <input className="input h-9 w-full min-w-0 px-1 text-center" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={tr("পরিমাণ")} />
+                      <button className="btn-secondary h-9 w-9 shrink-0 p-0" onClick={() => setLine(i, { qty: String(parseQty(l.qty) + 1) })}>+</button>
+                    </div>
+                    <label className="flex items-center gap-1 text-xs text-slate-500 sm:block">
+                      <span className="shrink-0 sm:hidden">{tr("দাম")}</span>
+                      <input className="input h-9" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={tr("দাম")} />
+                    </label>
+                    <label className="flex items-center gap-1 text-xs text-slate-500 sm:block">
+                      <span className="shrink-0 sm:hidden">{tr("ছাড়")}</span>
+                      <input className="input h-9" inputMode="decimal" placeholder={tr("০")} value={l.discount} onChange={(e) => setLine(i, { discount: e.target.value })} aria-label={tr("ছাড়")} />
+                    </label>
+                    <div className="col-span-2 text-right font-semibold sm:col-span-1">{tk(lineTotal(items[i]))}</div>
                   </div>
-                  <button className="text-slate-400 hover:text-red-600 sm:order-last" onClick={() => update({ lines: d.lines.filter((_, j) => j !== i) })} title={tr("বাদ দিন")}>✕</button>
-                  <div className="col-span-2 flex items-center gap-1 sm:col-span-1">
-                    <button className="btn-secondary h-9 w-9 p-0" onClick={() => setLine(i, { qty: String(Math.max(0, parseQty(l.qty) - 1)) })}>−</button>
-                    <input className="input h-9 w-14 px-1 text-center" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={tr("পরিমাণ")} />
-                    <button className="btn-secondary h-9 w-9 p-0" onClick={() => setLine(i, { qty: String(parseQty(l.qty) + 1) })}>+</button>
-                  </div>
-                  <label className="flex items-center gap-1 text-xs text-slate-500 sm:block">
-                    <span className="sm:hidden">{tr("দাম")}</span>
-                    <input className="input h-9" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={tr("দাম")} />
-                  </label>
-                  <label className="flex items-center gap-1 text-xs text-slate-500 sm:block">
-                    <span className="sm:hidden">{tr("ছাড়")}</span>
-                    <input className="input h-9" inputMode="decimal" placeholder={tr("ছাড়")} value={l.discount} onChange={(e) => setLine(i, { discount: e.target.value })} aria-label={tr("ছাড়")} />
-                  </label>
-                  <div className="col-span-2 text-right font-semibold sm:col-span-1">{tk(lineTotal(items[i]))}</div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+              <div className="flex items-center justify-between rounded-b-2xl bg-slate-50 px-3 py-2 text-sm">
+                <span className="text-slate-500">{tr("{0}টা আইটেম", toBn(d.lines.length))}</span>
+                <span className="font-semibold">{tk(subtotal)}</span>
+              </div>
+            </div>
+          )}
+        </div>
         {stockWarn && <p className="text-sm text-amber-700">{tr("কিছু প্রোডাক্ট স্টকের চেয়ে বেশি বিক্রি হচ্ছে। সেভ করা যাবে, কিন্তু স্টক মাইনাসে যাবে।")}</p>}
       </div>
 

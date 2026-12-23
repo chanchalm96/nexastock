@@ -1,0 +1,78 @@
+"use client";
+
+import { t } from "@/lib/i18n";
+import { useRef, useState } from "react";
+import { moneyInput } from "@/lib/format";
+import { resizeToDataUrl } from "@/lib/image-resize";
+
+// প্রতি পিসে ছাড়: টাকায় বা শতাংশে
+export function DiscountInput({ value, pct, onChange }: { value: string; pct: boolean; onChange: (v: string, pct: boolean) => void }) {
+  return (
+    <div className="flex">
+      <input className="input rounded-r-none" inputMode="decimal" placeholder={t("০")} value={value} onChange={(e) => onChange(e.target.value, pct)} />
+      <div className="flex shrink-0 overflow-hidden rounded-r-xl border border-l-0 border-slate-300 text-sm">
+        <button type="button" className={`px-3 ${!pct ? "bg-brand-600 text-ink-900" : "bg-(--nx-surface) text-slate-600"}`} onClick={() => onChange(value, false)}>{t("৳")}</button>
+        <button type="button" className={`px-3 ${pct ? "bg-brand-600 text-ink-900" : "bg-(--nx-surface) text-slate-600"}`} onClick={() => onChange(value, true)}>%</button>
+      </div>
+    </div>
+  );
+}
+
+// প্রোডাক্টে রাখা ছাড় ফর্মের ঘরের লেখায়
+export function discountText(discount: number | null | undefined, pct: boolean | undefined): string {
+  if (!discount) return "";
+  return pct ? String(discount / 100) : moneyInput(discount);
+}
+
+// ছবি বাছাই, ব্রাউজারে ছোট করে data URL
+export function ImagePick({ value, onChange, onError }: { value: string | null; onChange: (v: string | null) => void; onError: (e: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex items-center gap-3">
+      <button
+        type="button"
+        className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400 hover:border-brand-500"
+        onClick={() => ref.current?.click()}
+      >
+        {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : busy ? "..." : t("+ ছবি")}
+      </button>
+      <div className="space-y-1 text-xs text-slate-500">
+        <div>{t("ঐচ্ছিক। ফোনে ছোট করে রাখা হয়।")}</div>
+        {value && <button type="button" className="text-red-600 underline" onClick={() => onChange(null)}>{t("ছবি সরান")}</button>}
+      </div>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          if (!f.type.startsWith("image/")) return onError(t("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
+          setBusy(true);
+          try {
+            onChange(await resizeToDataUrl(f));
+          } catch {
+            onError(t("ছবিটা খোলা যায়নি, আরেকবার চেষ্টা করুন"));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+// একটা সুইচ (চালু/বন্ধ)
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="flex items-center gap-2 text-sm text-slate-600" onClick={() => onChange(!on)}>
+      <span>{label}</span>
+      <span className={`relative h-6 w-11 rounded-full transition ${on ? "bg-brand-600" : "bg-slate-300"}`}>
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${on ? "left-[22px]" : "left-0.5"}`} />
+      </span>
+    </button>
+  );
+}

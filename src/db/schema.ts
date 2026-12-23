@@ -93,6 +93,14 @@ export const shopLogos = pgTable("shop_logos", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// প্রোডাক্টের ছবি আলাদা টেবিলে, যাতে তালিকা আর ক্যাশ ভারী না হয়
+export const productImages = pgTable("product_images", {
+  productId: uuid("product_id").primaryKey().references(() => products.id, { onDelete: "cascade" }),
+  shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+  data: text("data").notNull(), // data:image/...;base64, ব্রাউজারে ছোট করা
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const shopMembers = pgTable(
   "shop_members",
   {
@@ -179,6 +187,9 @@ export const products = pgTable(
     salePrice: money("sale_price"),
     wholesalePrice: bigint("wholesale_price", { mode: "number" }), // পাইকারি দাম (না থাকলে বিক্রি দাম)
     mrp: bigint("mrp", { mode: "number" }), // গায়ে লেখা দাম, শুধু দেখানোর জন্য
+    // প্রতি পিসে ছাড়: discount_pct হলে শতাংশের ১০০ গুণ (৫% = 500), না হলে পয়সা
+    discount: bigint("discount", { mode: "number" }),
+    discountPct: boolean("discount_pct").notNull().default(false),
     stock: qty("stock").notNull().default(0),
     lowStock: qty("low_stock"),
     attributes: jsonb("attributes").$type<Record<string, string>>().notNull().default({}),
@@ -225,6 +236,8 @@ export const parties = pgTable(
     name: text("name").notNull(),
     phone: text("phone"),
     address: text("address"),
+    email: text("email"),
+    category: text("category"), // দোকানের নিজের ভাগ: খুচরা, পাইকারি, মেকানিক...
     // + মানে আমরা পার্টির কাছে পাব (পাওনা/Receivable); - মানে আমরা দেব (দেনা/Payable)
     balance: bigint("balance", { mode: "number" }).notNull().default(0),
     searchText: text("search_text").notNull().default(""),

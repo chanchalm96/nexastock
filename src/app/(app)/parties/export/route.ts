@@ -6,7 +6,7 @@ import { listParties } from "@/server/parties";
 
 async function handleGET() {
   const ctx = await requireCtx("purchase");
-  const header = [t("নাম"), t("ধরন"), t("ফোন"), t("ঠিকানা"), t("বাকি"), t("পাওনা/দেনা")].map((value) => ({ value, fontWeight: "bold" as const }));
+  const header = [t("নাম"), t("ধরন"), t("ক্যাটাগরি"), t("ফোন"), t("ইমেইল"), t("ঠিকানা"), t("বাকি"), t("পাওনা/দেনা")].map((value) => ({ value, fontWeight: "bold" as const }));
   const rows: { value: string | number }[][] = [];
   let offset = 0;
   for (;;) {
@@ -15,7 +15,9 @@ async function handleGET() {
       rows.push([
         { value: p.name },
         { value: p.type === "customer" ? t("কাস্টমার") : t("সাপ্লায়ার") },
+        { value: p.category ?? "" },
         { value: p.phone ?? "" },
+        { value: p.email ?? "" },
         { value: p.address ?? "" },
         { value: Math.abs(p.balance) / 100 },
         { value: p.balance > 0 ? t("পাওনা") : p.balance < 0 ? t("দেনা") : "" },

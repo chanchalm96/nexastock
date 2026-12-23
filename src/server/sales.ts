@@ -246,6 +246,8 @@ export async function quickProductSearch(shopId: string, q: string, limit = 12) 
       salePrice: P.salePrice,
       wholesalePrice: P.wholesalePrice,
       mrp: P.mrp,
+      discount: P.discount,
+      discountPct: P.discountPct,
       purchasePrice: P.avgCost,
       stock: P.stock,
       isService: P.isService,

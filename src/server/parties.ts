@@ -7,6 +7,7 @@ import { nextNumber } from "@/lib/counters";
 import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, postCash, postLedger, entryDate } from "./ledger";
 import type { Actor } from "./types";
+import { partyCategoryDefaults } from "@/lib/business-types";
 
 const T = schema.parties;
 export type PartyType = "customer" | "supplier";
@@ -16,6 +17,8 @@ export type PartyInput = {
   name: string;
   phone?: string | null;
   address?: string | null;
+  email?: string | null;
+  category?: string | null;
   // শুরুর বাকি: কাস্টমারের কাছে পাওনা, বা সাপ্লায়ারকে দেনা (সবসময় ধনাত্মক লিখতে হয়)
   opening?: number;
 };
@@ -29,7 +32,28 @@ function clean(input: PartyInput) {
     phone = normalizePhone(input.phone);
     if (!phone) throw new ActionError(t("মোবাইল নম্বর ঠিক নেই (০১ দিয়ে শুরু, ১১ অঙ্ক)"));
   }
-  return { name, phone, address: input.address?.trim() || null };
+  const email = cleanEmail(input.email);
+  return { name, phone, address: input.address?.trim() || null, email, category: cleanCategory(input.category) };
+}
+
+function cleanEmail(v: string | null | undefined): string | null {
+  const e = v?.trim().toLowerCase();
+  if (!e) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 200) throw new ActionError(t("ইমেইল ঠিক নেই"));
+  return e;
+}
+
+function cleanCategory(v: string | null | undefined): string | null {
+  const c = v?.trim().replace(/\s+/g, " ");
+  return c ? c.slice(0, 40) : null;
+}
+
+// দোকানে ব্যবহার হওয়া ক্যাটাগরিগুলো (ফিল্টার আর পরামর্শের জন্য)
+export async function partyCategories(shopId: string, type?: PartyType) {
+  const conds = [eq(T.shopId, shopId), eq(T.active, true), sql`${T.category} is not null`];
+  if (type) conds.push(eq(T.type, type));
+  const rows = await db.selectDistinct({ c: T.category }).from(T).where(and(...conds)).orderBy(asc(T.category));
+  return rows.map((r) => r.c!).filter(Boolean);
 }
 
 export async function createParty(actor: Actor, input: PartyInput) {
@@ -79,10 +103,11 @@ export async function getParty(shopId: string, id: string) {
 
 export async function listParties(
   shopId: string,
-  o: { q?: string; type?: PartyType; balance?: "receivable" | "payable" | "any"; limit?: number; offset?: number } = {},
+  o: { q?: string; type?: PartyType; category?: string; balance?: "receivable" | "payable" | "any"; limit?: number; offset?: number } = {},
 ) {
   const conds = [eq(T.shopId, shopId), eq(T.active, true)];
   if (o.type) conds.push(eq(T.type, o.type));
+  if (o.category) conds.push(eq(T.category, o.category));
   if (o.balance === "receivable") conds.push(gt(T.balance, 0));
   if (o.balance === "payable") conds.push(lt(T.balance, 0));
   if (o.balance === "any") conds.push(ne(T.balance, 0));
@@ -204,6 +229,8 @@ export type PartyImportRow = {
   name: string;
   phone?: string | null;
   address?: string | null;
+  email?: string | null;
+  category?: string | null;
   // আগের বাকি, সবসময় ধনাত্মক; side বলে কোন দিকে
   amount?: number;
   side?: "receivable" | "payable" | null;
@@ -237,9 +264,16 @@ export async function importParties(actor: Actor, rows: PartyImportRow[]) {
       }
       if (phone) seen.add(`${r.type}:${phone}`);
       const address = r.address?.toString().trim() || null;
+      let email: string | null = null;
+      try {
+        email = cleanEmail(r.email?.toString());
+      } catch {
+        result.errors.push(`সারি ${i + 2}: "${name}"-এর ইমেইল ঠিক নেই, ইমেইল ছাড়াই যোগ হয়েছে`);
+      }
+      const category = cleanCategory(r.category?.toString());
       const [p] = await tx
         .insert(T)
-        .values({ shopId: actor.shopId, type: r.type, name, phone, address, searchText: partySearchText({ name, phone, address }) })
+        .values({ shopId: actor.shopId, type: r.type, name, phone, address, email, category, searchText: partySearchText({ name, phone, address, email, category }) })
         .returning({ id: T.id });
       const amount = Math.max(0, Math.round(r.amount ?? 0));
       if (amount) {
@@ -256,4 +290,10 @@ export async function importParties(actor: Actor, rows: PartyImportRow[]) {
     }
   });
   return result;
+}
+
+// ফর্মের পরামর্শ: দোকানের ধরন অনুযায়ী ডিফল্ট আর দোকানে আগে লেখা ক্যাটাগরি
+export async function partyCategorySuggestions(shopId: string, businessTypeId: string) {
+  const used = await partyCategories(shopId);
+  return [...new Set([...partyCategoryDefaults(businessTypeId).map((c) => t(c)), ...used])];
 }

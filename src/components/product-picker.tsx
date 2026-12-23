@@ -13,6 +13,8 @@ export type PickedProduct = {
   salePrice: number;
   wholesalePrice?: number | null;
   mrp?: number | null;
+  discount?: number | null;
+  discountPct?: boolean;
   purchasePrice?: number;
   stock: number;
   isService: boolean;

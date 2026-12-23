@@ -11,6 +11,8 @@ export type CachedProduct = {
   unit: string;
   salePrice: number;
   wholesalePrice?: number | null;
+  discount?: number | null;
+  discountPct?: boolean;
   mrp?: number | null;
   purchasePrice?: number;
   stock: number;
@@ -61,7 +63,7 @@ function cacheKey(): string | null {
   if (typeof document === "undefined") return null;
   const el = document.getElementById("nx-ctx");
   const shop = el?.dataset.shop;
-  return shop ? `products:v2:${shop}:${el?.dataset.cost ?? "0"}` : null;
+  return shop ? `products:v3:${shop}:${el?.dataset.cost ?? "0"}` : null;
 }
 
 const state: { key: string | null; items: Map<string, CachedProduct>; at: string | null; loaded: boolean; syncing: Promise<void> | null; lastSync: number } = {

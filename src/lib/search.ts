@@ -20,8 +20,8 @@ export function productSearchText(p: {
   return norm([p.name, p.code, p.category, ...attrs, ...extra].filter(Boolean).join(" | "));
 }
 
-export function partySearchText(p: { name: string; phone?: string | null; address?: string | null }): string {
-  return norm([p.name, p.phone, p.address].filter(Boolean).join(" | "));
+export function partySearchText(p: { name: string; phone?: string | null; address?: string | null; email?: string | null; category?: string | null }): string {
+  return norm([p.name, p.phone, p.address, p.email, p.category].filter(Boolean).join(" | "));
 }
 
 // প্রতিটা শব্দ যেন কোথাও না কোথাও থাকে (যেকোনো ক্রমে)

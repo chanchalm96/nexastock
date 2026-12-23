@@ -20,6 +20,9 @@ export type ProductInput = {
   openingStock?: number; // শুধু নতুন প্রোডাক্টে
   wholesalePrice?: number | null; // পয়সা, না থাকলে null
   mrp?: number | null;
+  discount?: number | null; // প্রতি পিসে: পয়সা, বা discountPct হলে শতাংশ×১০০
+  discountPct?: boolean;
+  active?: boolean; // শুধু নতুন প্রোডাক্টে
 };
 
 export async function getFields(shopId: string, tx: Tx | typeof db = db) {
@@ -68,6 +71,14 @@ async function assertCodeFree(tx: Tx, shopId: string, code: string | null, excep
   if (other) throw new ActionError(t("এই কোড আগেই \"{0}\" প্রোডাক্টে আছে", other.name));
 }
 
+function cleanDiscount(input: ProductInput): number | null {
+  const v = Math.round(input.discount ?? 0);
+  if (!v || v < 0) return null;
+  if (input.discountPct && v > 10000) throw new ActionError(t("ছাড় ১০০%-এর বেশি হতে পারে না"));
+  if (!input.discountPct && input.salePrice && v > input.salePrice) throw new ActionError(t("ছাড় বিক্রি দামের চেয়ে বেশি হতে পারে না"));
+  return v;
+}
+
 export async function createProduct(actor: Actor, input: ProductInput) {
   const { name, code } = validate(input);
   return db.transaction(async (tx) => {
@@ -89,6 +100,9 @@ export async function createProduct(actor: Actor, input: ProductInput) {
         salePrice: input.salePrice ?? 0,
         wholesalePrice: input.wholesalePrice || null,
         mrp: input.mrp || null,
+        discount: cleanDiscount(input),
+        discountPct: !!input.discountPct && !!cleanDiscount(input),
+        active: input.active ?? true,
         lowStock: input.lowStock ?? null,
         stock: opening,
         attributes,
@@ -143,6 +157,7 @@ export async function updateProduct(actor: Actor, id: string, input: ProductInpu
         salePrice: input.salePrice ?? old.salePrice,
         wholesalePrice: input.wholesalePrice === undefined ? old.wholesalePrice : input.wholesalePrice || null,
         mrp: input.mrp === undefined ? old.mrp : input.mrp || null,
+        ...(input.discount === undefined ? {} : { discount: cleanDiscount(input), discountPct: !!input.discountPct && !!cleanDiscount(input) }),
         lowStock: input.lowStock ?? null,
         attributes,
         isService: input.isService ?? old.isService,
@@ -503,6 +518,8 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
       salePrice: P.salePrice,
       wholesalePrice: P.wholesalePrice,
       mrp: P.mrp,
+      discount: P.discount,
+      discountPct: P.discountPct,
       avgCost: P.avgCost,
       stock: P.stock,
       isService: P.isService,
@@ -520,6 +537,8 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
     salePrice: r.salePrice,
     wholesalePrice: r.wholesalePrice,
     mrp: r.mrp,
+    discount: r.discount,
+    discountPct: r.discountPct,
     purchasePrice: o.showCost ? r.avgCost : undefined,
     stock: r.stock,
     isService: r.isService,

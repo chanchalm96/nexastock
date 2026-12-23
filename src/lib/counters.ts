@@ -12,3 +12,10 @@ export async function nextNumber(tx: Tx, shopId: string, kind: CounterKind): Pro
   `);
   return Number(rows[0].value);
 }
+
+// পরের নম্বর কত হবে দেখা (নেয় না; একসাথে কেউ সেভ করলে আসল নম্বর আলাদা হতে পারে)
+export async function peekNumber(shopId: string, kind: CounterKind): Promise<number> {
+  const { db } = await import("@/db");
+  const rows = await db.execute<{ value: number }>(sql`select value from counters where shop_id = ${shopId} and kind = ${kind}`);
+  return Number(rows[0]?.value ?? 0) + 1;
+}

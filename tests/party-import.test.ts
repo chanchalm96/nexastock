@@ -21,3 +21,29 @@ test("Excel থেকে কাস্টমার/সাপ্লায়ার
   const again = await importParties(actor, [{ type: "customer", name: "রহিম", phone: "+8801811111111", amount: 1 }]);
   assert.equal(again.created, 0);
 });
+
+test("কাস্টমারের ইমেইল আর ক্যাটাগরি, ক্যাটাগরি দিয়ে ছাঁকা", async () => {
+  const { createParty, updateParty, listParties, partyCategories, partyCategorySuggestions, importParties } = await import("@/server/parties");
+  const { newShop } = await import("./helpers");
+  const { actor } = await newShop("bike_parts");
+  const a = await createParty(actor, { type: "customer", name: "রহিম মেকানিক", email: " Rahim@Example.com ", category: "মেকানিক" });
+  assert.equal(a.email, "rahim@example.com");
+  await createParty(actor, { type: "customer", name: "করিম", category: "পাইকারি" });
+  await assert.rejects(createParty(actor, { type: "customer", name: "ভুল", email: "not-an-email" }), /ইমেইল/);
+  assert.equal((await listParties(actor.shopId, { category: "মেকানিক" })).rows.length, 1);
+  assert.equal((await listParties(actor.shopId, { q: "rahim@example" })).rows.length, 1);
+  assert.deepEqual(await partyCategories(actor.shopId), ["পাইকারি", "মেকানিক"]);
+  const up = await updateParty(actor, a.id, { type: "customer", name: "রহিম মেকানিক", category: "" });
+  assert.equal(up.category, null);
+  // মেকানিক শুধু পার্টসের দোকানে
+  assert.ok((await partyCategorySuggestions(actor.shopId, "bike_parts")).includes("মেকানিক"));
+  const other = await newShop("clothing");
+  assert.ok(!(await partyCategorySuggestions(other.actor.shopId, "clothing")).includes("মেকানিক"));
+  const r = await importParties(other.actor, [
+    { type: "customer", name: "সুমি", email: "sumi@example.com", category: "খুচরা" },
+    { type: "customer", name: "রুমা", email: "bad", category: "" },
+  ]);
+  assert.equal(r.created, 2);
+  assert.equal(r.errors.length, 1);
+  assert.deepEqual(await partyCategories(other.actor.shopId), ["খুচরা"]);
+});

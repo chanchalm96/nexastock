@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { getParty, partyStatement } from "@/server/parties";
+import { getParty, partyCategorySuggestions, partyStatement } from "@/server/parties";
 import { listSales } from "@/server/sales";
 import { isUuid } from "@/server/ledger";
 import { dateText, tk, toBn } from "@/lib/format";
@@ -29,12 +29,16 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
   const p = await getParty(ctx.shop.id, id);
   if (!p) notFound();
   if (p.type === "supplier" && !can(ctx.role, "purchase")) notFound();
-  const [st, sales] = await Promise.all([partyStatement(ctx.shop.id, id), p.type === "customer" ? listSales(ctx.shop.id, { partyId: id, limit: 10 }) : null]);
+  const [st, sales, categories] = await Promise.all([
+    partyStatement(ctx.shop.id, id),
+    p.type === "customer" ? listSales(ctx.shop.id, { partyId: id, limit: 10 }) : null,
+    partyCategorySuggestions(ctx.shop.id, ctx.shop.businessType),
+  ]);
   const isCust = p.type === "customer";
 
   return (
     <>
-      <PageHeader title={p.name} sub={t("{0}{1}", isCust ? t("কাস্টমার") : t("সাপ্লায়ার"), p.phone ? ` · ${toBn(p.phone)}` : "")} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"} />
+      <PageHeader title={p.name} sub={[isCust ? t("কাস্টমার") : t("সাপ্লায়ার"), p.category, p.phone ? toBn(p.phone) : null, p.email].filter(Boolean).join(" · ")} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"} />
       <PageBody className="space-y-6">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           <Stat
@@ -87,7 +91,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
           </div>
           <div className="space-y-6">
             <PaymentForm partyId={p.id} type={p.type} balance={p.balance} canBackdate={can(ctx.role, "viewCost")} />
-            <PartyForm initial={{ id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address }} allowSupplier />
+            <PartyForm initial={{ id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address, email: p.email, category: p.category }} allowSupplier categories={categories} />
           </div>
         </div>
       </PageBody>

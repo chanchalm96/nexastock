@@ -9,13 +9,15 @@ import { parseMoney, toBn } from "@/lib/format";
 import { importPartiesAction } from "../actions";
 import type { PartyImportRow } from "@/server/parties";
 
-type Col = "name" | "type" | "phone" | "address" | "amount" | "side" | "";
+type Col = "name" | "type" | "phone" | "email" | "category" | "address" | "amount" | "side" | "";
 const COLS: { id: Col; label: string; aliases: string[] }[] = [
   { id: "name", label: "নাম", aliases: ["name", "party", "party name", "customer", "customer name", "supplier name", "নাম"] },
   { id: "type", label: "ধরন (কাস্টমার/সাপ্লায়ার)", aliases: ["type", "party type", "ধরন", "পার্টির ধরন"] },
   { id: "phone", label: "ফোন", aliases: ["phone", "mobile", "phone number", "mobile number", "contact", "ফোন", "মোবাইল"] },
+  { id: "email", label: "ইমেইল", aliases: ["email", "e-mail", "email address", "mail", "ইমেইল"] },
+  { id: "category", label: "ক্যাটাগরি", aliases: ["category", "group", "customer group", "customer category", "ক্যাটাগরি", "গ্রুপ"] },
   { id: "address", label: "ঠিকানা", aliases: ["address", "ঠিকানা"] },
-  { id: "amount", label: "আগের বাকি (টাকা)", aliases: ["balance", "due", "amount", "opening balance", "previous due", "বাকি", "ব্যালান্স", "আগের বাকি"] },
+  { id: "amount", label: "আগের বাকি (টাকা)", aliases: ["balance", "due", "amount", "opening balance", "initial balance", "previous due", "বাকি", "ব্যালান্স", "আগের বাকি"] },
   { id: "side", label: "পাওনা না দেনা", aliases: ["due type", "balance type", "type of balance", "পাওনা/দেনা"] },
 ];
 
@@ -81,7 +83,7 @@ export function PartyImporter() {
           amount = -amount;
           side = side ?? (type === "customer" ? "payable" : "receivable");
         }
-        return { type, name: get("name"), phone: get("phone") || null, address: get("address") || null, amount, side };
+        return { type, name: get("name"), phone: get("phone") || null, email: get("email") || null, category: get("category") || null, address: get("address") || null, amount, side };
       }),
     [data, map, defType],
   );
@@ -127,7 +129,7 @@ export function PartyImporter() {
                       <div className="mb-1 text-xs text-slate-500">{t("ফাইলে:")} {h || t("(খালি)")}</div>
                       <select className="input py-1 text-sm" value={map[i]} onChange={(e) => setMap((m) => m.map((v, j) => (j === i ? (e.target.value as Col) : v)))}>
                         <option value="">{t("— বাদ দিন —")}</option>
-                        {COLS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                        {COLS.map((c) => <option key={c.id} value={c.id}>{t(c.label)}</option>)}
                       </select>
                     </th>
                   ))}

@@ -5,9 +5,10 @@ import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getCategories, getFields, getProduct, stockHistory } from "@/server/products";
 import { DEFAULT_UNITS } from "@/lib/business-types";
-import { qtyText, tk, dateText, timeText, todayDhaka } from "@/lib/format";
+import { qtyText, tk, toBn, dateText, timeText, todayDhaka } from "@/lib/format";
 import { PageBody, PageHeader, Stat } from "@/components/page";
 import { ProductForm } from "../product-form";
+import { getProductImage } from "@/server/product-images";
 import { ActiveToggle, StockAdjust } from "./stock-adjust";
 
 const KIND: Record<string, string> = trMap({
@@ -27,16 +28,17 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   if (!p) notFound();
   const edit = can(ctx.role, "editProducts");
   const showCost = can(ctx.role, "viewCost");
-  const [fields, cats, moves] = await Promise.all([getFields(ctx.shop.id), getCategories(ctx.shop.id), stockHistory(ctx.shop.id, id)]);
+  const [fields, cats, moves, image] = await Promise.all([getFields(ctx.shop.id), getCategories(ctx.shop.id), stockHistory(ctx.shop.id, id), getProductImage(ctx.shop.id, id)]);
 
   return (
     <>
       <PageHeader title={p.name} sub={p.code ?? undefined} back="/products" actions={edit && <ActiveToggle id={p.id} active={p.active} />} />
       <PageBody className="space-y-6">
+        {image && <img src={image} alt={p.name} className="h-32 w-32 rounded-xl border border-slate-200 object-cover" />}
         {!p.active && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t("এই প্রোডাক্ট তালিকা থেকে লুকানো আছে।")}</p>}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label={t("স্টক")} value={p.isService ? t("সার্ভিস") : `${qtyText(p.stock)} ${t(p.unit ?? "")}`} tone={isLow(p, ctx.shop.settings.defaultLowStock) ? "bad" : "default"} />
-          <Stat label={t("বিক্রি দাম")} value={tk(p.salePrice)} sub={[p.wholesalePrice ? t("পাইকারি {0}", tk(p.wholesalePrice)) : "", p.mrp ? t("MRP {0}", tk(p.mrp)) : ""].filter(Boolean).join(" · ") || undefined} />
+          <Stat label={t("বিক্রি দাম")} value={tk(p.salePrice)} sub={[p.wholesalePrice ? t("পাইকারি {0}", tk(p.wholesalePrice)) : "", p.mrp ? t("MRP {0}", tk(p.mrp)) : "", p.discount ? t("ছাড় {0}", p.discountPct ? `${toBn(p.discount / 100)}%` : tk(p.discount)) : ""].filter(Boolean).join(" · ") || undefined} />
           {showCost && <Stat label={t("গড় কেনা দাম")} value={tk(p.avgCost)} />}
           {showCost && !p.isService && <Stat label={t("স্টকের দাম")} value={tk(Math.max(0, p.stock) * p.avgCost)} />}
         </div>
@@ -62,6 +64,9 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                   lowStock: p.lowStock,
                   attributes: p.attributes,
                   isService: p.isService,
+                  discount: p.discount,
+                  discountPct: p.discountPct,
+                  image,
                 }}
               />
             ) : (

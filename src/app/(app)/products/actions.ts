@@ -1,6 +1,7 @@
 "use server";
 
 import { t } from "@/lib/i18n";
+import { setProductImage } from "@/server/product-images";
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as svc from "@/server/products";
@@ -54,10 +55,11 @@ export async function addCategoryAction(name: string) {
 }
 
 // বিক্রি/কেনার পাতা থেকে তাড়াতাড়ি নতুন প্রোডাক্ট (পাতা না ছেড়ে)
-export async function quickCreateProduct(input: ProductInput) {
+export async function quickCreateProduct(input: ProductInput, image?: string | null) {
   return run(async () => {
     const c = await actionCtx("editProducts");
     const p = await svc.createProduct(actor(c), input);
+    if (image) await setProductImage(actor(c), p.id, image);
     revalidatePath("/products");
     return {
       id: p.id,
@@ -67,10 +69,33 @@ export async function quickCreateProduct(input: ProductInput) {
       salePrice: p.salePrice,
       wholesalePrice: p.wholesalePrice,
       mrp: p.mrp,
+      discount: p.discount,
+      discountPct: p.discountPct,
+      active: p.active,
       purchasePrice: p.purchasePrice,
       stock: p.stock,
       isService: p.isService,
       info: "",
+    };
+  });
+}
+
+export async function setProductImageAction(id: string, data: string | null) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    await setProductImage(actor(c), id, data);
+    revalidatePath(`/products/${id}`);
+  });
+}
+
+// নতুন প্রোডাক্টের ছোট ফর্মের জন্য ক্যাটাগরি আর বাড়তি ঘর
+export async function quickProductSetup() {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    const [fields, categories] = await Promise.all([svc.getFields(c.shop.id), svc.getCategories(c.shop.id)]);
+    return {
+      fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })),
+      categories: categories.map((x) => ({ id: x.id, name: x.name })),
     };
   });
 }

@@ -82,6 +82,10 @@ npm run lint                  # টাইপ চেক
 
 - [x] চানচলের লোগো (২৩ ডিসেম্বর): `public/brand/logo-light.svg`, `logo-dark.svg` (ডার্কে "Nexa" সাদা), `mark.svg`; কম্পোনেন্ট `src/components/logo.tsx` (`.logo-on-light`/`.logo-on-dark`, অ্যাডমিনের কালো মেনুতে `onDark`)। favicon `src/app/favicon.ico`, `public/icon*.png`, `apple-touch-icon.png`, manifest-এ maskable। মূল ফাইল `/mnt/project-files/business-erp/logo/final/`।
 
+- [x] খাতার ছবি থেকে বিক্রি (২৩ ডিসেম্বর): `/sales/from-photo`, `src/server/photo-sales.ts` (Gemini REST, key `GEMINI_API_KEY`, মডেল `GEMINI_MODEL` না দিলে gemini-3.5-flash; ফ্রি সুবিধায় Google ছবি তাদের কাজে লাগাতে পারে, পাতায় লেখা আছে)। AI লাইন পড়ে, `matchLines` প্রোডাক্ট মেলায়, মালিক দেখে ঠিক করে, তারপর বিক্রির ড্রাফটে যায়; সেভ বিক্রির পাতাতেই। key না থাকলে পাতা শুধু "চালু হয়নি" দেখায়।
+
+- [x] বিক্রির পাতা পুরো চওড়া, নতুন প্রোডাক্টে বেশি ঘর, পার্টির ইমেইল/ক্যাটাগরি (২৩ ডিসেম্বর): বিক্রির পাতা উপরে কাস্টমার + ইনভয়েস নং (`peekNumber`, আনুমানিক) + তারিখ + নগদ/বাকি + খুচরা/পাইকারি, মাঝে টেবিল, নিচে বাঁয়ে টাকা নেওয়া ডানে হিসাব, নোট (২৫০ অক্ষর), "সেভ ও নতুন" (উপরে সেভ হওয়ার খবর)। প্রোডাক্টে প্রতি পিসের ছাড় `discount` + `discount_pct` (শতাংশ×১০০), বিক্রিতে লাইনে নিজে বসে, পরিমাণ বদলালে আবার হিসাব যদি হাতে না বদলানো হয় (`autoDisc`)। ছবি `product_images` (৬০০px data URL, `src/server/product-images.ts`, তালিকা/ক্যাশে যায় না)। নতুন প্রোডাক্টের ছোট ফর্ম (`quick-product.tsx`): প্রোডাক্ট/সার্ভিস, চালু, ক্যাটাগরি, দাম, ছাড়, পাইকারি, MRP, স্টক, কম স্টক, বাড়তি ঘর, ছবি (`quickProductSetup` দিয়ে ঘর আনে)। পার্টিতে `email`, `category` (নিজের লেখা; পরামর্শ `partyCategoryDefaults`, "মেকানিক" শুধু bike_parts-এ), তালিকায় ক্যাটাগরি ফিল্টার, Excel-এও। প্রোডাক্ট ক্যাশের কী `products:v3:`। মাইগ্রেশন 0009, 0010।
+
 প্রথম ভার্সনে রাখা হবে না (চানচলের সিদ্ধান্ত, ২২ ডিসেম্বর ২০২৬): অনলাইন শপ, SMS, ব্যাংক, বারকোড।
 
 খোলা প্রশ্ন / পরের কাজ:

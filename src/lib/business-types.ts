@@ -99,6 +99,12 @@ export function methodLabel(id: string): string {
   return PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id;
 }
 
+// কাস্টমার/সাপ্লায়ারের ক্যাটাগরির পরামর্শ; "মেকানিক" শুধু পার্টসের দোকানে। দোকান নিজের লেখাও দিতে পারে।
+export function partyCategoryDefaults(businessTypeId: string): string[] {
+  const base = ["খুচরা", "পাইকারি", "নিয়মিত"];
+  return businessTypeId === "bike_parts" ? [...base, "মেকানিক"] : base;
+}
+
 export function businessType(id: string): BusinessType {
   return BUSINESS_TYPES.find((b) => b.id === id) ?? BUSINESS_TYPES[BUSINESS_TYPES.length - 1];
 }

@@ -59,3 +59,32 @@ test("Excel ইমপোর্ট: নতুন ও পুরোনো কোড
   assert.equal(list.rows[0].stock, 5); // আপডেটে স্টক বদলায় না
   assert.equal(list.rows[0].category, "ব্রেক");
 });
+
+test("প্রোডাক্টের ছাড়, বন্ধ অবস্থায় বানানো আর ছবি", async () => {
+  const { actor } = await newShop("general");
+  const { setProductImage, getProductImage } = await import("@/server/product-images");
+  const a = await createProduct(actor, { name: "হেলমেট", salePrice: 150000, discount: 1000, discountPct: true });
+  assert.equal(a.discount, 1000);
+  assert.equal(a.discountPct, true);
+  const b = await createProduct(actor, { name: "গ্লাভস", salePrice: 50000, discount: 5000, active: false });
+  assert.equal(b.discount, 5000);
+  assert.equal(b.discountPct, false);
+  assert.equal(b.active, false);
+  await assert.rejects(createProduct(actor, { name: "ভুল", salePrice: 1000, discount: 20000 }), /বেশি/);
+  await assert.rejects(createProduct(actor, { name: "ভুল২", salePrice: 1000, discount: 10100, discountPct: true }), /১০০%/);
+  // ছাড় না পাঠালে আগেরটা থাকে, null পাঠালে মুছে যায়
+  const a2 = await updateProduct(actor, a.id, { name: "হেলমেট", salePrice: 150000 });
+  assert.equal(a2.discount, 1000);
+  const a3 = await updateProduct(actor, a.id, { name: "হেলমেট", salePrice: 150000, discount: null });
+  assert.equal(a3.discount, null);
+
+  const img = "data:image/jpeg;base64,AAAA";
+  await setProductImage(actor, a.id, img);
+  assert.equal(await getProductImage(actor.shopId, a.id), img);
+  const other = await newShop("general");
+  assert.equal(await getProductImage(other.actor.shopId, a.id), null);
+  await assert.rejects(setProductImage(other.actor, a.id, img), /পাওয়া যায়নি/);
+  await assert.rejects(setProductImage(actor, a.id, "data:text/html;base64,AAAA"), /PNG/);
+  await setProductImage(actor, a.id, null);
+  assert.equal(await getProductImage(actor.shopId, a.id), null);
+});

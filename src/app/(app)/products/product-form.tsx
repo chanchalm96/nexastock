@@ -5,7 +5,8 @@ import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moneyInput, parseMoney, parseQty } from "@/lib/format";
-import { addCategoryAction, saveProduct } from "./actions";
+import { addCategoryAction, saveProduct, setProductImageAction } from "./actions";
+import { DiscountInput, ImagePick, Toggle, discountText } from "@/components/product-bits";
 
 type Field = { key: string; label: string; type: string; options: string[] | null };
 type Cat = { id: string; name: string };
@@ -22,6 +23,9 @@ type Initial = {
   lowStock: number | null;
   attributes: Record<string, string>;
   isService: boolean;
+  discount: number | null;
+  discountPct: boolean;
+  image: string | null;
 };
 
 export function ProductForm({ fields, categories, units, initial, showCost }: {
@@ -39,6 +43,9 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
   const [isService, setIsService] = useState(initial?.isService ?? false);
   const [formKey, setFormKey] = useState(0);
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
+  const [disc, setDisc] = useState({ v: discountText(initial?.discount, initial?.discountPct), pct: initial?.discountPct ?? false });
+  const [image, setImage] = useState<string | null>(initial?.image ?? null);
+  const [active, setActive] = useState(true);
 
   async function newCategory() {
     const name = prompt(t("নতুন ক্যাটাগরির নাম"));
@@ -70,11 +77,20 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
         openingStock: parseQty(String(fd.get("openingStock") ?? "")),
         attributes,
         isService,
+        discount: disc.v.trim() ? (disc.pct ? Math.round(parseQty(disc.v) * 100) : parseMoney(disc.v)) : null,
+        discountPct: disc.pct,
+        ...(initial ? {} : { active }),
       });
       if (!r.ok) return setError(r.error);
+      if (image !== (initial?.image ?? null)) {
+        const ri = await safe(setProductImageAction(r.data.id, image));
+        if (!ri.ok) return setError(ri.error);
+      }
       if (andNew) {
         setSaved(t("\"{0}\" সেভ হয়েছে", fd.get("name")));
         setFormKey((k) => k + 1);
+        setDisc({ v: "", pct: false });
+        setImage(null);
         window.scrollTo({ top: 0 });
       } else {
         router.push(`/products/${r.data.id}`);
@@ -148,6 +164,10 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
           <input name="wholesalePrice" className="input" inputMode="decimal" defaultValue={initial?.wholesalePrice ? moneyInput(initial.wholesalePrice) : ""} placeholder={t("ঐচ্ছিক")} />
         </div>
         <div>
+          <label className="label">{t("ছাড় (প্রতি পিসে)")}</label>
+          <DiscountInput value={disc.v} pct={disc.pct} onChange={(v, pct) => setDisc({ v, pct })} />
+        </div>
+        <div>
           <label className="label">{t("MRP (গায়ের দাম, ৳)")}</label>
           <input name="mrp" className="input" inputMode="decimal" defaultValue={initial?.mrp ? moneyInput(initial.mrp) : ""} placeholder={t("ঐচ্ছিক")} />
         </div>
@@ -171,6 +191,11 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
           </>
         )}
       </div>
+      <div>
+        <label className="label">{t("ছবি")}</label>
+        <ImagePick value={image} onChange={setImage} onError={setError} />
+      </div>
+      {!initial && <Toggle on={active} onChange={setActive} label={t("চালু (বিক্রির তালিকায় দেখাবে)")} />}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={isService} onChange={(e) => setIsService(e.target.checked)} />
         {t("এটা সার্ভিস (যেমন মেরামত, ফিটিং চার্জ), স্টক রাখার দরকার নেই")}

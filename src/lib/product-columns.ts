@@ -6,14 +6,15 @@ export const BASE_COLUMNS: { id: BaseColumn; label: string; aliases: string[] }[
   { id: "code", label: "কোড", aliases: ["code", "sku", "item code", "product code", "barcode", "কোড"] },
   { id: "category", label: "ক্যাটাগরি", aliases: ["category", "categories", "ক্যাটাগরি", "ধরন"] },
   { id: "unit", label: "ইউনিট", aliases: ["unit", "ইউনিট", "একক"] },
-  { id: "purchasePrice", label: "কেনা দাম", aliases: ["purchase price", "cost", "cost price", "buy price", "কেনা দাম", "ক্রয় মূল্য"] },
+  { id: "purchasePrice", label: "কেনা দাম", aliases: ["purchase price", "cost", "cost price", "buy price", "purchase cost", "default unit cost", "কেনা দাম", "ক্রয় মূল্য"] },
   { id: "salePrice", label: "বিক্রি দাম", aliases: ["sale price", "sales price", "price", "selling price", "regular price", "বিক্রি দাম", "বিক্রয় মূল্য", "দাম"] },
   { id: "wholesalePrice", label: "পাইকারি দাম", aliases: ["wholesale price", "wholesale", "dealer price", "পাইকারি দাম", "পাইকারি"] },
   { id: "mrp", label: "MRP", aliases: ["mrp", "max retail price", "printed price", "গায়ের দাম"] },
-  { id: "stock", label: "স্টক", aliases: ["stock", "qty", "quantity", "opening stock", "initial stock", "স্টক", "পরিমাণ"] },
-  { id: "lowStock", label: "কম স্টকের সীমা", aliases: ["low stock", "min stock", "alert quantity", "কম স্টকের সীমা"] },
+  { id: "stock", label: "স্টক", aliases: ["stock", "qty", "quantity", "opening stock", "initial stock", "in stock", "new quantity", "quantity on hand", "qty on hand", "current stock", "closing stock", "স্টক", "পরিমাণ"] },
+  { id: "lowStock", label: "কম স্টকের সীমা", aliases: ["low stock", "min stock", "minimum stock", "alert quantity", "reorder point", "reorder level", "কম স্টকের সীমা"] },
 ];
 
 export function headerKey(s: unknown): string {
-  return String(s ?? "").toLowerCase().replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
+  // "In stock [Store]" বা "Price (BDT)" এর মতো বন্ধনীর অংশ বাদ
+  return String(s ?? "").toLowerCase().replace(/[\[(].*?[\])]/g, " ").replace(/[_\-.:]+/g, " ").replace(/\s+/g, " ").trim();
 }

@@ -1,3 +1,4 @@
+import { isWalkIn } from "@/lib/import-sources";
 import { t } from "@/lib/i18n";
 import { and, asc, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -242,33 +243,48 @@ export async function importParties(actor: Actor, rows: PartyImportRow[]) {
   const today = todayDhaka();
   await db.transaction(async (tx) => {
     const existing = await tx
-      .select({ type: T.type, phone: T.phone })
+      .select({ type: T.type, phone: T.phone, name: T.name })
       .from(T)
-      .where(and(eq(T.shopId, actor.shopId), sql`${T.phone} is not null`));
-    const seen = new Set(existing.map((e) => `${e.type}:${e.phone}`));
+      .where(eq(T.shopId, actor.shopId));
+    const nameKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+    const seen = new Set(existing.filter((e) => e.phone).map((e) => `${e.type}:${e.phone}`));
+    // ফোন ছাড়া পার্টি নাম দিয়ে মেলে, যাতে আবার ইমপোর্টে দুইবার না হয়
+    const seenName = new Set(existing.map((e) => `${e.type}:${nameKey(e.name)}`));
     for (const [i, r] of rows.entries()) {
       const name = r.name?.trim();
       if (!name || (r.type !== "customer" && r.type !== "supplier")) {
         result.skipped++;
         continue;
       }
+      if (isWalkIn(name)) {
+        result.errors.push(t("সারি {0}: \"{1}\" সাধারণ নগদ বিক্রির খাতা, পার্টি হিসেবে বাদ", i + 2, name));
+        result.skipped++;
+        continue;
+      }
       let phone: string | null = null;
       if (r.phone?.toString().trim()) {
         phone = normalizePhone(String(r.phone));
-        if (!phone) result.errors.push(`সারি ${i + 2}: "${name}"-এর ফোন নম্বর ঠিক নেই, ফোন ছাড়াই যোগ হয়েছে`);
+        if (!phone) result.errors.push(t("সারি {0}: \"{1}\"-এর ফোন নম্বর ঠিক নেই, ফোন ছাড়াই যোগ হয়েছে", i + 2, name));
       }
       if (phone && seen.has(`${r.type}:${phone}`)) {
-        result.errors.push(`সারি ${i + 2}: "${name}" (${phone}) আগেই আছে, বাদ`);
+        result.errors.push(t("সারি {0}: \"{1}\" ({2}) আগেই আছে, বাদ", i + 2, name, phone));
+        result.skipped++;
+        continue;
+      }
+      const nk = `${r.type}:${nameKey(name)}`;
+      if (!phone && seenName.has(nk)) {
+        result.errors.push(t("সারি {0}: \"{1}\" আগেই আছে, বাদ", i + 2, name));
         result.skipped++;
         continue;
       }
       if (phone) seen.add(`${r.type}:${phone}`);
+      seenName.add(nk);
       const address = r.address?.toString().trim() || null;
       let email: string | null = null;
       try {
         email = cleanEmail(r.email?.toString());
       } catch {
-        result.errors.push(`সারি ${i + 2}: "${name}"-এর ইমেইল ঠিক নেই, ইমেইল ছাড়াই যোগ হয়েছে`);
+        result.errors.push(t("সারি {0}: \"{1}\"-এর ইমেইল ঠিক নেই, ইমেইল ছাড়াই যোগ হয়েছে", i + 2, name));
       }
       const category = cleanCategory(r.category?.toString());
       const [p] = await tx
@@ -296,4 +312,19 @@ export async function importParties(actor: Actor, rows: PartyImportRow[]) {
 export async function partyCategorySuggestions(shopId: string, businessTypeId: string) {
   const used = await partyCategories(shopId);
   return [...new Set([...partyCategoryDefaults(businessTypeId).map((c) => t(c)), ...used])];
+}
+
+// ইমপোর্টের আগে দেখানো: কতজন আগে থেকেই আছে (একই ধরনে একই ফোন, ফোন না থাকলে একই নাম)
+export async function previewPartyImport(shopId: string, rows: { type: PartyType; name: string; phone?: string | null }[]) {
+  const existing = await db.select({ type: T.type, phone: T.phone, name: T.name }).from(T).where(eq(T.shopId, shopId));
+  const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const phones = new Set(existing.filter((e) => e.phone).map((e) => `${e.type}:${e.phone}`));
+  const names = new Set(existing.map((e) => `${e.type}:${key(e.name)}`));
+  let n = 0;
+  for (const r of rows) {
+    if (!r.name?.trim()) continue;
+    const ph = r.phone ? normalizePhone(String(r.phone)) : null;
+    if (ph ? phones.has(`${r.type}:${ph}`) : names.has(`${r.type}:${key(r.name)}`)) n++;
+  }
+  return { existing: n };
 }

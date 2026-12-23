@@ -19,6 +19,8 @@ const KIND: Record<string, string> = trMap({
   purchase: "কেনা",
   purchase_return: "কেনা ফেরত",
   supplier_payment: "টাকা দেওয়া",
+  order_advance: "অর্ডারের অগ্রিম",
+  advance_used: "অগ্রিম কাটা",
   adjust: "সমন্বয়",
 });
 

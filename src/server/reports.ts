@@ -93,6 +93,7 @@ const KIND_LABEL: Record<string, string> = {
   purchase_return: "কেনা ফেরত",
   supplier_payment: "সাপ্লায়ারকে দেওয়া",
   expense: "খরচ",
+  order_advance: "অর্ডারের অগ্রিম",
   adjust: "ক্যাশ সমন্বয়",
 };
 export const cashKindLabel = (k: string) => (KIND_LABEL[k] ? t(KIND_LABEL[k]) : k);
@@ -148,7 +149,8 @@ export async function dayBook(shopId: string, date: string) {
         r.e.kind === "sale_return" && r.returnNo ? `#${r.returnNo}` :
         r.e.kind === "purchase_return" && r.purchaseReturnNo ? `#${r.purchaseReturnNo}` :
         (r.e.kind === "collection" || r.e.kind === "supplier_payment") && r.receiptNo ? `রসিদ #${r.receiptNo}` :
-        r.e.kind === "expense" ? r.expenseCategory ?? "" : "",
+        r.e.kind === "expense" ? r.expenseCategory ?? "" :
+        r.e.kind === "order_advance" ? r.e.note ?? "" : "",
     })),
     perMethod,
     sales,

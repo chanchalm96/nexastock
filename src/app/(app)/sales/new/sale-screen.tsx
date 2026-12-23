@@ -53,6 +53,10 @@ type Draft = {
   wholesale?: boolean; // পাইকারি দামে বিক্রি
   quotationId?: string; // কোটেশন থেকে বিক্রিতে আনা হলে
   quoteNo?: number;
+  salesOrderId?: string; // সেলস অর্ডার থেকে বিক্রিতে আনা হলে
+  orderNo?: number;
+  advanceAvail?: number; // অর্ডারের কাটার মতো অগ্রিম (পয়সা)
+  dueDate?: string; // শুধু অর্ডারে: মাল দেওয়ার তারিখ
   validUntil?: string; // শুধু কোটেশনে
   updatedAt: number;
 };
@@ -84,9 +88,13 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   canBackdate: boolean;
   canAddProduct: boolean;
   units: string[];
-  mode?: "sale" | "quote";
+  mode?: "sale" | "quote" | "order";
 }) {
   const quote = mode === "quote";
+  const order = mode === "order";
+  // কোন পাতা, কী নাম: বিক্রি, কোটেশন বা সেলস অর্ডার
+  const kindNo = quote ? tr("কোটেশন #") : order ? tr("সেলস অর্ডার #") : tr("বিক্রি #");
+  const base = quote ? "quotations" : order ? "orders" : "sales";
   const [quickName, setQuickName] = useState<string | null>(null);
   const [d, setD] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState(false);
@@ -136,11 +144,14 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   const totalBeforePay = Math.max(0, subtotal - billDiscount + delivery);
 
   // কেউ জমার ঘর না ছুঁলে ধরে নেওয়া হয় পুরো টাকা নগদে
-  const payments = quote
-    ? [{ method: "cash", amount: totalBeforePay }]
-    : d.paidTouched
-      ? d.payments.map((p) => ({ method: p.method, amount: parseMoney(p.amount) }))
-      : [{ method: "cash", amount: totalBeforePay }];
+  // অর্ডার থেকে আনা বিক্রিতে অগ্রিম নিজে থেকে কাটে
+  const adv = !quote && !order && d.salesOrderId ? Math.min(d.advanceAvail ?? 0, totalBeforePay) : 0;
+  const userPays = d.paidTouched
+    ? d.payments.map((p) => ({ method: p.method, amount: parseMoney(p.amount) }))
+    : order
+      ? []
+      : [{ method: "cash", amount: totalBeforePay - adv }];
+  const payments = quote ? [{ method: "cash", amount: totalBeforePay }] : [...userPays, ...(adv ? [{ method: "advance", amount: adv }] : [])];
   const t = computeSale({ items, discount: billDiscount, deliveryFee: delivery, payments });
 
   const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock);
@@ -209,7 +220,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
   async function save(print: boolean, andNew = false) {
     if (!d.lines.length) return setStatus({ kind: "failed", error: tr("অন্তত একটা প্রোডাক্ট যোগ করুন") });
-    if (!quote && t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
+    if (order && t.paid > 0 && !d.party) return setStatus({ kind: "failed", error: tr("অগ্রিম নিতে কাস্টমার বেছে নিন") });
+    if (!quote && !order && t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
     if (print) printWin.current = window.open("", "_blank");
     setStatus({ kind: "saving" });
     const body = {
@@ -224,7 +236,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     };
     const r = quote
       ? await postJson<Saved>("/api/quotations", { ...body, validUntil: d.validUntil || null })
-      : await postJson<Saved>("/api/sales", { ...body, payments, quotationId: d.quotationId ?? null });
+      : order
+        ? await postJson<Saved>("/api/orders", { ...body, kind: "sale", dueDate: d.dueDate || null, advance: t.paid, advanceMethod: userPays[0]?.method ?? "cash" })
+        : await postJson<Saved>("/api/sales", { ...body, payments, quotationId: d.quotationId ?? null, salesOrderId: d.salesOrderId ?? null });
     if (!r.ok) {
       printWin.current?.close();
       return setStatus({ kind: "failed", error: r.error, network: r.network });
@@ -244,7 +258,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       return;
     }
     setStatus({ kind: "saved", sale: r.data, changedAfter });
-    if (print && printWin.current) printWin.current.location.href = `/${quote ? "quotations" : "sales"}/${r.data.id}/print?auto=1`;
+    if (print && printWin.current) printWin.current.location.href = order ? `/orders/${r.data.id}` : `/${base}/${r.data.id}/print?auto=1`;
   }
 
   // Ctrl+S / F9 দিয়ে সেভ
@@ -275,8 +289,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       <div className="mx-auto max-w-md space-y-4 p-4 text-center">
         <div className="card space-y-2 p-6">
           <div className="text-4xl">✓</div>
-          <div className="text-xl font-semibold text-brand-700">{quote ? tr("কোটেশন #") : tr("বিক্রি #")}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
+          <div className="text-xl font-semibold text-brand-700">{kindNo}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
           <div className="text-slate-600">{tr("মোট")} {tk(s.total)}{s.due > 0 && <> {tr("· বাকি")} {tk(s.due)}</>}</div>
+          {order && <div className="text-sm text-slate-500">{tr("স্টক বদলায়নি। মাল দেওয়ার দিন অর্ডারের পাতা থেকে বিক্রিতে নিন।")}</div>}
           {quote && <div className="text-sm text-slate-500">{tr("স্টক বা হিসাবে কিছু বদলায়নি। কাস্টমার রাজি হলে কোটেশনের পাতা থেকে বিক্রিতে নিন।")}</div>}
           {s.change > 0 && <div className="rounded-lg bg-amber-50 p-3 text-2xl font-bold text-amber-700">{tr("ফেরত দিন")} {tk(s.change)}</div>}
         </div>
@@ -286,18 +301,18 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           </p>
         )}
         <div className="flex justify-center gap-2">
-          <a href={`/${quote ? "quotations" : "sales"}/${s.id}/print`} target="_blank" className="btn-secondary">{tr("🖨 প্রিন্ট")}</a>
-          <button className="btn-primary" autoFocus onClick={startNew}>{quote ? tr("+ নতুন কোটেশন") : tr("+ নতুন বিক্রি")}</button>
+          {!order && <a href={`/${base}/${s.id}/print`} target="_blank" className="btn-secondary">{tr("🖨 প্রিন্ট")}</a>}
+          <button className="btn-primary" autoFocus onClick={startNew}>{quote ? tr("+ নতুন কোটেশন") : order ? tr("+ নতুন অর্ডার") : tr("+ নতুন বিক্রি")}</button>
         </div>
-        <Link href={`/${quote ? "quotations" : "sales"}/${s.id}`} className="block text-sm text-slate-500 underline">{quote ? tr("কোটেশনের বিস্তারিত") : tr("বিক্রির বিস্তারিত")}</Link>
+        <Link href={`/${base}/${s.id}`} className="block text-sm text-slate-500 underline">{order ? tr("অর্ডারের বিস্তারিত") : quote ? tr("কোটেশনের বিস্তারিত") : tr("বিক্রির বিস্তারিত")}</Link>
       </div>
     );
   }
 
-  const isCredit = d.paidTouched && t.paid === 0;
+  const isCredit = d.paidTouched && t.paid - adv === 0;
   const setCash = () => update({ paidTouched: false });
   const setCredit = () => update({ paidTouched: true, payments: [{ method: "cash", amount: "" }] });
-  const pays = d.paidTouched ? d.payments : [{ method: "cash", amount: moneyInput(totalBeforePay) }];
+  const pays = d.paidTouched ? d.payments : [{ method: "cash", amount: order ? "" : moneyInput(totalBeforePay - adv) }];
   function setPay(i: number, patch: Partial<{ method: string; amount: string }>) {
     const next = [...pays];
     next[i] = { ...next[i], ...patch };
@@ -322,10 +337,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
       {lastSaved && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
-          <span className="font-semibold">✓ {quote ? tr("কোটেশন #") : tr("বিক্রি #")}{toBn(lastSaved.invoiceNo)} {tr("সেভ হয়েছে")}</span>
+          <span className="font-semibold">✓ {kindNo}{toBn(lastSaved.invoiceNo)} {tr("সেভ হয়েছে")}</span>
           <span>{tr("মোট")} {tk(lastSaved.total)}{lastSaved.due > 0 && <> {tr("· বাকি")} {tk(lastSaved.due)}</>}</span>
           {lastSaved.change > 0 && <span className="rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{tr("ফেরত দিন")} {tk(lastSaved.change)}</span>}
-          <a href={`/${quote ? "quotations" : "sales"}/${lastSaved.id}/print`} target="_blank" className="underline">{tr("🖨 প্রিন্ট")}</a>
+          <a href={order ? `/orders/${lastSaved.id}` : `/${base}/${lastSaved.id}/print`} target={order ? undefined : "_blank"} className="underline">{order ? tr("দেখুন") : tr("🖨 প্রিন্ট")}</a>
           <button className="ml-auto text-brand-700/70 hover:text-brand-700" onClick={() => setLastSaved(null)} aria-label={tr("বাদ দিন")}>✕</button>
         </div>
       )}
@@ -335,6 +350,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           <span>
             {d.quotationId && d.quoteNo
               ? tr("কোটেশন #{0} থেকে আনা হয়েছে। দাম আর পরিমাণ মিলিয়ে সেভ করুন।", toBn(d.quoteNo))
+              : d.salesOrderId && d.orderNo
+                ? tr("সেলস অর্ডার #{0}-এর বাকি মাল আনা হয়েছে। যা দিচ্ছেন সেটুকু রেখে সেভ করুন।", toBn(d.orderNo))
+              : order
+                ? tr("আগের অসম্পূর্ণ অর্ডারটা ফিরিয়ে আনা হয়েছে।")
               : quote
                 ? tr("আগের অসম্পূর্ণ কোটেশনটা ফিরিয়ে আনা হয়েছে।")
                 : tr("আগের অসম্পূর্ণ বিক্রিটা ফিরিয়ে আনা হয়েছে।")}
@@ -347,7 +366,15 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       <div className="card grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div className="min-w-0">
           <div className="label">{tr("কাস্টমার")}</div>
-          <PartyPicker type="customer" value={d.party} onChange={(party) => update({ party })} placeholder={quote ? tr("কাস্টমার খুঁজতে লিখুন (ঐচ্ছিক)") : tr("নগদ বিক্রি (কাস্টমার খুঁজতে লিখুন)")} />
+          <PartyPicker
+            type="customer"
+            value={d.party}
+            onChange={(party) => update({ party })}
+            placeholder={quote || order ? tr("কাস্টমার খুঁজতে লিখুন (ঐচ্ছিক)") : tr("কাস্টমারের নাম বা ফোন লিখে খুঁজুন")}
+            emptyChip={quote || order ? undefined : tr("নগদ বিক্রি")}
+            attention={!quote && !order && isCredit && !d.party}
+          />
+          {!quote && !order && isCredit && !d.party && <p className="mt-1 text-sm text-amber-700">{tr("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।")}</p>}
           {!d.party && (
             <input className="input mt-2" placeholder={tr("কাস্টমারের নাম/ফোন (ঐচ্ছিক, শুধু রসিদে)")} value={d.customerName} onChange={(e) => update({ customerName: e.target.value })} />
           )}
@@ -355,7 +382,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         <div className="flex flex-wrap items-end gap-3">
           {no > 0 && (
             <div>
-              <div className="label">{quote ? tr("কোটেশন নং") : tr("ইনভয়েস নং")}</div>
+              <div className="label">{quote ? tr("কোটেশন নং") : order ? tr("অর্ডার নং") : tr("ইনভয়েস নং")}</div>
               <div className="input flex w-28 items-center bg-slate-50 text-slate-600" title={tr("সেভ করলে নম্বর ঠিক হয়")}>#{toBn(no)}</div>
             </div>
           )}
@@ -369,7 +396,13 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
               <input type="date" className="input w-auto" value={d.validUntil ?? ""} min={d.date} onChange={(e) => update({ validUntil: e.target.value })} />
             </div>
           )}
-          {!quote && (
+          {order && (
+            <div>
+              <div className="label">{tr("মাল দেওয়ার তারিখ")}</div>
+              <input type="date" className="input w-auto" value={d.dueDate ?? ""} min={d.date} onChange={(e) => update({ dueDate: e.target.value })} />
+            </div>
+          )}
+          {!quote && !order && (
             <div>
               <div className="label">{tr("বিক্রির ধরন")}</div>
               <Seg options={[[tr("নগদ"), !isCredit, setCash], [tr("বাকি"), isCredit, setCredit]]} />
@@ -453,7 +486,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           <p className="self-center text-sm text-slate-500">{tr("কোটেশনে টাকা নেওয়া হয় না। কাস্টমার রাজি হলে কোটেশনের পাতা থেকে বিক্রিতে নিন।")}</p>
         ) : (
           <div className="space-y-2">
-            <div className="label">{tr("টাকা নেওয়া")}</div>
+            <div className="label">{order ? tr("অগ্রিম (ঐচ্ছিক)") : tr("টাকা নেওয়া")}</div>
             <div className="space-y-2 rounded-xl bg-slate-50 p-3">
               {pays.map((p, i) => (
                 <div key={i} className="flex gap-2">
@@ -466,7 +499,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                   )}
                 </div>
               ))}
-              <div className="flex flex-wrap items-center gap-1">
+              {!order && <div className="flex flex-wrap items-center gap-1">
                 <button className="text-sm text-brand-700" onClick={() => update({ paidTouched: true, payments: [...pays, { method: "bkash", amount: "" }] })}>
                   {tr("+ আরেক মাধ্যমে")}
                 </button>
@@ -477,9 +510,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                     </button>
                   ))}
                 </span>
-              </div>
+              </div>}
             </div>
-            {d.party && t.due > 0 && <p className="text-xs text-slate-500">{tr("সেভের পর")} {d.party.name}{tr("-এর")} {balanceText(d.party.balance + t.due)}</p>}
+            {!order && d.party && t.due > 0 && <p className="text-xs text-slate-500">{tr("সেভের পর")} {d.party.name}{tr("-এর")} {balanceText(d.party.balance + t.due)}</p>}
           </div>
         )}
 
@@ -503,9 +536,16 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             <span>{tr("সর্বমোট")}</span>
             <span>{tk(t.total)}</span>
           </div>
-          {!quote && (
+          {adv > 0 && <Row label={tr("অর্ডারের অগ্রিম থেকে")}>{tk(adv)}</Row>}
+          {order && (
             <>
-              <Row label={tr("জমা")}>{tk(t.paid)}</Row>
+              <Row label={tr("অগ্রিম")}>{tk(t.paid)}</Row>
+              <Row label={tr("মাল দেওয়ার সময় নিতে হবে")}>{tk(t.due)}</Row>
+            </>
+          )}
+          {!quote && !order && (
+            <>
+              <Row label={tr("জমা")}>{tk(t.paid - adv)}</Row>
               {t.due > 0 && (
                 <div className="flex justify-between rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-800">
                   <span>{tr("বাকি")}</span>
@@ -530,7 +570,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
       {status.kind === "failed" && (
         <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          <div className="font-medium">{quote ? tr("কোটেশন সেভ হয়নি") : tr("বিক্রি সেভ হয়নি")}</div>
+          <div className="font-medium">{quote ? tr("কোটেশন সেভ হয়নি") : order ? tr("অর্ডার সেভ হয়নি") : tr("বিক্রি সেভ হয়নি")}</div>
           <div>{status.error}</div>
           {status.network && <div className="mt-1">{tr("ড্রাফট এই ফোন/কম্পিউটারে রাখা আছে, কিছু হারায়নি। আবার চেষ্টা করুন; দুইবার সেভ হবে না।")}</div>}
         </div>

@@ -1,7 +1,8 @@
 "use client";
 
+import { FileDrop } from "@/components/file-drop";
 import { t } from "@/lib/i18n";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { postJson, uuid } from "@/lib/api-client";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
@@ -46,7 +47,6 @@ function fromCandidate(c: Candidate | PickedProduct): Candidate {
 
 export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { saleKey: string; canAddProduct: boolean; canBackdate: boolean; units: string[] }) {
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,13 +161,15 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
       )}
 
       <div className="card space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <button className="btn-primary" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? t("ছবি পড়া হচ্ছে...") : rows ? t("📷 আরেকটা ছবি") : t("📷 খাতার ছবি তুলুন বা বাছুন")}
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-          <span className="text-xs text-slate-500">{t("পাতা সোজা করে, আলোতে, পুরোটা ফ্রেমে রেখে তুলুন।")}</span>
-        </div>
+        <FileDrop
+          accept="image/*"
+          capture="environment"
+          compact={!!rows}
+          busy={busy}
+          title={rows ? t("আরেকটা খাতার পাতার ছবি দিন") : t("খাতার পাতার ছবি এখানে টেনে আনুন")}
+          hint={t("পাতা সোজা করে, আলোতে, পুরোটা ফ্রেমে রেখে তুলুন। JPG বা PNG।")}
+          onFile={(f) => pick(f)}
+        />
         <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
         {busy && <p className="text-sm text-slate-600">{t("AI ছবিটা পড়ছে, ১৫-৩০ সেকেন্ড লাগতে পারে...")}</p>}
         {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}

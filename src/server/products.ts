@@ -421,7 +421,23 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
       ? await tx.select().from(P).where(and(eq(P.shopId, actor.shopId), inArray(P.code, codes)))
       : [];
     const byCode = new Map(existing.map((p) => [p.code!, p]));
+    // কোড নেই এমন সারি নাম দিয়ে মেলে, যাতে আবার ইমপোর্টে একই প্রোডাক্ট দুইবার না হয়
+    const nameKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+    const noCodeNames = [...new Set(rows.filter((r) => !r.code?.trim() && r.name?.trim()).map((r) => nameKey(r.name!)))];
+    const byName = new Map<string, typeof existing[number]>();
+    if (noCodeNames.length) {
+      const found = await tx
+        .select()
+        .from(P)
+        .where(and(eq(P.shopId, actor.shopId), inArray(sql`lower(regexp_replace(trim(${P.name}), '\s+', ' ', 'g'))`, noCodeNames)))
+        .orderBy(desc(P.active), P.createdAt);
+      for (const p of found) {
+        const k = nameKey(p.name);
+        if (!byName.has(k)) byName.set(k, p);
+      }
+    }
     const seen = new Set<string>();
+    const seenName = new Set<string>();
 
     for (const [i, r] of rows.entries()) {
       const name = r.name?.trim();
@@ -431,15 +447,24 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
         continue;
       }
       if (code && seen.has(code)) {
-        result.errors.push(`সারি ${i + 2}: কোড "${code}" ফাইলে দুইবার আছে, দ্বিতীয়টা বাদ`);
+        result.errors.push(t("সারি {0}: কোড \"{1}\" ফাইলে দুইবার আছে, দ্বিতীয়টা বাদ", i + 2, code));
         result.skipped++;
         continue;
       }
       if (code) seen.add(code);
+      if (!code) {
+        const k = nameKey(name);
+        if (seenName.has(k)) {
+          result.errors.push(t("সারি {0}: \"{1}\" ফাইলে দুইবার আছে, দ্বিতীয়টা বাদ", i + 2, name));
+          result.skipped++;
+          continue;
+        }
+        seenName.add(k);
+      }
       const category = r.category?.trim() || null;
       const attributes = cleanAttrs(r.attributes, keys);
       const searchText = productSearchText({ name, code, category, attributes, searchableKeys: searchable });
-      const old = code ? byCode.get(code) : undefined;
+      const old = code ? byCode.get(code) : byName.get(nameKey(name));
       if (old) {
         const merged = { ...old.attributes, ...attributes };
         const oldCat = cats.find((c) => c.id === old.categoryId)?.name ?? null;
@@ -448,6 +473,7 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
           .update(P)
           .set({
             name,
+            code: old.code ?? code,
             categoryId: category ? catId.get(category) ?? null : old.categoryId,
             unit: r.unit?.trim() || old.unit,
             purchasePrice: r.purchasePrice || old.purchasePrice,
@@ -546,4 +572,17 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
     info: keys.map((k) => r.attributes[k]).filter(Boolean).join(" · "),
     s: r.searchText,
   }));
+}
+
+// ইমপোর্টের আগে দেখানো: ফাইলের কতগুলো প্রোডাক্ট আগে থেকেই আছে (কোড, কোড না থাকলে নাম দিয়ে)
+export async function previewProductImport(shopId: string, rows: { name?: string; code?: string | null }[]) {
+  const codes = [...new Set(rows.map((r) => r.code?.trim()).filter(Boolean) as string[])];
+  const names = [...new Set(rows.filter((r) => !r.code?.trim() && r.name?.trim()).map((r) => r.name!.trim().toLowerCase().replace(/\s+/g, " ")))];
+  const [byCode, byName] = await Promise.all([
+    codes.length ? db.select({ code: P.code }).from(P).where(and(eq(P.shopId, shopId), inArray(P.code, codes))) : [],
+    names.length
+      ? db.select({ name: sql<string>`lower(regexp_replace(trim(${P.name}), '\s+', ' ', 'g'))` }).from(P).where(and(eq(P.shopId, shopId), inArray(sql`lower(regexp_replace(trim(${P.name}), '\s+', ' ', 'g'))`, names)))
+      : [],
+  ]);
+  return { existing: new Set(byCode.map((r) => r.code)).size + new Set(byName.map((r) => r.name)).size };
 }

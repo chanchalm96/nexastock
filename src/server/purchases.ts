@@ -8,6 +8,7 @@ import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import type { Actor } from "./types";
+import { checkOrderForEntry, refreshOrder } from "./orders";
 
 const PU = schema.purchases;
 
@@ -20,6 +21,7 @@ export type PurchaseInput = {
   discount?: number;
   payments: { method: string; amount: number }[];
   note?: string | null;
+  purchaseOrderId?: string | null; // পারচেজ অর্ডার থেকে এলে; payments-এ method "advance" দিলে অগ্রিম থেকে কাটে
 };
 
 // নতুন গড় কেনা দাম (weighted average)। মাইনাস স্টক থাকলে শূন্য ধরা হয়।
@@ -58,6 +60,9 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
       .from(schema.parties)
       .where(and(eq(schema.parties.id, input.partyId), eq(schema.parties.shopId, actor.shopId)));
     if (!party) throw new ActionError(t("সাপ্লায়ার পাওয়া যায়নি"));
+    const advanceUsed = input.payments.filter((p) => p.method === "advance").reduce((a, p) => a + Math.max(0, Math.round(p.amount || 0)), 0);
+    if (advanceUsed && !input.purchaseOrderId) throw new ActionError(t("অগ্রিম শুধু অর্ডার থেকে কাটা যায়"));
+    const order = input.purchaseOrderId ? await checkOrderForEntry(tx, actor, { orderId: input.purchaseOrderId, kind: "purchase", partyId: party.id, advance: advanceUsed }) : null;
 
     const ids = [...new Set(items.map((i) => i.productId))];
     const prods = await tx
@@ -82,6 +87,8 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
         total,
         paid: given,
         due,
+        purchaseOrderId: order?.id ?? null,
+        advanceUsed,
         note: input.note?.trim() || null,
         clientKey: input.clientKey,
         createdBy: actor.userId,
@@ -121,12 +128,18 @@ export async function createPurchase(actor: Actor, input: PurchaseInput) {
     }
 
     for (const p of input.payments) {
+      if (p.method === "advance") continue;
       const amount = Math.max(0, Math.round(p.amount || 0));
       await postCash(tx, actor, { date, method: p.method || "cash", direction: "out", amount, kind: "purchase", refId: pur.id, partyId: party.id });
     }
     if (due > 0) {
       await postLedger(tx, actor, { partyId: party.id, date, kind: "purchase", amount: -due, refId: pur.id, note: `কেনা #${billNo}` });
     }
+    // সাপ্লায়ারকে দেওয়া অগ্রিম কাটা: অগ্রিমের সময় খাতায় + হয়েছিল, এখন - করে মেলানো
+    if (advanceUsed) {
+      await postLedger(tx, actor, { partyId: party.id, date, kind: "advance_used", amount: -advanceUsed, refId: pur.id, note: `কেনা #${billNo}-এ অগ্রিম কাটা` });
+    }
+    if (order) await refreshOrder(tx, actor.shopId, order.id);
     return pur;
   }));
 }
@@ -181,7 +194,11 @@ export async function voidPurchase(actor: Actor, purchaseId: string) {
     if (pur.due > 0) {
       await postLedger(tx, actor, { partyId: pur.partyId, date, kind: "purchase", amount: pur.due, refId: pur.id, note });
     }
+    if (pur.advanceUsed > 0) {
+      await postLedger(tx, actor, { partyId: pur.partyId, date, kind: "advance_used", amount: pur.advanceUsed, refId: pur.id, note: `${note}, অগ্রিম আবার জমায়` });
+    }
     await tx.update(PU).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(PU.id, pur.id));
+    if (pur.purchaseOrderId) await refreshOrder(tx, actor.shopId, pur.purchaseOrderId);
   });
 }
 

@@ -22,6 +22,10 @@ export const TABLE_REPORTS = {
   bank: "ব্যাংক লেনদেন রিপোর্ট",
   cash_adjust: "ক্যাশ সমন্বয় রিপোর্ট",
   balance_sheet: "ব্যালান্স শিট",
+  sales_orders: "সেলস অর্ডার রিপোর্ট",
+  purchase_orders: "পারচেজ অর্ডার রিপোর্ট",
+  sales_order_diff: "সেলস অর্ডারের পার্থক্য",
+  purchase_order_diff: "পারচেজ অর্ডারের পার্থক্য",
   items: "প্রোডাক্ট অনুযায়ী বিক্রি",
   customers: "কাস্টমার অনুযায়ী বিক্রি",
   sellers: "বিক্রেতা অনুযায়ী বিক্রি",
@@ -171,6 +175,70 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
         ],
         rows,
         total: ["মোট", "", "", "", tin, tout],
+      };
+    }
+    case "sales_orders":
+    case "purchase_orders": {
+      const O = schema.orders;
+      const k = kind === "sales_orders" ? "sale" : "purchase";
+      const data = await db
+        .select({
+          id: O.id, no: O.orderNo, date: O.date, due: O.dueDate, status: O.status,
+          name: sql<string>`coalesce(${schema.parties.name}, nullif(${O.customerName}, ''), '—')`,
+          total: O.total, advance: O.advance,
+          done: sql<number>`coalesce((select sum(${schema.orderItems.doneQty} * ${schema.orderItems.price} - case when ${schema.orderItems.qty} > 0 then ${schema.orderItems.discount} * ${schema.orderItems.doneQty} / ${schema.orderItems.qty} else 0 end) from ${schema.orderItems} where ${schema.orderItems.orderId} = ${O.id}), 0)::float8`,
+        })
+        .from(O)
+        .leftJoin(schema.parties, eq(schema.parties.id, O.partyId))
+        .where(and(eq(O.shopId, shopId), eq(O.kind, k), ...range(O.date, from, to)))
+        .orderBy(desc(O.date), desc(O.orderNo))
+        .limit(5000);
+      const STATUS: Record<string, string> = k === "sale"
+        ? { open: "খোলা", partial: "কিছু দেওয়া হয়েছে", done: "সম্পন্ন", cancelled: "বাতিল" }
+        : { open: "খোলা", partial: "কিছু এসেছে", done: "সম্পন্ন", cancelled: "বাতিল" };
+      const rows = data.map((r) => ({
+        cells: [`#${r.no}`, r.date, r.name, r.due ?? "", t(STATUS[r.status]), r.total, Math.round(r.done), r.advance],
+        href: `/orders/${r.id}`,
+      }));
+      return {
+        title,
+        columns: [
+          { label: "অর্ডার", type: "text" }, { label: "তারিখ", type: "date" }, { label: k === "sale" ? "কাস্টমার" : "সাপ্লায়ার", type: "text" },
+          { label: k === "sale" ? "মাল দেওয়ার তারিখ" : "মাল আসার তারিখ", type: "date" }, { label: "অবস্থা", type: "text" },
+          { label: "অর্ডারের টাকা", type: "money" }, { label: k === "sale" ? "দেওয়া মালের দাম" : "আসা মালের দাম", type: "money" }, { label: "অগ্রিম", type: "money" },
+        ],
+        rows,
+        total: ["মোট", "", `${rows.length}`, "", "", sum(rows, 5), sum(rows, 6), sum(rows, 7)],
+      };
+    }
+    case "sales_order_diff":
+    case "purchase_order_diff": {
+      const O = schema.orders;
+      const I = schema.orderItems;
+      const k = kind === "sales_order_diff" ? "sale" : "purchase";
+      const data = await db
+        .select({ id: O.id, no: O.orderNo, date: O.date, status: O.status, name: I.name, qty: I.qty, done: I.doneQty, price: I.price })
+        .from(I)
+        .innerJoin(O, eq(O.id, I.orderId))
+        .where(and(eq(O.shopId, shopId), eq(O.kind, k), ...range(O.date, from, to), sql`${I.qty} <> ${I.doneQty}`))
+        .orderBy(desc(O.date), desc(O.orderNo))
+        .limit(5000);
+      const rows = data.map((r) => {
+        const left = Math.round((r.qty - r.done) * 1000) / 1000;
+        return {
+          cells: [`#${r.no}`, r.date, r.name, r.qty, r.done, left, Math.round(left * r.price), r.status === "cancelled" ? t("বাতিল") : t("বাকি")],
+          href: `/orders/${r.id}`,
+        };
+      });
+      return {
+        title,
+        columns: [
+          { label: "অর্ডার", type: "text" }, { label: "তারিখ", type: "date" }, { label: "প্রোডাক্ট", type: "text" },
+          { label: "চাওয়া হয়েছিল", type: "qty" }, { label: k === "sale" ? "দেওয়া হয়েছে" : "এসেছে", type: "qty" }, { label: "পার্থক্য", type: "qty" },
+          { label: "পার্থক্যের দাম", type: "money" }, { label: "অবস্থা", type: "text" },
+        ],
+        rows,
+        total: ["মোট", "", "", "", "", "", sum(rows, 6), ""],
       };
     }
     case "balance_sheet": {

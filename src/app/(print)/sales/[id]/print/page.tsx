@@ -22,6 +22,7 @@ export default async function PrintSale({ params, searchParams }: { params: Prom
   if (sale.deliveryFee) rows.push([t("ডেলিভারি"), sale.deliveryFee]);
   rows.push([t("সর্বমোট"), sale.total, "bold"]);
   for (const p of s.payments.filter((p) => p.direction === "in")) rows.push([t("জমা ({0})", methodLabel(p.method)), p.amount]);
+  if (sale.advanceUsed) rows.push([t("অগ্রিম থেকে"), sale.advanceUsed]);
   if (sale.due) rows.push([t("বাকি"), sale.due, "bold"]);
   if (s.party && s.party.balance > 0) rows.push([t("মোট পাওনা (আগের সহ)"), s.party.balance]);
 

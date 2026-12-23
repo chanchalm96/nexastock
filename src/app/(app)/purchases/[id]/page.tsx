@@ -53,6 +53,8 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
           {p.pur.discount > 0 && <div className="flex justify-between"><span>{t("ছাড়")}</span><span>-{tk(p.pur.discount)}</span></div>}
           <div className="flex justify-between font-semibold"><span>{t("সর্বমোট")}</span><span>{tk(p.pur.total)}</span></div>
           {p.payments.map((c) => <div key={c.id} className="flex justify-between"><span>{t("দেওয়া (")}{methodLabel(c.method)})</span><span>{tk(c.amount)}</span></div>)}
+          {p.pur.advanceUsed > 0 && <div className="flex justify-between"><span>{t("অর্ডারের অগ্রিম থেকে")}</span><span>{tk(p.pur.advanceUsed)}</span></div>}
+          {p.pur.purchaseOrderId && <div className="flex justify-between"><span>{t("অর্ডার")}</span><a href={`/orders/${p.pur.purchaseOrderId}`} className="text-brand-700 underline">{t("দেখুন")}</a></div>}
           {p.pur.due > 0 && <div className="flex justify-between font-semibold text-red-600"><span>{t("দেনা")}</span><span>{tk(p.pur.due)}</span></div>}
         </div>
         {p.pur.note && <p className="text-sm text-slate-600">{t("নোট:")} {p.pur.note}</p>}

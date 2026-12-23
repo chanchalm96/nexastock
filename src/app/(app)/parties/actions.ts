@@ -38,6 +38,13 @@ export async function recordPaymentAction(input: Parameters<typeof svc.recordPar
   });
 }
 
+export async function previewPartiesAction(rows: { type: svc.PartyImportRow["type"]; name: string; phone?: string | null }[]) {
+  return run(async () => {
+    const c = await actionCtx("purchase");
+    return svc.previewPartyImport(c.shop.id, rows.slice(0, 20000).map((r) => ({ type: r.type, name: r.name, phone: r.phone })));
+  });
+}
+
 export async function importPartiesAction(rows: svc.PartyImportRow[]) {
   return run(async () => {
     const c = await actionCtx("purchase"); // মালিক/ম্যানেজার

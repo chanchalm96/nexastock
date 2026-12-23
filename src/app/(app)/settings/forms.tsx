@@ -1,4 +1,5 @@
 "use client";
+import { FileDrop } from "@/components/file-drop";
 import { parseQty } from "@/lib/format";
 
 import { t, trMap } from "@/lib/i18n";
@@ -238,14 +239,13 @@ export function LogoForm({ logo }: { logo: string | null }) {
         <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white">
           {preview ? <img src={preview} alt={t("লোগো")} className="max-h-20 max-w-20 object-contain" /> : <span className="text-xs text-slate-400">{t("লোগো নেই")}</span>}
         </div>
-        <div className="space-y-2">
-          <input
-            type="file"
+        <div className="min-w-60 flex-1 space-y-2">
+          <FileDrop
+            compact
             accept="image/png,image/jpeg,image/webp"
-            className="block text-sm"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
+            title={t("লোগো এখানে টেনে আনুন")}
+            hint={t("PNG, JPG বা WEBP ছবি")}
+            onFile={async (f) => {
               try {
                 const data = await shrink(f);
                 setPreview(data);

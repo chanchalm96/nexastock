@@ -1,5 +1,6 @@
 "use client";
 
+import { ImagePlus } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useRef, useState } from "react";
 import { moneyInput } from "@/lib/format";
@@ -28,17 +29,34 @@ export function discountText(discount: number | null | undefined, pct: boolean |
 export function ImagePick({ value, onChange, onError }: { value: string | null; onChange: (v: string | null) => void; onError: (e: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  async function take(f: File) {
+    if (!f.type.startsWith("image/")) return onError(t("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
+    setBusy(true);
+    try {
+      onChange(await resizeToDataUrl(f));
+    } catch {
+      onError(t("ছবিটা খোলা যায়নি, আরেকবার চেষ্টা করুন"));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="flex items-center gap-3">
       <button
         type="button"
-        className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400 hover:border-brand-500"
+        className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-xs text-slate-500 hover:border-brand-500 hover:bg-brand-50/40"
         onClick={() => ref.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const f = e.dataTransfer.files?.[0];
+          if (f) take(f);
+        }}
       >
-        {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : busy ? "..." : t("+ ছবি")}
+        {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : busy ? "..." : <><ImagePlus className="h-6 w-6 text-brand-700" aria-hidden />{t("+ ছবি")}</>}
       </button>
       <div className="space-y-1 text-xs text-slate-500">
-        <div>{t("ঐচ্ছিক। ফোনে ছোট করে রাখা হয়।")}</div>
+        <div>{t("ছবি টেনে আনুন বা চাপ দিয়ে বাছুন। ঐচ্ছিক, ফোনে ছোট করে রাখা হয়।")}</div>
         {value && <button type="button" className="text-red-600 underline" onClick={() => onChange(null)}>{t("ছবি সরান")}</button>}
       </div>
       <input
@@ -46,19 +64,10 @@ export function ImagePick({ value, onChange, onError }: { value: string | null; 
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={async (e) => {
+        onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (!f) return;
-          if (!f.type.startsWith("image/")) return onError(t("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
-          setBusy(true);
-          try {
-            onChange(await resizeToDataUrl(f));
-          } catch {
-            onError(t("ছবিটা খোলা যায়নি, আরেকবার চেষ্টা করুন"));
-          } finally {
-            setBusy(false);
-          }
+          if (f) take(f);
         }}
       />
     </div>

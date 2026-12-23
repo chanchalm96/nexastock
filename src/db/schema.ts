@@ -272,6 +272,8 @@ export type LedgerKind =
   | "purchase"
   | "purchase_return"
   | "supplier_payment"
+  | "order_advance" // অর্ডারের অগ্রিম (কাস্টমার দিলে -, সাপ্লায়ারকে দিলে +)
+  | "advance_used" // অগ্রিম বিক্রি/কেনায় কাটা গেল
   | "adjust";
 
 // ---------- বিক্রি ----------
@@ -293,6 +295,8 @@ export const sales = pgTable(
     due: money("due"),
     costTotal: money("cost_total"),
     returnedTotal: money("returned_total"),
+    salesOrderId: uuid("sales_order_id"), // অর্ডার থেকে এলে
+    advanceUsed: money("advance_used"), // অর্ডারের অগ্রিম থেকে কাটা (paid-এর ভেতরে)
     note: text("note"),
     clientKey: uuid("client_key").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -428,6 +432,8 @@ export const purchases = pgTable(
     total: money("total"),
     paid: money("paid"),
     due: money("due"),
+    purchaseOrderId: uuid("purchase_order_id"), // অর্ডার থেকে এলে
+    advanceUsed: money("advance_used"), // সাপ্লায়ারকে দেওয়া অগ্রিম থেকে কাটা (paid-এর ভেতরে)
     note: text("note"),
     clientKey: uuid("client_key").notNull(),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -521,6 +527,7 @@ export type CashKind =
   | "purchase_return"
   | "supplier_payment"
   | "expense"
+  | "order_advance"
   | "adjust";
 
 // বাকি আদায় (কাস্টমার থেকে) ও বাকি শোধ (সাপ্লায়ারকে)
@@ -594,3 +601,60 @@ export const subscriptionPayments = pgTable("subscription_payments", {
   recordedByAdmin: uuid("recorded_by_admin").references(() => superAdmins.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
+
+// ---------- সেলস অর্ডার আর পারচেজ অর্ডার ----------
+// অর্ডারে স্টক বা হিসাব বদলায় না (শুধু অগ্রিম টাকা)। মাল দিলে/পেলে বিক্রি বা কেনা হয়, তখন done_qty বাড়ে।
+
+export type OrderKind = "sale" | "purchase";
+export type OrderStatus = "open" | "partial" | "done" | "cancelled";
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<OrderKind>().notNull(),
+    orderNo: integer("order_no").notNull(),
+    date: date("date").notNull(),
+    dueDate: date("due_date"), // কবে মাল দেওয়া/পাওয়ার কথা
+    partyId: uuid("party_id").references(() => parties.id, { onDelete: "set null" }),
+    customerName: text("customer_name"),
+    subtotal: money("subtotal"),
+    discount: money("discount"),
+    deliveryFee: money("delivery_fee"),
+    total: money("total"),
+    advance: money("advance"), // অগ্রিম নেওয়া/দেওয়া
+    advanceMethod: text("advance_method"),
+    advanceUsed: money("advance_used"), // বিক্রি/কেনায় কাটা
+    advanceRefunded: money("advance_refunded"), // বাতিলের সময় ফেরত
+    status: text("status").$type<OrderStatus>().notNull().default("open"),
+    note: text("note"),
+    clientKey: uuid("client_key").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("orders_shop_kind_no").on(t.shopId, t.kind, t.orderNo),
+    uniqueIndex("orders_shop_client_key").on(t.shopId, t.clientKey),
+    index("orders_shop_kind_date").on(t.shopId, t.kind, t.date),
+  ],
+);
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    unit: text("unit"),
+    qty: qty("qty").notNull(),
+    doneQty: qty("done_qty").notNull().default(0), // দেওয়া/পাওয়া হয়েছে
+    price: money("price"),
+    discount: money("discount"),
+    total: money("total"),
+  },
+  (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_shop_product").on(t.shopId, t.productId)],
+);

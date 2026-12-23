@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importParties, listParties } from "@/server/parties";
+import { importParties, listParties, previewPartyImport } from "@/server/parties";
 import { newShop } from "./helpers";
 
 test("Excel থেকে কাস্টমার/সাপ্লায়ার, আগের বাকিসহ", async () => {
@@ -46,4 +46,20 @@ test("কাস্টমারের ইমেইল আর ক্যাটা�
   assert.equal(r.created, 2);
   assert.equal(r.errors.length, 1);
   assert.deepEqual(await partyCategories(other.actor.shopId), ["খুচরা"]);
+});
+
+test("HishabPati-র ফাইল আবার দিলে দুইবার হয় না, Cash Sale বাদ", async () => {
+  const { actor } = await newShop();
+  const rows = [
+    { type: "customer" as const, name: "Cash Sale" },
+    { type: "customer" as const, name: "Global Auto", amount: 120000 },
+    { type: "supplier" as const, name: "Global Auto", amount: 50000 },
+    { type: "customer" as const, name: "global  auto" },
+  ];
+  const r = await importParties(actor, rows);
+  assert.deepEqual([r.created, r.skipped], [2, 2]);
+  const again = await importParties(actor, rows);
+  assert.equal(again.created, 0);
+  const pre = await previewPartyImport(actor.shopId, rows.slice(1));
+  assert.equal(pre.existing, 3);
 });

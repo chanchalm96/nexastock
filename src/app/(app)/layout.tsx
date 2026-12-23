@@ -13,6 +13,7 @@ const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/sales/new", label: "নতুন বিক্রি", icon: "sale", need: "sell", group: "ব্যবসা" },
   { href: "/sales", label: "বিক্রির তালিকা", icon: "sales", need: "sell", group: "ব্যবসা" },
   { href: "/quotations", label: "কোটেশন", icon: "quote", need: "sell", group: "ব্যবসা" },
+  { href: "/orders", label: "অর্ডার", icon: "order", need: "sell", group: "ব্যবসা" },
   { href: "/returns", label: "বিক্রি ফেরত", icon: "returns", need: "sell", group: "ব্যবসা" },
   { href: "/purchases", label: "কেনা", icon: "purchase", need: "purchase", group: "ব্যবসা" },
   { href: "/products", label: "প্রোডাক্ট ও স্টক", icon: "products", need: "viewProducts", group: "ব্যবসা" },

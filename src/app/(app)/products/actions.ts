@@ -35,6 +35,13 @@ export async function setActiveAction(id: string, active: boolean) {
   });
 }
 
+export async function previewImportAction(rows: { name?: string; code?: string | null }[]) {
+  return run(async () => {
+    const c = await actionCtx("editProducts");
+    return svc.previewProductImport(c.shop.id, rows.slice(0, 20000).map((r) => ({ name: r.name, code: r.code })));
+  });
+}
+
 export async function importAction(rows: ImportRow[]) {
   return run(async () => {
     const c = await actionCtx("editProducts");

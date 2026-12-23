@@ -77,6 +77,8 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           {sale.deliveryFee > 0 && <Row l={t("ডেলিভারি")}>{tk(sale.deliveryFee)}</Row>}
           <div className="flex justify-between border-t border-slate-200 pt-1 text-base font-semibold"><span>{t("সর্বমোট")}</span><span>{tk(sale.total)}</span></div>
           {s.payments.filter((p) => p.direction === "in").map((p) => <Row key={p.id} l={t("জমা ({0})", methodLabel(p.method))}>{tk(p.amount)}</Row>)}
+          {sale.advanceUsed > 0 && <Row l={t("অর্ডারের অগ্রিম থেকে")}>{tk(sale.advanceUsed)}</Row>}
+          {sale.salesOrderId && <Row l={t("অর্ডার")}><Link href={`/orders/${sale.salesOrderId}`} className="text-brand-700 underline">{t("দেখুন")}</Link></Row>}
           {sale.due > 0 && <Row l={t("বাকি")}><span className="font-semibold text-amber-700">{tk(sale.due)}</span></Row>}
           {sale.returnedTotal > 0 && <Row l={t("ফেরত মাল")}>{tk(sale.returnedTotal)}</Row>}
           {showCost && <Row l={t("লাভ (ছাড় বাদে)")}>{tk(sale.total - sale.deliveryFee - sale.costTotal)}</Row>}

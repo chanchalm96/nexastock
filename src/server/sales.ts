@@ -8,6 +8,7 @@ import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import { markConverted } from "./quotations";
+import { checkOrderForEntry, refreshOrder } from "./orders";
 import type { Actor } from "./types";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 
@@ -24,9 +25,13 @@ export type SaleInput = {
   payments: { method: string; amount: number }[];
   note?: string | null;
   quotationId?: string | null; // কোটেশন থেকে এলে
+  salesOrderId?: string | null; // সেলস অর্ডার থেকে এলে; payments-এ method "advance" দিলে অগ্রিম থেকে কাটে
 };
 
 export { computeSale, lineTotal, type SaleTotals } from "@/lib/sale-math";
+
+// কোন পেমেন্ট থেকে আগে ফেরত দেওয়া হবে: নগদ, তারপর অন্য মাধ্যম, অগ্রিম শেষে
+const rank = (m: string) => (m === "cash" ? 0 : m === "advance" ? 2 : 1);
 
 export async function createSale(actor: Actor, input: SaleInput) {
   if (!isUuid(input.clientKey)) throw new ActionError(tr("ফর্মটা আবার খুলুন"));
@@ -56,6 +61,9 @@ export async function createSale(actor: Actor, input: SaleInput) {
       partyId = p.id;
     }
     if (t.due > 0 && !partyId) throw new ActionError(tr("বাকিতে বিক্রি করতে কাস্টমার বেছে নিন"));
+    const advAsked = input.payments.filter((p) => p.method === "advance").reduce((a, p) => a + Math.max(0, Math.round(p.amount || 0)), 0);
+    if (advAsked && !input.salesOrderId) throw new ActionError(tr("অগ্রিম শুধু অর্ডার থেকে কাটা যায়"));
+    const order = input.salesOrderId ? await checkOrderForEntry(tx, actor, { orderId: input.salesOrderId, kind: "sale", partyId, advance: advAsked }) : null;
 
     const ids = [...new Set(items.map((i) => i.productId))];
     const prods = await tx
@@ -67,6 +75,18 @@ export async function createSale(actor: Actor, input: SaleInput) {
     if (byId.size !== ids.length) throw new ActionError(tr("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন"));
 
     const costTotal = items.reduce((s, i) => s + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
+    // বেশি টাকা দিলে আগে নগদ থেকে ফেরত, অগ্রিম থেকে শেষে
+    let excess = t.change;
+    const pays = input.payments
+      .map((p) => ({ method: p.method || "cash", amount: Math.max(0, Math.round(p.amount || 0)) }))
+      .filter((p) => p.amount > 0)
+      .sort((a, b) => rank(a.method) - rank(b.method))
+      .map((p) => {
+        const cut = Math.min(excess, p.amount);
+        excess -= cut;
+        return { ...p, amount: p.amount - cut };
+      });
+    const advanceUsed = pays.filter((p) => p.method === "advance").reduce((a, p) => a + p.amount, 0);
     const invoiceNo = await nextNumber(tx, actor.shopId, "invoice");
     const [sale] = await tx
       .insert(S)
@@ -83,6 +103,8 @@ export async function createSale(actor: Actor, input: SaleInput) {
         paid: t.paid,
         due: t.due,
         costTotal,
+        salesOrderId: order?.id ?? null,
+        advanceUsed,
         note: input.note?.trim() || null,
         clientKey: input.clientKey,
         createdBy: actor.userId,
@@ -113,22 +135,20 @@ export async function createSale(actor: Actor, input: SaleInput) {
       await changeStock(tx, actor, { productId: p.id, qty: -i.qty, kind: "sale", refId: sale.id, unitCost: p.avgCost });
     }
 
-    // পেমেন্ট: বেশি টাকা দিলে (ফেরত দিতে হবে) সেটা আগে ক্যাশ থেকে বাদ
-    let excess = t.change;
-    const pays = input.payments
-      .map((p) => ({ method: p.method || "cash", amount: Math.max(0, Math.round(p.amount || 0)) }))
-      .filter((p) => p.amount > 0)
-      .sort((a, b) => (a.method === "cash" ? -1 : 0) - (b.method === "cash" ? -1 : 0));
     for (const p of pays) {
-      const cut = Math.min(excess, p.amount);
-      excess -= cut;
-      await postCash(tx, actor, { date, method: p.method, direction: "in", amount: p.amount - cut, kind: "sale", refId: sale.id, partyId });
+      if (p.method === "advance") continue;
+      await postCash(tx, actor, { date, method: p.method, direction: "in", amount: p.amount, kind: "sale", refId: sale.id, partyId });
+    }
+    // অর্ডারের অগ্রিম কাটা: অগ্রিম নেওয়ার সময় খাতায় - হয়েছিল, এখন + করে মেলানো
+    if (advanceUsed && partyId) {
+      await postLedger(tx, actor, { partyId, date, kind: "advance_used", amount: advanceUsed, refId: sale.id, note: `বিক্রি #${invoiceNo}-এ অগ্রিম কাটা` });
     }
 
     if (partyId && t.due > 0) {
       await postLedger(tx, actor, { partyId, date, kind: "sale", amount: t.due, refId: sale.id, note: `বিক্রি #${invoiceNo}` });
     }
     if (input.quotationId) await markConverted(tx, actor.shopId, input.quotationId, sale.id);
+    if (order) await refreshOrder(tx, actor.shopId, order.id);
     return { sale, change: t.change, duplicate: false };
   }));
 }
@@ -166,7 +186,12 @@ export async function voidSale(actor: Actor, saleId: string) {
     if (sale.partyId && sale.due > 0) {
       await postLedger(tx, actor, { partyId: sale.partyId, date, kind: "sale", amount: -sale.due, refId: sale.id, note: `বিক্রি #${sale.invoiceNo} বাতিল` });
     }
+    // অগ্রিম থেকে কাটা থাকলে সেটা আবার কাস্টমারের জমায় ফেরে
+    if (sale.partyId && sale.advanceUsed > 0) {
+      await postLedger(tx, actor, { partyId: sale.partyId, date, kind: "advance_used", amount: -sale.advanceUsed, refId: sale.id, note: `বিক্রি #${sale.invoiceNo} বাতিল, অগ্রিম ফেরত জমায়` });
+    }
     await tx.update(S).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(S.id, sale.id));
+    if (sale.salesOrderId) await refreshOrder(tx, actor.shopId, sale.salesOrderId);
   });
 }
 

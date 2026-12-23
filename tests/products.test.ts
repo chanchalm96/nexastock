@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createProduct, listProducts, adjustStock, importProducts, updateProduct, addField, getProduct, stockHistory } from "@/server/products";
+import { createProduct, listProducts, adjustStock, importProducts, updateProduct, addField, getProduct, stockHistory, previewProductImport } from "@/server/products";
 import { newShop } from "./helpers";
 
 test("প্রোডাক্ট বানানো, বাড়তি ঘরে সার্চ, স্টক ঠিক করা", async () => {
@@ -87,4 +87,22 @@ test("প্রোডাক্টের ছাড়, বন্ধ অবস্�
   await assert.rejects(setProductImage(actor, a.id, "data:text/html;base64,AAAA"), /PNG/);
   await setProductImage(actor, a.id, null);
   assert.equal(await getProductImage(actor.shopId, a.id), null);
+});
+
+test("কোড ছাড়া প্রোডাক্ট নাম দিয়ে মেলে, আবার ইমপোর্টে দুইবার হয় না", async () => {
+  const { actor } = await newShop();
+  const rows = [
+    { name: "Clutch Plate FZ", purchasePrice: 30050, salePrice: 45000, stock: 2.5 },
+    { name: "Brake Shoe", code: "B1", salePrice: 0 },
+    { name: "clutch  plate fz", salePrice: 1 },
+  ];
+  const r1 = await importProducts(actor, rows);
+  assert.deepEqual([r1.created, r1.updated, r1.skipped], [2, 0, 1]);
+  assert.equal((await previewProductImport(actor.shopId, rows)).existing, 2);
+  const r2 = await importProducts(actor, [{ name: "Clutch Plate FZ", salePrice: 46000, stock: 99 }]);
+  assert.deepEqual([r2.created, r2.updated], [0, 1]);
+  const l = await listProducts(actor.shopId, { q: "clutch" });
+  assert.equal(l.rows.length, 1);
+  assert.equal(l.rows[0].salePrice, 46000);
+  assert.equal(l.rows[0].stock, 2.5);
 });

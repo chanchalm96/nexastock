@@ -9,7 +9,7 @@ import { PageBody, PageHeader, Stat } from "@/components/page";
 import { DateFilter, readRange } from "@/components/date-filter";
 import { PrintButton } from "@/components/print-button";
 import {
-  ArrowLeftRight, BadgePercent, Banknote, Boxes, CalendarDays, ChevronRight, Landmark, PieChart, Receipt, Scale,
+  ArrowLeftRight, BadgePercent, ClipboardCheck, ClipboardList, Banknote, Boxes, CalendarDays, ChevronRight, Landmark, PieChart, Receipt, Scale,
   ShoppingCart, Smartphone, TrendingUp, UserRound, Users, Wallet, WalletCards, PackageSearch, type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +25,15 @@ const GROUPS: { title: string; items: { key: string; icon: LucideIcon; desc: str
       { key: "profit", icon: TrendingUp, desc: "বিক্রি, কেনা দাম, খরচ আর নিট লাভ" },
       { key: "sale_profit", icon: BadgePercent, desc: "প্রতিটা বিক্রিতে কত লাভ হলো" },
       { key: "daybook", icon: CalendarDays, desc: "একদিনের সব লেনদেন এক পাতায়", href: "/daybook" },
+    ],
+  },
+  {
+    title: "অর্ডার",
+    items: [
+      { key: "sales_orders", icon: ClipboardList, desc: "কাস্টমারের অর্ডার আর কত দেওয়া হলো" },
+      { key: "purchase_orders", icon: ClipboardCheck, desc: "সাপ্লায়ারকে দেওয়া অর্ডার আর কত এলো" },
+      { key: "sales_order_diff", icon: Scale, desc: "অর্ডারে যা চাওয়া আর যা দেওয়া হলো তার তফাত" },
+      { key: "purchase_order_diff", icon: Scale, desc: "অর্ডারে যা চাওয়া আর যা এলো তার তফাত" },
     ],
   },
   {

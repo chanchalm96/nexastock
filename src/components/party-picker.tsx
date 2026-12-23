@@ -13,12 +13,15 @@ export function balanceText(b: number) {
   return tr("বাকি নেই");
 }
 
-export function PartyPicker({ type, value, onChange, placeholder }: {
+export function PartyPicker({ type, value, onChange, placeholder, emptyChip, attention }: {
   type: "customer" | "supplier";
   value: PickedParty | null;
   onChange: (p: PickedParty | null) => void;
   placeholder?: string;
+  emptyChip?: string; // কাউকে না বাছলে যা দেখায়, যেমন "নগদ বিক্রি"
+  attention?: boolean; // কাস্টমার বাছা দরকার (যেমন বাকিতে বিক্রি)
 }) {
+  const [searching, setSearching] = useState(false);
   const [q, setQ] = useState("");
   const [items, setItems] = useState<PickedParty[]>([]);
   const [open, setOpen] = useState(false);
@@ -45,7 +48,13 @@ export function PartyPicker({ type, value, onChange, placeholder }: {
           <div className="font-medium">{value.name}</div>
           <div className="text-xs text-slate-600">{[value.phone, balanceText(value.balance)].filter(Boolean).join(" · ")}</div>
         </div>
-        <button type="button" className="text-sm text-slate-500 underline" onClick={() => onChange(null)}>{tr("বদলান")}</button>
+        {emptyChip ? (
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-sm text-slate-600 hover:bg-white" onClick={() => onChange(null)} title={tr("কাস্টমার সরিয়ে {0}", emptyChip)}>
+            <span aria-hidden>✕</span> {emptyChip}
+          </button>
+        ) : (
+          <button type="button" className="text-sm text-slate-500 underline" onClick={() => onChange(null)}>{tr("বদলান")}</button>
+        )}
       </div>
     );
   }
@@ -70,6 +79,7 @@ export function PartyPicker({ type, value, onChange, placeholder }: {
               if (!r.ok) return setError(r.error);
               onChange(r.data);
               setAdding(false);
+              setSearching(false);
               setQ("");
             }}
           >
@@ -81,14 +91,42 @@ export function PartyPicker({ type, value, onChange, placeholder }: {
     );
   }
 
+  if (emptyChip && !searching) {
+    return (
+      <button
+        type="button"
+        className={`input flex w-full items-center gap-2 text-left ${attention ? "border-amber-500 ring-2 ring-amber-200" : ""}`}
+        onClick={() => {
+          setSearching(true);
+          setOpen(true);
+        }}
+      >
+        <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-sm font-medium text-ink-900">{emptyChip}</span>
+        <span className="truncate text-sm text-slate-500">{tr("কাস্টমার লাগলে চাপ দিয়ে খুঁজুন")}</span>
+      </button>
+    );
+  }
+
   return (
     <div className="relative">
       <input
-        className="input"
+        className={`input ${attention ? "border-amber-500 ring-2 ring-amber-200" : ""}`}
         value={q}
+        autoFocus={!!emptyChip}
         onChange={(e) => setQ(e.target.value)}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() =>
+          setTimeout(() => {
+            setOpen(false);
+            if (emptyChip && !q) setSearching(false);
+          }, 150)
+        }
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && emptyChip) {
+            setQ("");
+            setSearching(false);
+          }
+        }}
         placeholder={placeholder ?? tr("{0} খুঁজুন (নাম বা ফোন)", label)}
       />
       {open && (
@@ -102,6 +140,7 @@ export function PartyPicker({ type, value, onChange, placeholder }: {
                 onChange(p);
                 setQ("");
                 setOpen(false);
+                setSearching(false);
               }}
               className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"
             >

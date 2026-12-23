@@ -1,4 +1,4 @@
-import { FileText,
+import { FileText, ClipboardList,
   BarChart3, BookOpen, CalendarDays, CreditCard, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt,
   ReceiptText, Settings, ShieldCheck, ShoppingCart, Star, Store, Undo2, UserCircle, Users, Wallet, Banknote,
 } from "lucide-react";
@@ -10,6 +10,7 @@ export const ICONS = {
   sales: ReceiptText,
   returns: Undo2,
   quote: FileText,
+  order: ClipboardList,
   purchase: ShoppingCart,
   products: Package,
   parties: Users,

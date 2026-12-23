@@ -15,8 +15,6 @@ import { addDays, dateText, monthStart, qtyText, tk, toBn, todayDhaka } from "@/
 import { methodLabel } from "@/lib/business-types";
 import { Kpi, Panel } from "@/components/kpi";
 import { BarChart, Legend } from "@/components/charts";
-import { MoneyPrivacy } from "@/components/money-privacy";
-import { LangToggle, ThemeToggle } from "@/components/prefs";
 
 const DAYS = trArr(["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"]);
 const FULL_DAYS = trArr(["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"]);
@@ -53,15 +51,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   ].filter(Boolean) as { href: string; label: string; icon: typeof Receipt; primary?: boolean }[];
 
   const header = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
         <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{greeting()}, {first}</h1>
         <p className="text-sm text-slate-500">{ctx.shop.name} · {dateText(today)}, {FULL_DAYS[new Date(`${today}T00:00:00Z`).getUTCDay()]}</p>
       </div>
-      <div className="flex items-center gap-2">
-        <LangToggle />
-        <ThemeToggle />
-        {full && <MoneyPrivacy />}
+      <div className="flex shrink-0 items-center gap-2">
+        {needCode && (
+          <details className="group relative">
+            <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 [&::-webkit-details-marker]:hidden" aria-label={tr("রিকভারি কোড নেই")} title={tr("রিকভারি কোড নেই")}>
+              <AlertTriangle className="h-6 w-6" />
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 shadow-lg">
+              {tr("পাসওয়ার্ড ভুলে গেলে নিজে ফেরত পেতে একটা রিকভারি কোড বানিয়ে লিখে রাখুন।")} <Link href="/account" className="font-medium underline">{tr("এখনই বানান")}</Link>
+            </div>
+          </details>
+        )}
         {actions.map((a) => (
           <Link key={a.href} href={a.href} className={`hidden h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium sm:inline-flex ${a.primary ? "bg-brand-600 text-ink-900 hover:bg-brand-400" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
             <a.icon className="h-4 w-4" />{a.label}
@@ -93,12 +98,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       )}
       {sp.denied && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{tr("ওই পেজ দেখার অনুমতি আপনার নেই।")}</p>}
-      {needCode && (
-        <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{tr("পাসওয়ার্ড ভুলে গেলে নিজে ফেরত পেতে একটা রিকভারি কোড বানিয়ে লিখে রাখুন।")} <Link href="/account" className="font-medium underline">{tr("এখনই বানান")}</Link></span>
-        </p>
-      )}
     </>
   );
 

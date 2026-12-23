@@ -54,7 +54,7 @@ export function AlertsBell({ items, storeKey, align = "right" }: { items: BellIt
         {unread > 0 && <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">{unread}</span>}
       </button>
       {open && (
-        <div className={`absolute z-50 mt-1 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-(--nx-surface) shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+        <div className={`z-50 overflow-hidden rounded-xl border border-slate-200 bg-(--nx-surface) shadow-xl ${align === "right" ? "fixed inset-x-3 top-[3.75rem] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-1 sm:w-80" : "absolute left-0 mt-1 w-72"}`}>
           <div className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-900">{t("খবর")}</div>
           {items.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-slate-500">{t("এখন নতুন কিছু নেই।")}</p>

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 const KEY = "nx:hide-money";
 
 // কাস্টমারের সামনে টাকার অংক ঝাপসা করার বোতাম (এই ফোন/কম্পিউটারে মনে থাকে)
-export function MoneyPrivacy() {
+export function MoneyPrivacy({ className = "" }: { className?: string }) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
     const h = localStorage.getItem(KEY) === "1";
@@ -24,7 +24,7 @@ export function MoneyPrivacy() {
     <button
       type="button"
       onClick={flip}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 ${className}`}
       aria-label={hidden ? t("টাকার অংক দেখান") : t("টাকার অংক লুকান")}
       title={hidden ? t("টাকার অংক দেখান") : t("টাকার অংক লুকান")}
     >

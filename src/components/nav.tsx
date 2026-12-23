@@ -7,7 +7,8 @@ import { t } from "@/lib/i18n";
 import { toBn } from "@/lib/format";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { MoneyPrivacy } from "./money-privacy";
 import { Icon, type IconName } from "./icons";
 import { LangToggle, ThemeToggle } from "./prefs";
 import { AlertsBell, type BellItem } from "./alerts-bell";
@@ -34,6 +35,16 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [prof, setProf] = useState(false);
+  const profBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!prof) return;
+    const close = (e: MouseEvent) => {
+      if (profBox.current && !profBox.current.contains(e.target as Node)) setProf(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [prof]);
   const groups = [...new Set(items.map((i) => i.group ?? ""))];
 
   const list = (
@@ -93,12 +104,35 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   const footer = (
     <div className="flex items-center gap-2 border-t border-slate-200 p-3">
       <form action={logout} className="flex-1">
-        <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
+        <button className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-2 py-2 text-left text-sm text-slate-600 hover:bg-slate-100">
           <Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}
         </button>
       </form>
       <LangToggle className="h-9" />
       <ThemeToggle className="h-9 w-9" />
+      <MoneyPrivacy className="h-9 w-9" />
+    </div>
+  );
+
+  // ফোনে দোকানের নামে চাপলে: ভাষা, আলো/অন্ধকার, টাকা লুকানো, অ্যাকাউন্ট, লগআউট
+  const profileMenu = (
+    <div className="fixed inset-x-3 top-[3.75rem] z-50 overflow-hidden rounded-xl border border-slate-200 bg-(--nx-surface) shadow-xl sm:inset-x-auto sm:right-3 sm:w-72">
+      <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+        {avatar("h-10 w-10", "text-base")}
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
+          <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
+        </div>
+      </div>
+      <div className="divide-y divide-slate-100 text-sm text-slate-700">
+        <div className="flex items-center justify-between px-4 py-2.5">{t("ভাষা")}<LangToggle className="h-9" /></div>
+        <div className="flex items-center justify-between px-4 py-2.5">{t("আলো / অন্ধকার")}<ThemeToggle className="h-9 w-9" /></div>
+        <div className="flex items-center justify-between px-4 py-2.5">{t("টাকার অংক লুকান")}<MoneyPrivacy className="h-9 w-9" /></div>
+        <Link href="/account" onClick={() => setProf(false)} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"><Icon name="account" className="h-[18px] w-[18px]" />{t("আমার অ্যাকাউন্ট")}</Link>
+        <form action={logout}>
+          <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"><Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}</button>
+        </form>
+      </div>
     </div>
   );
 
@@ -125,10 +159,13 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
         </button>
         <Link href="/" className="flex shrink-0 items-center"><Logo className="h-6" /></Link>
         <div className="ml-auto shrink-0"><AlertsBell items={alerts} storeKey={alertsKey} /></div>
-        <button onClick={() => setOpen(true)} className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left">
+        <div ref={profBox} className="flex min-w-0">
+        <button onClick={() => setProf((v) => !v)} className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left" aria-label={t("প্রোফাইল")} aria-expanded={prof}>
           <span className="hidden min-w-0 truncate text-sm font-medium text-slate-700 min-[380px]:inline">{shopName}</span>
           <span className="flex shrink-0">{avatar("h-8 w-8", "text-sm")}</span>
         </button>
+        {prof && profileMenu}
+        </div>
       </div>
 
       {/* মোবাইলে নিচের বার */}

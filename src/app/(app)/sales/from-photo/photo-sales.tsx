@@ -15,6 +15,7 @@ type Row = {
   key: string;
   text: string;
   en: string;
+  raw?: string; // খাতায় যেভাবে লেখা (চিহ্নসহ)
   include: boolean;
   qty: string;
   amount: string;
@@ -93,6 +94,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           key: uuid(),
           text: l.text,
           en: l.en,
+          raw: l.raw,
           include: true,
           qty: String(l.qty),
           amount: moneyInput(l.amount),
@@ -231,6 +233,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                   <input type="checkbox" className="mt-2" checked={r.include} onChange={(e) => setRow(i, { include: e.target.checked })} aria-label={t("এই লাইন নিন")} />
                   <div className="min-w-0 pt-1">
                     <div className="font-medium">{r.text}</div>
+                    {r.raw && <div className="text-xs text-slate-500">{t("খাতায়:")} {r.raw}</div>}
                     {r.en && r.en !== r.text && <div className="text-xs text-slate-500">{r.en}</div>}
                   </div>
                   <div className="min-w-0 space-y-1">

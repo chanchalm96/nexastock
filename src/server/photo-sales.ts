@@ -7,7 +7,7 @@ import { todayDhaka } from "@/lib/format";
 // খাতার ছবি থেকে বিক্রির লাইন: Gemini ছবি পড়ে, আমরা দোকানের প্রোডাক্টের সাথে মেলাই।
 // কিছুই সেভ হয় না; মালিক দেখে ঠিক করার পর বিক্রির পাতায় নিয়ে সেভ করে।
 
-export type ReadLine = { text: string; en: string; qty: number; amount: number };
+export type ReadLine = { text: string; en: string; qty: number; amount: number; raw?: string }; // raw = খাতায় যেভাবে লেখা (চিহ্নসহ)
 export type Candidate = { id: string; name: string; code: string | null; unit: string; salePrice: number; wholesalePrice: number | null; stock: number; isService: boolean; score?: number };
 // via: alias = আগে মালিক মিলিয়েছিল, ai = AI কাছের তালিকা থেকে বেছেছে, match = শুধু নাম মিলিয়ে
 export type PhotoLine = ReadLine & { candidates: Candidate[]; via: "alias" | "ai" | "match" | "none" };
@@ -26,15 +26,27 @@ mobil filter, air filter, spark plug, plug cap, chain sprocket kit, drum rubber,
 Each line is one item sold, with its total price (taka) at the right. Read every sold-item line, top to bottom.
 
 Rules:
-- A ditto mark ("ঐ", "〃", "''", "ঐ", or a small hook/“u” like mark) means "same word as the line above in that place". Write the full expanded words, not the mark.
+- Ditto marks: the writer often puts a small two-stroke mark instead of repeating a word from the line above. It can look like
+  "〃", "''", "ঐ", "ㄴ", "u", "v", "৲", "^" or a little hook. It means "the same word(s) as the line above, at that position".
+  Expand it word by word, using the line directly above (which may itself have been expanded, so marks chain down the page).
+  A mark at the start repeats the first word above (usually the bike model, e.g. "MT"). A mark at the end, after the words that
+  changed, repeats the rest of the words above. Example (one item per line):
+    "MT চেইন স্প্রকেট"     -> MT চেইন স্প্রকেট
+    "〃 ACC ক্যাবল"        -> MT ACC ক্যাবল
+    "〃 ক্লাচ প্লেট"        -> MT ক্লাচ প্লেট
+    "〃 ইন্ডু 〃"           -> MT ইন্ডু ক্লাচ প্লেট
+    "〃 মাড গার্ড স্ক্রু"   -> MT মাড গার্ড স্ক্রু
+  Put the expanded words in "text" and "en", never the mark; put the line exactly as written, with each mark as "〃", in "raw".
 - qty: if the line has a count written (e.g. "2টা", "২টা", "2 pcs", "২ পিস", "x2", "2 জোড়া"), use that number; if no count is written, qty is 1.
   Do not take model numbers (FZ V3, R15, 150, 6202) as a count.
 - amount: the number at the right of the line, in taka, as a plain number (convert Bangla digits). It is the line total, not the unit price.
-- text: the item exactly as written (expanded), in its original script.
+- text: the item as written, with ditto marks expanded, in its original script.
+- raw: the item exactly as written on the page, ditto marks shown as "〃".
 - en: the same item written in English letters (transliterate Bangla words, keep model names), for searching a product list.
 - date: the date written at the top of the page as YYYY-MM-DD if readable (day/month/year order, 2-digit years are 20xx), else "".
-- Skip totals, crossed-out lines and anything that is not a sold item.
-Return only JSON: {"date": "...", "lines": [{"text": "...", "en": "...", "qty": 1, "amount": 250}]}`;
+- A line with a line drawn through it (the words and/or the amount struck out) was cancelled: skip it, and do not use it
+  as "the line above" for ditto marks. Also skip totals and anything that is not a sold item.
+Return only JSON: {"date": "...", "lines": [{"text": "...", "raw": "...", "en": "...", "qty": 1, "amount": 250}]}`;
 
 // উত্তর যেন সবসময় এই আকারে আসে
 const READ_SCHEMA = {
@@ -45,7 +57,7 @@ const READ_SCHEMA = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: { text: { type: "STRING" }, en: { type: "STRING" }, qty: { type: "NUMBER" }, amount: { type: "NUMBER" } },
+        properties: { text: { type: "STRING" }, raw: { type: "STRING" }, en: { type: "STRING" }, qty: { type: "NUMBER" }, amount: { type: "NUMBER" } },
         required: ["text", "en", "qty", "amount"],
       },
     },
@@ -104,6 +116,7 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
         en: pick(y, "en", "english", "name_en", "item_en"),
         qty: pick(y, "qty", "quantity", "count", "pcs"),
         amount: pick(y, "amount", "total", "price", "taka", "value"),
+        raw: pick(y, "raw", "written", "original", "as_written"),
       };
       let qty = toNumber(x.qty);
       // AI গোনা না দিলেও লেখায় "২টা"/"2 pcs" থাকলে সেটাই পরিমাণ
@@ -114,6 +127,7 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
         en: String(x.en ?? "").trim().slice(0, 120),
         qty: qty > 0 && qty < 10000 ? qty : 1,
         amount: Math.round(toNumber(x.amount) * 100), // পয়সা
+        ...(x.raw && String(x.raw).trim() && String(x.raw).trim() !== String(x.text ?? "").trim() ? { raw: String(x.raw).trim().slice(0, 120) } : {}),
       };
     })
     .filter((l) => l.text || l.en);

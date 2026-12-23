@@ -81,3 +81,14 @@ test("সার্চে স্টক থাকা মাল আগে, মা�
   assert.equal(m.rank("সু: প্যাকেট AHK")[0].row.id, many.id);
   assert.deepEqual(m.hints(), [{ text: "সু প্যাকেট ahk", name: "AHK Front Spocket FZ" }]);
 });
+
+test("খাতার চিহ্নসহ লেখা (raw) আলাদা থাকে, একই হলে বাদ", async () => {
+  const { cleanRead } = await import("@/server/photo-sales");
+  const r = cleanRead({ date: "", lines: [
+    { text: "MT চেইন স্প্রকেট", raw: "MT চেইন স্প্রকেট", en: "MT chain sprocket", qty: 1, amount: 2250 },
+    { text: "MT ইন্ডু ক্লাচ প্লেট", raw: "〃 ইন্ডু 〃", en: "MT indo clutch plate", qty: 1, amount: 850 },
+  ] });
+  assert.equal(r.lines[0].raw, undefined);
+  assert.equal(r.lines[1].raw, "〃 ইন্ডু 〃");
+  assert.equal(r.lines[1].text, "MT ইন্ডু ক্লাচ প্লেট");
+});

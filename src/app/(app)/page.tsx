@@ -2,7 +2,7 @@ import { t as tr, trArr } from "@/lib/i18n";
 import { SaleTag } from "@/components/icons";
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, BookOpen, Boxes, CalendarRange, HandCoins, PackageX,
+  ArrowDownLeft, ArrowUpRight, Banknote, BookOpen, Boxes, CalendarRange, HandCoins, PackageX,
   Plus, Receipt, ShoppingCart, TrendingUp, Wallet,
 } from "lucide-react";
 import { hasRecoveryCode } from "@/server/recovery";
@@ -11,6 +11,7 @@ import { can } from "@/lib/permissions";
 import { salesSummary } from "@/server/reports";
 import { periodSummary, shopDashboard } from "@/server/dashboard";
 import { DateInput } from "@/components/date-input";
+import { RecoveryHint } from "@/components/recovery-hint";
 import { addDays, dateText, monthStart, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { methodLabel } from "@/lib/business-types";
 import { Kpi, Panel } from "@/components/kpi";
@@ -57,16 +58,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <p className="text-sm text-slate-500">{ctx.shop.name} · {dateText(today)}, {FULL_DAYS[new Date(`${today}T00:00:00Z`).getUTCDay()]}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {needCode && (
-          <details className="group relative">
-            <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 [&::-webkit-details-marker]:hidden" aria-label={tr("রিকভারি কোড নেই")} title={tr("রিকভারি কোড নেই")}>
-              <AlertTriangle className="h-6 w-6" />
-            </summary>
-            <div className="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 shadow-lg">
-              {tr("পাসওয়ার্ড ভুলে গেলে নিজে ফেরত পেতে একটা রিকভারি কোড বানিয়ে লিখে রাখুন।")} <Link href="/account" className="font-medium underline">{tr("এখনই বানান")}</Link>
-            </div>
-          </details>
-        )}
+        {needCode && <RecoveryHint />}
         {actions.map((a) => (
           <Link key={a.href} href={a.href} className={`hidden h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium sm:inline-flex ${a.primary ? "bg-brand-600 text-ink-900 hover:bg-brand-400" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
             <a.icon className="h-4 w-4" />{a.label}

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useDismiss } from "./use-dismiss";
 import { Bell } from "lucide-react";
 import { t } from "@/lib/i18n";
 
@@ -21,14 +22,8 @@ export function AlertsBell({ items, storeKey, align = "right" }: { items: BellIt
     }
   }, [storeKey]);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(box, open, close);
 
   const unread = seen ? items.filter((i) => !seen.has(i.sig)).length : 0;
 

@@ -7,7 +7,8 @@ import { t } from "@/lib/i18n";
 import { toBn } from "@/lib/format";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useDismiss } from "./use-dismiss";
 import { MoneyPrivacy } from "./money-privacy";
 import { Icon, type IconName } from "./icons";
 import { LangToggle, ThemeToggle } from "./prefs";
@@ -37,14 +38,8 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   const [open, setOpen] = useState(false);
   const [prof, setProf] = useState(false);
   const profBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!prof) return;
-    const close = (e: MouseEvent) => {
-      if (profBox.current && !profBox.current.contains(e.target as Node)) setProf(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [prof]);
+  const closeProf = useCallback(() => setProf(false), []);
+  useDismiss(profBox, prof, closeProf);
   const groups = [...new Set(items.map((i) => i.group ?? ""))];
 
   const list = (

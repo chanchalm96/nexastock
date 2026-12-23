@@ -13,7 +13,12 @@ export async function postJson<T>(url: string, body: unknown, timeoutMs = 20000)
     });
     if (res.status === 401) return { ok: false, error: "আবার লগইন করুন" };
     const data = await res.json().catch(() => null);
-    if (!data) return { ok: false, error: "সার্ভার থেকে ঠিকমতো উত্তর আসেনি", network: true };
+    if (!data) {
+      // হোস্টিং অনেকক্ষণ অপেক্ষার পর নিজের পাতা দেয় (502/503/504)
+      if (res.status >= 502 && res.status <= 504) return { ok: false, error: "সার্ভারে সময় বেশি লেগে গেছে, আবার চেষ্টা করুন", network: true };
+      if (res.status === 413) return { ok: false, error: "ছবিটা অনেক বড়, আবার তুলে দিন" };
+      return { ok: false, error: "সার্ভার থেকে ঠিকমতো উত্তর আসেনি", network: true };
+    }
     return data as ApiResult<T>;
   } catch {
     return {

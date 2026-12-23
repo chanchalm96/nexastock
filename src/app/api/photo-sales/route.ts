@@ -7,9 +7,14 @@ import { json } from "../_util";
 async function handlePOST(req: Request) {
   return json(async () => {
     const ctx = await actionCtx("sell");
+    const started = Date.now();
     const body = (await req.json()) as { image?: string; mime?: string };
     const r = await readNotebookPhoto(String(body.image ?? ""), String(body.mime ?? ""));
-    return { date: r.date, lines: await matchLines(ctx.shop.id, r.lines) };
+    const readMs = Date.now() - started;
+    // পুরো অনুরোধ ৫২ সেকেন্ডের মধ্যে শেষ করতে AI-র বাছাইয়ের সময় যা বাকি থাকে
+    const lines = await matchLines(ctx.shop.id, r.lines, true, Math.min(12_000, 52_000 - readMs));
+    console.log("photo-sales", { lines: lines.length, readMs, totalMs: Date.now() - started, kb: Math.round(String(body.image ?? "").length / 1024) });
+    return { date: r.date, lines };
   });
 }
 

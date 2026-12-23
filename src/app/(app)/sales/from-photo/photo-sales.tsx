@@ -86,7 +86,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
       const s = await shrink(file);
       setPreview(s.url);
       const r = await postJson<{ date: string | null; lines: PhotoLine[] }>("/api/photo-sales", { image: s.data, mime: s.mime }, 90_000);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) return setError(t(r.error));
       if (r.data.date) setDate(r.data.date);
       setRows(
         r.data.lines.map((l) => ({

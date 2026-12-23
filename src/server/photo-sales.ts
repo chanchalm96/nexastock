@@ -126,7 +126,8 @@ export async function readNotebookPhoto(image: string, mime: string): Promise<{ 
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
   let text: string;
   try {
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 60_000, READ_SCHEMA);
+    // Hostinger প্রায় ১ মিনিটে অনুরোধ কেটে দেয়, তাই পড়া ৪২ সেকেন্ডের মধ্যে
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 42_000, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }
@@ -147,7 +148,7 @@ export async function readNotebookPhoto(image: string, mime: string): Promise<{ 
 
 // প্রতিটা লাইনের জন্য সম্ভাব্য প্রোডাক্ট: বাংলা লেখা ইংরেজিতে বদলে কাছাকাছি নাম, মালিকের আগের মেলানো সবার আগে।
 // তারপর AI-কে প্রতিটা লাইনের কাছের তালিকা দেখিয়ে সবচেয়ে ঠিকটা বাছতে বলা (না পারলে নামের মিলই থাকে)।
-export async function matchLines(shopId: string, lines: ReadLine[], useAi = true): Promise<PhotoLine[]> {
+export async function matchLines(shopId: string, lines: ReadLine[], useAi = true, aiMs = 12_000): Promise<PhotoLine[]> {
   const m = await shopMatcher(shopId);
   const out: PhotoLine[] = lines.map((l) => {
     const r = m.rank(l.text, l.en, 6);
@@ -164,10 +165,10 @@ export async function matchLines(shopId: string, lines: ReadLine[], useAi = true
     }));
     return { ...l, candidates, via: r[0]?.via === "alias" ? "alias" : candidates.length ? "match" : "none" };
   });
-  if (useAi && process.env.GEMINI_API_KEY) {
+  if (useAi && aiMs >= 5000 && process.env.GEMINI_API_KEY) {
     const ask = out.map((l, i) => ({ i, l })).filter(({ l }) => l.via === "match" && l.candidates.length > 1);
     if (ask.length) {
-      const picks = await aiPick(ask.map(({ l }) => ({ text: l.text, en: l.en, options: l.candidates.map((c) => c.name) }))).catch(() => null);
+      const picks = await aiPick(ask.map(({ l }) => ({ text: l.text, en: l.en, options: l.candidates.map((c) => c.name) })), aiMs).catch(() => null);
       picks?.forEach((pick, k) => {
         const line = out[ask[k].i];
         if (pick === null || pick < 0 || pick >= line.candidates.length) return;
@@ -187,10 +188,10 @@ Return only JSON: {"picks": [index or -1 for each line, in order]}.
 Lines:
 `;
 
-async function aiPick(lines: { text: string; en: string; options: string[] }[]): Promise<(number | null)[] | null> {
+async function aiPick(lines: { text: string; en: string; options: string[] }[], ms: number): Promise<(number | null)[] | null> {
   const body = lines.map((l, i) => `${i + 1}. "${l.text}" (${l.en})\n${l.options.map((o, j) => `   ${j}: ${o}`).join("\n")}`).join("\n");
-  const text = await gemini([{ text: PICK_PROMPT + body }], 30_000);
-  const parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { picks?: unknown[] };
+  const text = await gemini([{ text: PICK_PROMPT + body }], ms);
+  const parsed = parseLoose(text) as { picks?: unknown[] };
   if (!Array.isArray(parsed.picks) || parsed.picks.length !== lines.length) return null;
   return parsed.picks.map((p) => (typeof p === "number" && Number.isInteger(p) ? p : null));
 }
@@ -244,9 +245,11 @@ async function gemini(parts: unknown[], timeoutMs: number, schema?: object): Pro
   for (let i = 0; i < list.length; i++) {
     const left = timeoutMs - (Date.now() - started);
     if (left < 5000) break;
+    // প্রথম মডেল সব সময় খেয়ে ফেললে পরেরটার সুযোগ থাকে না
+    const tryMs = i < list.length - 1 ? Math.min(left, Math.max(8000, Math.round(timeoutMs * 0.65))) : left;
     if (i > 0) await new Promise((r) => setTimeout(r, 800));
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), left);
+    const timer = setTimeout(() => ctrl.abort(), tryMs);
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(list[i])}:generateContent`, {
         method: "POST",
@@ -271,7 +274,7 @@ async function gemini(parts: unknown[], timeoutMs: number, schema?: object): Pro
     } catch (e) {
       if (e instanceof GeminiError) throw e;
       last = new GeminiError(ctrl.signal.aborted ? "timeout" : "network", String(e));
-      if (ctrl.signal.aborted) break;
+      console.error("gemini", list[i], ctrl.signal.aborted ? `timeout ${tryMs}ms` : "network");
     } finally {
       clearTimeout(timer);
     }

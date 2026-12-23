@@ -70,7 +70,19 @@ type Draft = {
   updatedAt: number;
 };
 
-type Saved = { id: string; invoiceNo: number; total: number; due: number; change: number; duplicate?: boolean };
+type SavedItem = { name: string; unit: string | null; qty: number; price: number; discount: number; total: number; profit: number | null };
+type Saved = {
+  id: string;
+  invoiceNo: number;
+  total: number;
+  due: number;
+  change: number;
+  duplicate?: boolean;
+  subtotal?: number;
+  discount?: number;
+  deliveryFee?: number;
+  items?: SavedItem[];
+};
 type Status = { kind: "idle" } | { kind: "saving" } | { kind: "failed"; error: string; network?: boolean } | { kind: "saved"; sale: Saved; changedAfter?: boolean };
 
 function emptyDraft(): Draft {
@@ -381,8 +393,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
   if (status.kind === "saved") {
     const s = status.sale;
+    const items = s.items ?? [];
+    const showProfit = items.length > 0 && items.every((i) => i.profit !== null);
+    const profit = showProfit ? items.reduce((a, i) => a + (i.profit ?? 0), 0) - (s.discount ?? 0) : 0;
     return (
-      <div className="mx-auto max-w-md space-y-4 p-4 text-center">
+      <div className={`mx-auto space-y-4 p-4 text-center ${items.length ? "max-w-3xl" : "max-w-md"}`}>
         <div className="card space-y-2 p-6">
           <div className="text-4xl">✓</div>
           <div className="text-xl font-semibold text-brand-700">{kindNo}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
@@ -391,6 +406,49 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           {quote && <div className="text-sm text-slate-500">{tr("স্টক বা হিসাবে কিছু বদলায়নি। কাস্টমার রাজি হলে কোটেশনের পাতা থেকে বিক্রিতে নিন।")}</div>}
           {s.change > 0 && <div className="rounded-lg bg-amber-50 p-3 text-2xl font-bold text-amber-700">{tr("ফেরত দিন")} {tk(s.change)}</div>}
         </div>
+        {items.length > 0 && (
+          <div className="card overflow-x-auto text-left">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="w-10">{tr("ক্রম")}</th>
+                  <th>{tr("প্রোডাক্ট")}</th>
+                  <th className="text-right">{tr("পরিমাণ")}</th>
+                  <th className="text-right">{tr("দাম")}</th>
+                  <th className="text-right">{tr("মোট")}</th>
+                  {showProfit && <th className="text-right">{tr("লাভ")}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i, n) => (
+                  <tr key={n}>
+                    <td className="text-slate-500">{toBn(n + 1)}</td>
+                    <td>{i.name}</td>
+                    <td className="text-right">{qtyText(i.qty)} {tr(i.unit ?? "")}</td>
+                    <td className="text-right">
+                      {tk(i.price)}
+                      {i.discount > 0 && <div className="text-xs text-slate-500">{tr("ছাড়")} {tk(i.discount)}</div>}
+                    </td>
+                    <td className="text-right font-medium">{tk(i.total)}</td>
+                    {showProfit && <td className={`text-right ${(i.profit ?? 0) < 0 ? "text-red-600" : "text-slate-500"} money`}>{tk(i.profit ?? 0)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="ml-auto max-w-xs space-y-1 border-t border-slate-200 p-3 text-sm">
+              <div className="flex justify-between"><span className="text-slate-500">{tr("মোট")}</span><span>{tk(s.subtotal ?? 0)}</span></div>
+              {(s.discount ?? 0) > 0 && <div className="flex justify-between"><span className="text-slate-500">{tr("ছাড়")}</span><span>-{tk(s.discount ?? 0)}</span></div>}
+              {(s.deliveryFee ?? 0) > 0 && <div className="flex justify-between"><span className="text-slate-500">{tr("ডেলিভারি")}</span><span>{tk(s.deliveryFee ?? 0)}</span></div>}
+              <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>{tr("সর্বমোট")}</span><span>{tk(s.total)}</span></div>
+              {showProfit && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{tr("মোট লাভ")} <span className="text-xs">{tr("(গড় কেনা দামে)")}</span></span>
+                  <span className={`money ${profit < 0 ? "text-red-600" : "text-brand-700"}`}>{tk(profit)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         {status.changedAfter && (
           <p className="rounded-lg bg-red-50 p-3 text-left text-sm text-red-700">
             {tr("নেট সমস্যার সময় এই বিক্রিটা আগেই সেভ হয়ে গিয়েছিল, তাই পরে করা বদলগুলো এতে নেই। বিস্তারিত দেখে দরকার হলে বাকিটা নতুন বিক্রি হিসেবে লিখুন।")}

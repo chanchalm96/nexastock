@@ -1,5 +1,7 @@
-import { notFound } from "next/navigation";
-import { requireCtx } from "@/lib/auth";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { adminAccess } from "@/lib/admin-auth";
+import { adminLogoutAction } from "./actions";
 import { allShops } from "@/server/users";
 import { businessType } from "@/lib/business-types";
 import { planById, subscriptionState } from "@/lib/plans";
@@ -7,14 +9,25 @@ import { dateText, toBn, todayDhaka } from "@/lib/format";
 import { PageBody, PageHeader } from "@/components/page";
 import { RecordForm } from "./record-form";
 
-// শুধু সুপার অ্যাডমিন (SUPER_ADMIN_PHONES): সব দোকান আর সাবস্ক্রিপশন পেমেন্ট
+// শুধু সুপার অ্যাডমিন (আলাদা অ্যাডমিন লগইন, বা SUPER_ADMIN_PHONES): সব দোকান আর সাবস্ক্রিপশন পেমেন্ট
 export default async function AdminPage() {
-  const ctx = await requireCtx();
-  if (!ctx.isSuperAdmin) notFound();
+  const who = await adminAccess();
+  if (!who) redirect("/admin/login");
   const shops = await allShops();
   return (
     <>
-      <PageHeader title="সব দোকান (অ্যাডমিন)" sub={`মোট ${toBn(shops.length)}টা দোকান`} />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-3">
+        <div className="font-bold text-brand-700">NexaStock অ্যাডমিন</div>
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          <span>{who.label}</span>
+          {who.adminId ? (
+            <form action={adminLogoutAction}><button className="text-brand-700 underline">লগআউট</button></form>
+          ) : (
+            <Link href="/" className="text-brand-700 underline">দোকানে ফিরুন</Link>
+          )}
+        </div>
+      </div>
+      <PageHeader title="সব দোকান" sub={`মোট ${toBn(shops.length)}টা দোকান`} />
       <PageBody>
         <div className="card overflow-x-auto">
           <table className="table">

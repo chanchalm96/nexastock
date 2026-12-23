@@ -104,7 +104,7 @@ export async function changeOwnPassword(userId: string, current: string, next: s
 // ---------- সাবস্ক্রিপশন (সুপার অ্যাডমিন পেমেন্ট লেখে) ----------
 
 export async function recordSubscriptionPayment(
-  adminUserId: string,
+  by: { userId: string | null; adminId: string | null },
   input: { shopId: string; plan: string; months: number; amount: number; method?: string; reference?: string },
 ) {
   const plan = planById(input.plan);
@@ -130,7 +130,8 @@ export async function recordSubscriptionPayment(
         method: input.method?.trim() || null,
         reference: input.reference?.trim() || null,
         paidUntil: until,
-        recordedBy: adminUserId,
+        recordedBy: by.userId,
+        recordedByAdmin: by.adminId,
       })
       .returning();
     return p;

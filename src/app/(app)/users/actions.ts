@@ -40,15 +40,6 @@ export async function changePasswordAction(current: string, next: string) {
   });
 }
 
-export async function recordSubscriptionAction(input: { shopId: string; plan: string; months: number; amount: number; method?: string; reference?: string }) {
-  return run(async () => {
-    const c = await getCtx();
-    if (!c?.isSuperAdmin) throw new ActionError("অনুমতি নেই");
-    await recordSubscriptionPayment(c.user.id, input);
-    revalidatePath("/admin");
-  });
-}
-
 // নতুন রিকভারি কোড (বর্তমান পাসওয়ার্ড লাগে); কোড শুধু এই উত্তরে একবার আসে
 export async function createRecoveryCodeAction(password: string) {
   return run(async () => {

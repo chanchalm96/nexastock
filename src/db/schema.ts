@@ -61,6 +61,27 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 });
 
+// সুপার অ্যাডমিন: দোকান ছাড়া আলাদা লগইন (ইমেইল + পাসওয়ার্ড)।
+// সারি ডাটাবেসে হাতে বসানো হয় setup_until সহ; সেই সময়ের মধ্যে /admin/setup-এ মালিক নিজে পাসওয়ার্ড দেয়।
+export const superAdmins = pgTable("super_admins", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(), // ছোট হাতের অক্ষরে
+  passwordHash: text("password_hash"),
+  setupUntil: timestamp("setup_until", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const adminSessions = pgTable(
+  "admin_sessions",
+  {
+    id: text("id").primaryKey(), // কুকির টোকেনের sha256
+    adminId: uuid("admin_id").notNull().references(() => superAdmins.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("admin_sessions_admin_idx").on(t.adminId)],
+);
+
 // রসিদের লোগো আলাদা টেবিলে, যাতে প্রতিটা পেজে দোকানের তথ্যের সাথে ছবি না আসে
 export const shopLogos = pgTable("shop_logos", {
   shopId: uuid("shop_id").primaryKey().references(() => shops.id, { onDelete: "cascade" }),
@@ -503,5 +524,6 @@ export const subscriptionPayments = pgTable("subscription_payments", {
   reference: text("reference"),
   paidUntil: timestamp("paid_until", { withTimezone: true }).notNull(),
   recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "set null" }),
+  recordedByAdmin: uuid("recorded_by_admin").references(() => superAdmins.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });

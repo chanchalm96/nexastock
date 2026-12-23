@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS } from "@/lib/plans";
 import { parseMoney, moneyInput } from "@/lib/format";
-import { recordSubscriptionAction } from "../users/actions";
+import { recordSubscriptionAction } from "./actions";
 
 export function RecordForm({ shopId }: { shopId: string }) {
   const router = useRouter();

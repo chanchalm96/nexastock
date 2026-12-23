@@ -41,7 +41,7 @@ test("একজন মালিক থাকতেই হবে, অন্য �
 
 test("সাবস্ক্রিপশন পেমেন্টে মেয়াদ বাড়ে", async () => {
   const { shop, user } = await newShop();
-  const p = await recordSubscriptionPayment(user.id, { shopId: shop.id, plan: "business", months: 3, amount: 149700, method: "bkash", reference: "TX1" });
+  const p = await recordSubscriptionPayment({ userId: user.id, adminId: null }, { shopId: shop.id, plan: "business", months: 3, amount: 149700, method: "bkash", reference: "TX1" });
   const [s] = await db.select().from(schema.shops).where(eq(schema.shops.id, shop.id));
   assert.equal(s.plan, "business");
   // ট্রায়ালের ৩০ দিনের পর থেকে ৩ মাস

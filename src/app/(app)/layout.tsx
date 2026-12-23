@@ -8,6 +8,10 @@ import { subscriptionState } from "@/lib/plans";
 import { toBn } from "@/lib/format";
 import { Sidebar, type NavItem } from "@/components/nav";
 import { logoutAction } from "../(auth)/actions";
+import { shopAlerts } from "@/server/alerts";
+import { hasRecoveryCode } from "@/server/recovery";
+import { tk } from "@/lib/format";
+import type { BellItem } from "@/components/alerts-bell";
 
 const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
@@ -43,6 +47,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sub = subscriptionState(ctx.shop);
   const logoV = await logoVersion(ctx.shop.id).catch(() => null);
 
+  // ঘণ্টার খবর
+  const raw = await shopAlerts(ctx.shop.id, { stock: can(ctx.role, "viewProducts"), dues: can(ctx.role, "collectDue") }).catch(() => []);
+  const alerts: BellItem[] = raw.map((a) =>
+    a.kind === "out"
+      ? { sig: a.sig, href: a.href, tone: "red" as const, text: t("{0}টা মালের স্টক শেষ।", toBn(a.count ?? 0)) }
+      : a.kind === "low"
+        ? { sig: a.sig, href: a.href, tone: "amber" as const, text: t("{0}টা মালের স্টক কমে এসেছে।", toBn(a.count ?? 0)) }
+        : { sig: a.sig, href: a.href, tone: "amber" as const, text: t("{0} জন কাস্টমারের কাছে {1} বাকি, ৩০ দিনে কোনো লেনদেন নেই।", toBn(a.count ?? 0), tk(a.amount ?? 0)) },
+  );
+  if (can(ctx.role, "subscription") && sub.daysLeft <= 7) {
+    alerts.unshift({ sig: `sub:${sub.status}:${sub.daysLeft}`, href: "/subscription", tone: "red", text: sub.status === "expired" || sub.status === "grace" ? t("সাবস্ক্রিপশনের মেয়াদ শেষ।") : t("সাবস্ক্রিপশনের আর {0} দিন বাকি।", toBn(sub.daysLeft)) });
+  }
+  if (ctx.role === "owner" && !(await hasRecoveryCode(ctx.user.id).catch(() => true))) {
+    alerts.push({ sig: "code", href: "/account", tone: "slate", text: t("পাসওয়ার্ড ভুলে গেলে ফেরত পেতে রিকভারি কোড বানিয়ে রাখুন।") });
+  }
+
   let banner: React.ReactNode = null;
   if (sub.status === "expired") {
     banner = <>{t("সাবস্ক্রিপশনের মেয়াদ শেষ। আগের হিসাব দেখা যাবে, কিন্তু নতুন এন্ট্রি দিতে পেমেন্ট করুন।")}</>;
@@ -56,7 +76,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-dvh">
       {/* প্রোডাক্ট তালিকা ব্রাউজারে রাখার জন্য কোন দোকান, কেনা দাম দেখা যায় কিনা */}
       <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={canSeeCost(ctx.role, ctx.shop.settings) ? "1" : "0"} />
-      <Sidebar items={items} shopName={ctx.shop.name} shopLogo={logoV ? `/api/shop-logo?v=${logoV}` : null} shopCrop={ctx.shop.settings.logoCrop ?? null} userName={ctx.user.name} userPhone={ctx.user.phone} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
+      <Sidebar items={items} shopName={ctx.shop.name} shopLogo={logoV ? `/api/shop-logo?v=${logoV}` : null} shopCrop={ctx.shop.settings.logoCrop ?? null} userName={ctx.user.name} userPhone={ctx.user.phone} alerts={alerts} alertsKey={`nx:seen-alerts:${ctx.shop.id}:${ctx.user.id}`} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
       <div className="min-w-0 flex-1 pt-14 pb-20 lg:pt-0 lg:pb-0">
         {banner && (
           <div className="no-print bg-amber-50 px-4 py-2 text-sm text-amber-800">

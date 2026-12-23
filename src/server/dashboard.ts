@@ -144,3 +144,43 @@ export async function shopDashboard(shopId: string, days: 7 | 30 = 7) {
     top,
   };
 }
+
+// ড্যাশবোর্ডের বেছে নেওয়া সময়ের হিসাব (আজ, ৭ দিন, এই মাস, এই বছর বা নিজের তারিখ)।
+// পাওনা, দেনা, স্টক এখনকার অবস্থা, তাই এখানে নেই।
+export async function periodSummary(shopId: string, from: string, to: string) {
+  const PU = schema.purchases;
+  const [sales, pl, purchases, cash] = await Promise.all([
+    db
+      .select({
+        total: sql<number>`coalesce(sum(${S.total} - ${S.returnedTotal}), 0)::float8`,
+        count: sql<number>`count(*)::int`,
+        due: sql<number>`coalesce(sum(${S.due}), 0)::float8`,
+      })
+      .from(S)
+      .where(and(eq(S.shopId, shopId), isNull(S.voidedAt), gte(S.date, from), lte(S.date, to))),
+    profitLoss(shopId, from, to),
+    db
+      .select({ total: sql<number>`coalesce(sum(${PU.total}), 0)::float8`, count: sql<number>`count(*)::int` })
+      .from(PU)
+      .where(and(eq(PU.shopId, shopId), isNull(PU.voidedAt), gte(PU.date, from), lte(PU.date, to))),
+    // হাতে বসানো সমন্বয় (adjust) বাদ
+    db
+      .select({
+        in: sql<number>`coalesce(sum(${C.amount}) filter (where ${C.direction} = 'in'), 0)::float8`,
+        out: sql<number>`coalesce(sum(${C.amount}) filter (where ${C.direction} = 'out'), 0)::float8`,
+        collected: sql<number>`coalesce(sum(case when ${C.kind} = 'collection' then (case when ${C.direction} = 'in' then ${C.amount} else -${C.amount} end) else 0 end), 0)::float8`,
+      })
+      .from(C)
+      .where(and(eq(C.shopId, shopId), gte(C.date, from), lte(C.date, to), sql`${C.kind} <> 'adjust'`)),
+  ]);
+  return {
+    sales: sales[0],
+    gross: pl.gross,
+    expenses: pl.expenses,
+    profit: pl.net,
+    purchases: purchases[0],
+    cashIn: cash[0].in,
+    cashOut: cash[0].out,
+    collected: cash[0].collected,
+  };
+}

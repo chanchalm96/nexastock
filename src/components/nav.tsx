@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { LangToggle, ThemeToggle } from "./prefs";
+import { AlertsBell, type BellItem } from "./alerts-bell";
 
 export type NavItem = { href: string; label: string; icon: IconName; group?: string; badge?: string };
 
@@ -19,8 +20,10 @@ function isActive(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
 }
 
-export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPhone, roleLabel, logout }: {
+export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPhone, roleLabel, logout, alerts = [], alertsKey = "nx:seen-alerts" }: {
   items: NavItem[];
+  alerts?: BellItem[];
+  alertsKey?: string;
   userPhone?: string;
   shopName: string;
   shopLogo?: string | null;
@@ -72,9 +75,12 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   // মেনুর মাথা: NexaStock লোগো, তারপর দোকানের ছবি, নাম আর কে লগইন করেছে
   const header = (
     <div className="border-b border-slate-200 px-5 pt-5 pb-4">
-      <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-        <Logo className="h-7" />
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
+          <Logo className="h-7" />
+        </Link>
+        <div className="hidden lg:block"><AlertsBell items={alerts} storeKey={alertsKey} align="left" /></div>
+      </div>
       <div className="mt-4 flex flex-col items-center text-center">
         {avatar("h-16 w-16", "text-2xl")}
         <div className="mt-2 w-full truncate text-base font-semibold text-slate-900">{shopName}</div>
@@ -117,8 +123,9 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
           <Icon name="menu" className="h-6 w-6" />
         </button>
         <Link href="/" className="flex items-center"><Logo className="h-6" /></Link>
-        <button onClick={() => setOpen(true)} className="ml-auto flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left">
-          <span className="max-w-[9rem] truncate text-sm font-medium text-slate-700">{shopName}</span>
+        <div className="ml-auto"><AlertsBell items={alerts} storeKey={alertsKey} /></div>
+        <button onClick={() => setOpen(true)} className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left">
+          <span className="hidden max-w-[9rem] truncate text-sm font-medium text-slate-700 min-[380px]:inline">{shopName}</span>
           {avatar("h-8 w-8", "text-sm")}
         </button>
       </div>

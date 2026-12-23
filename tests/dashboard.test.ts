@@ -54,3 +54,26 @@ test("সুপার অ্যাডমিন: মালিকের নাম,
   assert.equal(o.months.length, 6);
   assert.equal(o.signups.length, 30);
 });
+
+test("ড্যাশবোর্ডের সময়ের হিসাব আর ঘণ্টার খবর", async () => {
+  const { periodSummary } = await import("@/server/dashboard");
+  const { shopAlerts } = await import("@/server/alerts");
+  const { createProduct } = await import("@/server/products");
+  const { createSale } = await import("@/server/sales");
+  const { randomUUID } = await import("node:crypto");
+  const { todayDhaka } = await import("@/lib/format");
+  const { newShop } = await import("./helpers");
+  const { actor } = await newShop();
+  const a = await createProduct(actor, { name: "প্লাগ", salePrice: 30000, purchasePrice: 20000, openingStock: 2 });
+  await createProduct(actor, { name: "ফিল্টার", salePrice: 50000, purchasePrice: 35000 });
+  await createSale(actor, { clientKey: randomUUID(), items: [{ productId: a.id, qty: 2, price: 30000 }], payments: [{ method: "cash", amount: 60000 }] });
+  const today = todayDhaka();
+  const p = await periodSummary(actor.shopId, today, today);
+  assert.equal(p.sales.count, 1);
+  assert.equal(p.sales.total, 60000);
+  assert.equal(p.gross, 20000);
+  assert.ok(p.cashIn >= 60000);
+  const al = await shopAlerts(actor.shopId, { stock: true, dues: true });
+  const out = al.find((x) => x.kind === "out");
+  assert.equal(out?.count, 2);
+});

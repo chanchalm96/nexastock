@@ -9,8 +9,9 @@ import { hasRecoveryCode } from "@/server/recovery";
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { salesSummary } from "@/server/reports";
-import { shopDashboard } from "@/server/dashboard";
-import { dateText, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
+import { periodSummary, shopDashboard } from "@/server/dashboard";
+import { DateInput } from "@/components/date-input";
+import { addDays, dateText, monthStart, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { methodLabel } from "@/lib/business-types";
 import { Kpi, Panel } from "@/components/kpi";
 import { BarChart, Legend } from "@/components/charts";
@@ -36,7 +37,7 @@ function SaleBadge({ total, due }: { total: number; due: number }) {
   return <span className="badge bg-amber-50 text-amber-700">{tr("আংশিক বাকি")}</span>;
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ welcome?: string; denied?: string; range?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ welcome?: string; denied?: string; range?: string; p?: string; from?: string; to?: string }> }) {
   const ctx = await requireCtx();
   const sp = await searchParams;
   const full = can(ctx.role, "reports");
@@ -117,7 +118,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const days = sp.range === "30" ? 30 : 7;
-  const d = await shopDashboard(ctx.shop.id, days);
+  // বেছে নেওয়া সময়ের হিসাব (HishabPati-র ফিল্টারের মতো): আজ, ৭ দিন, এই মাস, এই বছর, নিজের তারিখ
+  const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const periods: [string, string, string, string][] = [
+    ["today", tr("আজ"), today, today],
+    ["7", tr("৭ দিন"), addDays(today, -6), today],
+    ["month", tr("এই মাস"), monthStart(today), today],
+    ["year", tr("এই বছর"), `${today.slice(0, 4)}-01-01`, today],
+  ];
+  const custom = sp.p === "custom" && isDate(sp.from) && isDate(sp.to);
+  const chosen = custom ? null : periods.find((x) => x[0] === sp.p) ?? periods[2];
+  const pFrom = custom ? (sp.from! <= sp.to! ? sp.from! : sp.to!) : chosen![2];
+  const pTo = custom ? (sp.from! <= sp.to! ? sp.to! : sp.from!) : chosen![3];
+  const [d, ps] = await Promise.all([shopDashboard(ctx.shop.id, days), periodSummary(ctx.shop.id, pFrom, pTo)]);
   const flowIn = d.series.reduce((a, x) => a + x.in, 0);
   const flowOut = d.series.reduce((a, x) => a + x.out, 0);
   const methods = Object.entries(d.balances).filter(([, v]) => v).sort((a, b) => (a[0] === "cash" ? -1 : b[0] === "cash" ? 1 : b[1] - a[1]));
@@ -150,6 +163,35 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Kpi label={tr("দেনা (দেব)")} value={tk(d.parties.payable)} icon={ArrowUpRight} tone="rose" note={tr("{0} জন সাপ্লায়ার", toBn(d.parties.suppliers))} href="/dues?side=payable" />
         <Kpi label={tr("হাতে নগদ")} value={tk(d.balances.cash ?? 0)} icon={Wallet} tone="slate" note={tr("ক্যাশ বাক্সে")} href="/cash" />
       </div>
+
+      <Panel
+        title={<>{tr("সময় অনুযায়ী হিসাব")} <span className="font-normal text-slate-400">· {pFrom === pTo ? dateText(pFrom) : `${dateText(pFrom)} – ${dateText(pTo)}`}</span></>}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {periods.map(([key, label]) => (
+            <Link key={key} href={key === "month" ? "/" : `/?p=${key}`} scroll={false} className={`rounded-lg border px-3 py-1.5 text-sm ${chosen?.[0] === key ? "border-brand-500 bg-brand-50 font-medium text-brand-700" : "border-slate-200 text-slate-600"}`}>
+              {label}
+            </Link>
+          ))}
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="p" value="custom" />
+            <DateInput key={`f${pFrom}`} name="from" defaultValue={pFrom} max={today} className="h-9 w-auto py-1 text-sm" />
+            <span className="text-slate-400">–</span>
+            <DateInput key={`t${pTo}`} name="to" defaultValue={pTo} max={today} className="h-9 w-auto py-1 text-sm" />
+            <button className={`rounded-lg border px-3 py-1.5 text-sm ${custom ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-600"}`}>{tr("দেখান")}</button>
+          </form>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <PStat label={tr("বিক্রি · {0}টা", toBn(ps.sales.count))} value={tk(ps.sales.total)} href={`/sales?from=${pFrom}&to=${pTo}`} />
+          <PStat label={tr("লাভ (খরচ বাদে)")} value={tk(ps.profit)} tone={ps.profit < 0 ? "bad" : "good"} href={`/reports?from=${pFrom}&to=${pTo}`} />
+          <PStat label={tr("খরচ")} value={tk(ps.expenses)} href={`/expenses?from=${pFrom}&to=${pTo}`} />
+          <PStat label={tr("কেনা · {0}টা", toBn(ps.purchases.count))} value={tk(ps.purchases.total)} href={`/purchases?from=${pFrom}&to=${pTo}`} />
+          <PStat label={tr("টাকা ঢুকেছে")} value={tk(ps.cashIn)} tone="good" />
+          <PStat label={tr("টাকা বের হয়েছে")} value={tk(ps.cashOut)} tone="bad" />
+          <PStat label={tr("বাকিতে বিক্রি")} value={tk(ps.sales.due)} />
+          <PStat label={tr("বাকি আদায়")} value={tk(ps.collected)} />
+        </div>
+      </Panel>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Panel
@@ -286,5 +328,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </Panel>
       </div>
     </div>
+  );
+}
+
+function PStat({ label, value, tone, href }: { label: string; value: string; tone?: "good" | "bad"; href?: string }) {
+  const body = (
+    <>
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`money mt-1 text-lg font-bold ${tone === "good" ? "text-brand-700" : tone === "bad" ? "text-rose-600" : "text-slate-900"}`}>{value}</div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="rounded-xl bg-slate-50 p-3 hover:bg-slate-100">{body}</Link>
+  ) : (
+    <div className="rounded-xl bg-slate-50 p-3">{body}</div>
   );
 }

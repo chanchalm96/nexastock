@@ -4,6 +4,7 @@ import type { LogoCrop } from "@/db/schema";
 import { Logo } from "@/components/logo";
 
 import { t } from "@/lib/i18n";
+import { toBn } from "@/lib/format";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -18,8 +19,9 @@ function isActive(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
 }
 
-export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, roleLabel, logout }: {
+export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPhone, roleLabel, logout }: {
   items: NavItem[];
+  userPhone?: string;
   shopName: string;
   shopLogo?: string | null;
   shopCrop?: LogoCrop | null;
@@ -58,21 +60,26 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, roleLab
     </nav>
   );
 
+  // দোকানের ছবি (রসিদের লোগো), না থাকলে নামের প্রথম অক্ষর
+  const avatar = (size: string, text: string) =>
+    shopLogo ? (
+      <span role="img" aria-label={shopName} className={`nx-light shrink-0 rounded-xl border border-slate-200 bg-white ${size}`} style={cropStyle(shopLogo, shopCrop)} />
+    ) : (
+      <span className={`flex shrink-0 items-center justify-center rounded-xl bg-brand-600 font-semibold text-ink-900 ${size} ${text}`}>{shopName.trim().charAt(0) || t("দ")}</span>
+    );
+  const masked = userPhone && userPhone.length >= 8 ? `${userPhone.slice(0, 4)}****${userPhone.slice(-3)}` : userPhone;
+
+  // মেনুর মাথা: NexaStock লোগো, তারপর দোকানের ছবি, নাম আর কে লগইন করেছে
   const header = (
-    <div className="px-5 pt-5 pb-3">
+    <div className="border-b border-slate-200 px-5 pt-5 pb-4">
       <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
         <Logo className="h-7" />
       </Link>
-      <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
-        {shopLogo ? (
-          <span role="img" aria-label={shopName} className="nx-light h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white" style={cropStyle(shopLogo, shopCrop)} />
-        ) : (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || t("দ")}</span>
-        )}
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
-          <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
-        </div>
+      <div className="mt-4 flex flex-col items-center text-center">
+        {avatar("h-16 w-16", "text-2xl")}
+        <div className="mt-2 w-full truncate text-base font-semibold text-slate-900">{shopName}</div>
+        <div className="w-full truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
+        {masked && <div className="text-xs text-slate-500">{toBn(masked)}</div>}
       </div>
     </div>
   );
@@ -103,6 +110,18 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, roleLab
         <div className="flex-1 overflow-y-auto">{list}</div>
         {footer}
       </aside>
+
+      {/* মোবাইলে উপরের বার: মেনু, NexaStock লোগো, দোকানের নাম */}
+      <div className="no-print fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur lg:hidden">
+        <button onClick={() => setOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100" aria-label={t("মেনু")}>
+          <Icon name="menu" className="h-6 w-6" />
+        </button>
+        <Link href="/" className="flex items-center"><Logo className="h-6" /></Link>
+        <button onClick={() => setOpen(true)} className="ml-auto flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left">
+          <span className="max-w-[9rem] truncate text-sm font-medium text-slate-700">{shopName}</span>
+          {avatar("h-8 w-8", "text-sm")}
+        </button>
+      </div>
 
       {/* মোবাইলে নিচের বার */}
       <div className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

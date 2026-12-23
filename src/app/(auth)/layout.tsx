@@ -8,7 +8,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       <div className="absolute top-4 right-4 flex gap-2"><LangToggle /><ThemeToggle /></div>
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="text-3xl font-bold text-brand-700">NexaStock</div>
+          <div className="text-3xl font-bold tracking-tight text-slate-900">Nexa<span className="text-brand-600">Stock</span></div>
           <div className="text-slate-500">{t("দোকানের হিসাব আর স্টক")}</div>
         </div>
         {children}

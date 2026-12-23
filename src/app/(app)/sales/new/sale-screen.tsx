@@ -347,7 +347,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
           <div className="flex items-center justify-between">
             <span className="label mb-0">{tr("জমা")}</span>
             <div className="flex gap-1 text-sm">
-              <button className={`rounded-md px-2 py-1 ${!d.paidTouched ? "bg-brand-600 text-white" : "bg-slate-100"}`} onClick={() => update({ paidTouched: false })}>{tr("পুরো টাকা")}</button>
+              <button className={`rounded-md px-2 py-1 ${!d.paidTouched ? "bg-brand-600 text-ink-900" : "bg-slate-100"}`} onClick={() => update({ paidTouched: false })}>{tr("পুরো টাকা")}</button>
               <button
                 className={`rounded-md px-2 py-1 ${d.paidTouched && t.paid === 0 ? "bg-amber-500 text-white" : "bg-slate-100"}`}
                 onClick={() => update({ paidTouched: true, payments: [{ method: "cash", amount: "" }] })}

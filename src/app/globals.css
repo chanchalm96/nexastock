@@ -7,13 +7,13 @@
 }
 
 @theme {
-  --color-brand-50: #eefbf6;
-  --color-brand-100: #d5f5e8;
-  --color-brand-200: #a9ebd2;
-  --color-brand-400: #34c094;
-  --color-brand-500: #12a37a;
-  --color-brand-600: #0b8664;
-  --color-brand-700: #0a6b51;
+  --color-brand-50: #e9fcf4;
+  --color-brand-100: #c9f7e4;
+  --color-brand-200: #8deec7;
+  --color-brand-400: #2fe09e;
+  --color-brand-500: #02d286;
+  --color-brand-600: #02d286;
+  --color-brand-700: #017e51;
   /* ডার্ক মোডেও যে রং বদলায় না (অ্যাডমিন মেনু, গাঢ় আইকন) */
   --color-ink-300: #cbd5e1;
   --color-ink-400: #94a3b8;
@@ -50,7 +50,7 @@ input[type="number"] {
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-60;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  @apply btn bg-brand-500 font-semibold text-ink-900 hover:bg-brand-400;
 }
 @utility btn-secondary {
   @apply btn border border-slate-300 bg-(--nx-surface) text-slate-800 hover:bg-slate-50;
@@ -106,9 +106,9 @@ input[type="number"] {
     --color-slate-700: #d5dde8;
     --color-slate-800: #e8edf3;
     --color-slate-900: #f8fafc;
-    --color-brand-50: #0d2a22;
-    --color-brand-100: #12382d;
-    --color-brand-700: #4fd1a5;
+    --color-brand-50: #0a2a1f;
+    --color-brand-100: #0f3a2b;
+    --color-brand-700: #02d286;
     --color-amber-50: #2a2110;
     --color-amber-100: #3b2e12;
     --color-amber-600: #fbbf24;
@@ -138,9 +138,6 @@ input[type="number"] {
     background-color: color-mix(in oklab, var(--nx-surface) 80%, transparent);
   }
   html.dark .btn-primary:hover,
-  html.dark .hover\:bg-brand-700:hover {
-    background-color: #0c7a5b;
-  }
   html.dark .bg-gradient-to-br {
     background-image: none;
   }
@@ -164,8 +161,8 @@ input[type="number"] {
     --color-slate-700: #334155;
     --color-slate-800: #1e293b;
     --color-slate-900: #0f172a;
-    --color-brand-50: #eefbf6;
-    --color-brand-100: #d5f5e8;
-    --color-brand-700: #0a6b51;
+    --color-brand-50: #e9fcf4;
+    --color-brand-100: #c9f7e4;
+    --color-brand-700: #017e51;
   }
 }

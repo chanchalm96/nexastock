@@ -27,7 +27,7 @@ export function AdminNav({ label, viaShop }: { label: string; viaShop: boolean }
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-ink-900 text-ink-300 lg:flex">
         <div className="px-5 pt-6 pb-4">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-white">N</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-ink-900">N</span>
             <span className="text-lg font-bold tracking-tight text-white">Nexa<span className="text-brand-400">Stock</span></span>
           </div>
           <div className="mt-1 text-xs tracking-wide text-ink-500">{t("সুপার অ্যাডমিন")}</div>

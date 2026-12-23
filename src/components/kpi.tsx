@@ -6,7 +6,7 @@ import { toBn } from "@/lib/format";
 export type Tone = "brand" | "rose" | "amber" | "sky" | "violet" | "slate";
 
 const TONES: Record<Tone, { box: string; icon: string }> = {
-  brand: { box: "bg-brand-50/70 ring-brand-100", icon: "bg-brand-600 text-white" },
+  brand: { box: "bg-brand-50/70 ring-brand-100", icon: "bg-brand-600 text-ink-900" },
   rose: { box: "bg-rose-50/70 ring-rose-100", icon: "bg-rose-500 text-white" },
   amber: { box: "bg-amber-50/70 ring-amber-100", icon: "bg-amber-500 text-white" },
   sky: { box: "bg-sky-50/70 ring-sky-100", icon: "bg-sky-500 text-white" },

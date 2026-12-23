@@ -18,7 +18,7 @@ export default async function PartiesPage({ searchParams }: { searchParams: Prom
   const page = Math.max(1, Number(sp.page) || 1);
   const list = await listParties(ctx.shop.id, { q: sp.q, type, limit: SIZE, offset: (page - 1) * SIZE });
   const tab = (t: string | undefined, label: string) => (
-    <Link href={t ? `/parties?type=${t}` : "/parties"} className={`rounded-lg px-3 py-1.5 text-sm ${type === t ? "bg-brand-600 text-white" : "bg-white text-slate-700 border border-slate-300"}`}>{label}</Link>
+    <Link href={t ? `/parties?type=${t}` : "/parties"} className={`rounded-lg px-3 py-1.5 text-sm ${type === t ? "bg-brand-600 text-ink-900" : "bg-white text-slate-700 border border-slate-300"}`}>{label}</Link>
   );
   return (
     <>

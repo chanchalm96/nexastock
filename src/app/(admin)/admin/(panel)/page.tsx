@@ -17,7 +17,7 @@ export default async function AdminOverview() {
   await initLang();
   const o = await adminOverview();
   const order = ["active", "trial", "grace", "expired", "suspended"] as const;
-  const colors = { active: "#12a37a", trial: "#0ea5e9", grace: "#f59e0b", expired: "#f43f5e", suspended: "#94a3b8" };
+  const colors = { active: "#02d286", trial: "#0ea5e9", grace: "#f59e0b", expired: "#f43f5e", suspended: "#94a3b8" };
 
   return (
     <AdminPage title={t("সারাংশ")} sub={t("{0} · সব দোকান মিলিয়ে", dateText(todayDhaka()))}>
@@ -50,7 +50,7 @@ export default async function AdminOverview() {
         </Panel>
 
         <Panel className="lg:col-span-2" title={<>{t("আয়")} <span className="font-normal text-slate-400">{t("· শেষ ৬ মাস")}</span></>}>
-          <BarChart labels={o.months.map((m) => MONTHS[Number(m.month.slice(5, 7)) - 1])} series={[{ label: t("পাওয়া টাকা"), color: "#12a37a", values: o.months.map((m) => m.total) }]} height={180} />
+          <BarChart labels={o.months.map((m) => MONTHS[Number(m.month.slice(5, 7)) - 1])} series={[{ label: t("পাওয়া টাকা"), color: "#02d286", values: o.months.map((m) => m.total) }]} height={180} />
         </Panel>
       </div>
 

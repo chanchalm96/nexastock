@@ -18,7 +18,7 @@ import { LangToggle, ThemeToggle } from "@/components/prefs";
 
 const DAYS = trArr(["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"]);
 const FULL_DAYS = trArr(["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"]);
-const IN = "#12a37a";
+const IN = "#02d286";
 const OUT = "#f43f5e";
 
 function greeting() {
@@ -61,7 +61,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <ThemeToggle />
         {full && <MoneyPrivacy />}
         {actions.map((a) => (
-          <Link key={a.href} href={a.href} className={`hidden h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium sm:inline-flex ${a.primary ? "bg-brand-600 text-white hover:bg-brand-700" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
+          <Link key={a.href} href={a.href} className={`hidden h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium sm:inline-flex ${a.primary ? "bg-brand-600 text-ink-900 hover:bg-brand-400" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
             <a.icon className="h-4 w-4" />{a.label}
           </Link>
         ))}
@@ -73,7 +73,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const quick = (
     <div className="grid grid-cols-4 gap-2 sm:hidden">
       {actions.map((a) => (
-        <Link key={a.href} href={a.href} className={`flex flex-col items-center gap-1.5 rounded-2xl py-3 text-xs font-medium ${a.primary ? "bg-brand-600 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>
+        <Link key={a.href} href={a.href} className={`flex flex-col items-center gap-1.5 rounded-2xl py-3 text-xs font-medium ${a.primary ? "bg-brand-600 text-ink-900" : "border border-slate-200 bg-white text-slate-700"}`}>
           <a.icon className="h-5 w-5" />{a.label}
         </Link>
       ))}

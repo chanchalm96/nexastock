@@ -39,7 +39,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
                   key={i.href}
                   href={i.href}
                   onClick={() => setOpen(false)}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${active ? "bg-brand-600 font-medium text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${active ? "bg-brand-600 font-medium text-ink-900 shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
                 >
                   <Icon name={i.icon} className="h-[18px] w-[18px] shrink-0" />
                   {i.label}
@@ -55,7 +55,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
   const header = (
     <div className="px-5 pt-5 pb-3">
       <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">N</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-ink-900">N</span>
         <span className="text-lg font-bold tracking-tight text-slate-900">Nexa<span className="text-brand-600">Stock</span></span>
       </Link>
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
@@ -103,7 +103,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
           return (
             <Link key={i.href} href={i.href} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${center ? "font-semibold text-brand-700" : active ? "font-medium text-brand-700" : "text-slate-500"}`}>
               {center ? (
-                <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/30"><Icon name="plus" className="h-6 w-6" /></span>
+                <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-ink-900 shadow-lg shadow-brand-600/30"><Icon name="plus" className="h-6 w-6" /></span>
               ) : (
                 <Icon name={i.icon} className="h-5 w-5" />
               )}

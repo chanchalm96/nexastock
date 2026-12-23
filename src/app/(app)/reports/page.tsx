@@ -31,7 +31,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <PageBody className="space-y-4">
         <div className="no-print flex flex-wrap gap-1">
           {TABS.map(([k, label]) => (
-            <Link key={k} href={`/reports?tab=${k}&from=${from}&to=${to}`} className={`rounded-lg px-3 py-1.5 text-sm ${tab === k ? "bg-brand-600 text-white" : "border border-slate-300 bg-white"}`}>{tr(label)}</Link>
+            <Link key={k} href={`/reports?tab=${k}&from=${from}&to=${to}`} className={`rounded-lg px-3 py-1.5 text-sm ${tab === k ? "bg-brand-600 text-ink-900" : "border border-slate-300 bg-white"}`}>{tr(label)}</Link>
           ))}
         </div>
         {tab !== "stock" && <DateFilter from={from} to={to} extra={{ tab }} />}

@@ -14,7 +14,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
   const side = sp.side === "payable" && seeSuppliers ? "payable" : sp.side === "receivable" || !seeSuppliers ? "receivable" : "any";
   const list = await listParties(ctx.shop.id, { q: sp.q, balance: side, type: seeSuppliers ? undefined : "customer", limit: 200 });
   const tab = (s: string, label: string) => (
-    <Link href={`/dues?side=${s}`} className={`rounded-lg px-3 py-1.5 text-sm ${side === s ? "bg-brand-600 text-white" : "border border-slate-300 bg-white"}`}>{label}</Link>
+    <Link href={`/dues?side=${s}`} className={`rounded-lg px-3 py-1.5 text-sm ${side === s ? "bg-brand-600 text-ink-900" : "border border-slate-300 bg-white"}`}>{label}</Link>
   );
   return (
     <>

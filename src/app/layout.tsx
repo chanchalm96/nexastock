@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   title: "NexaStock",
   description: "দোকানের হিসাব আর স্টক",
   manifest: "/manifest.webmanifest",
+  icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "NexaStock", statusBarStyle: "default" },
 };
 

@@ -1,4 +1,5 @@
 "use client";
+import { Logo } from "@/components/logo";
 
 import { t } from "@/lib/i18n";
 import Link from "next/link";
@@ -56,8 +57,7 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
   const header = (
     <div className="px-5 pt-5 pb-3">
       <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-ink-900">N</span>
-        <span className="text-lg font-bold tracking-tight text-slate-900">Nexa<span className="text-brand-600">Stock</span></span>
+        <Logo className="h-7" />
       </Link>
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || t("দ")}</span>

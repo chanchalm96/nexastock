@@ -1,4 +1,5 @@
 "use client";
+import { Logo } from "@/components/logo";
 
 import { t, trList } from "@/lib/i18n";
 import Link from "next/link";
@@ -27,8 +28,7 @@ export function AdminNav({ label, viaShop }: { label: string; viaShop: boolean }
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-ink-900 text-ink-300 lg:flex">
         <div className="px-5 pt-6 pb-4">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-ink-900">N</span>
-            <span className="text-lg font-bold tracking-tight text-white">Nexa<span className="text-brand-400">Stock</span></span>
+            <Logo onDark className="h-7" />
           </div>
           <div className="mt-1 text-xs tracking-wide text-ink-500">{t("সুপার অ্যাডমিন")}</div>
         </div>
@@ -48,7 +48,7 @@ export function AdminNav({ label, viaShop }: { label: string; viaShop: boolean }
       {/* ফোনে উপরের বার */}
       <div className="fixed inset-x-0 top-0 z-30 bg-ink-900 lg:hidden">
         <div className="flex items-center justify-between px-4 pt-3">
-          <span className="font-bold text-white">Nexa<span className="text-brand-400">Stock</span> <span className="text-xs font-normal text-ink-400">{t("অ্যাডমিন")}</span></span>
+          <span className="flex items-center gap-2"><Logo onDark className="h-6" /> <span className="text-xs font-normal text-ink-400">{t("অ্যাডমিন")}</span></span>
           <span className="flex items-center gap-2"><LangToggle className="h-8" /><ThemeToggle className="h-8 w-8" />{out}</span>
         </div>
         <nav className="flex gap-1 px-2 pt-2">

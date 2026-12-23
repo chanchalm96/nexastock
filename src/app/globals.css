@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* লোগো: লাইট আর ডার্ক মোডে আলাদা ছবি */
+.logo-on-dark { display: none; }
+html.dark .logo-on-light { display: none; }
+html.dark .logo-on-dark { display: inline-block; }
+
 @layer base {
   :root {
     --nx-surface: #ffffff;

@@ -80,6 +80,8 @@ npm run lint                  # টাইপ চেক
 
 - [x] কোটেশন, পাইকারি দাম, কম স্টক, প্রিন্টের মাপ (২৩ ডিসেম্বর): কোটেশন `quotations`/`quotation_items` (`src/server/quotations.ts`, `/quotations`, প্রিন্ট `(print)/quotations/[id]/print`; বিক্রির স্ক্রিন `mode="quote"` দিয়ে বানায়, স্টক-হিসাব বদলায় না; "বিক্রিতে নিন" বিক্রির ড্রাফটে লাইন বসায়, বিক্রি সেভ হলে একই ট্রানজেকশনে `markConverted`)। প্রোডাক্টে `wholesale_price`, `mrp` (খালি = null); বিক্রির স্ক্রিনে খুচরা/পাইকারি বোতাম; Excel-এও। কম স্টক: প্রোডাক্টে সীমা না থাকলে `ShopSettings.defaultLowStock` (`lowLimitSql`/`isLowSql`/`isLow`), মেনুতে সংখ্যা, `/products/export?low=1` কেনার তালিকা। প্রিন্ট: A5 যোগ, পাতায় `?size=58mm|80mm|a5|a4`। প্রোডাক্ট ক্যাশের কী `products:v2:` (নতুন ঘরের জন্য পুরো তালিকা আবার আনে)। মাইগ্রেশন 0008।
 
+- [x] চানচলের লোগো (২৩ ডিসেম্বর): `public/brand/logo-light.svg`, `logo-dark.svg` (ডার্কে "Nexa" সাদা), `mark.svg`; কম্পোনেন্ট `src/components/logo.tsx` (`.logo-on-light`/`.logo-on-dark`, অ্যাডমিনের কালো মেনুতে `onDark`)। favicon `src/app/favicon.ico`, `public/icon*.png`, `apple-touch-icon.png`, manifest-এ maskable। মূল ফাইল `/mnt/project-files/business-erp/logo/final/`।
+
 প্রথম ভার্সনে রাখা হবে না (চানচলের সিদ্ধান্ত, ২২ ডিসেম্বর ২০২৬): অনলাইন শপ, SMS, ব্যাংক, বারকোড।
 
 খোলা প্রশ্ন / পরের কাজ:

@@ -53,6 +53,11 @@ test("বড় সার্চ: সব শব্দ মেলা আগে, ত
   assert.ok(!r.includes("Clutch Cable"));
   await createProduct(actor, { name: "YAMAHA FRONT BRAKE PAD FZ V2", salePrice: 1000, openingStock: 1 });
   await createProduct(actor, { name: "YAMAHA INDO REAR BRAKE PAD", salePrice: 1000, openingStock: 1 });
-  for (const q of ["Yamaha Brake Pad", "Yamaha\u200b Brake Pad", "ইয়ামাহা ব্রেক প্যাড", "yamha brek pad"])
+  // স্টক বেশি হলেও কম মেলা মাল ভালো মেলার উপরে যায় না
+  await createProduct(actor, { name: "Suzuki Hand Brake Switch", salePrice: 1000, openingStock: 65 });
+  const apd = await names("brake apd");
+  assert.ok(apd.slice(0, 4).every((n) => /brake pad/i.test(n)), apd.join(", "));
+  assert.ok(apd.indexOf("Suzuki Hand Brake Switch") > 3);
+  for (const q of ["Yamaha Brake Pad", "Yamaha\u200b Brake Pad", "ইয়ামাহা ব্রেক প্যাড", "yamha brek pad", "yamaha brake apd"])
     assert.deepEqual((await names(q)).slice(0, 2).sort(), ["YAMAHA FRONT BRAKE PAD FZ V2", "YAMAHA INDO REAR BRAKE PAD"], q);
 });

@@ -50,7 +50,7 @@ function wordForms(w: string): { exact: string[]; fuzzy: string[] } {
     const latin = toLatinWords(w);
     return { exact: latin.filter((x) => !x.startsWith("~") && x.length >= 2), fuzzy: latin.map((x) => (x.startsWith("~") ? x : x.length >= 4 ? "~" + x : x)) };
   }
-  return { exact: [], fuzzy: /^[a-z]{4,}$/.test(w) ? ["~" + w] : [] };
+  return { exact: [], fuzzy: /^[a-z]{3,}$/.test(w) ? ["~" + w] : [] };
 }
 
 // বড় সার্চ: প্রতিটা শব্দ আলাদা করে মেলানো (যেকোনো ক্রমে, শব্দের অংশও), বাংলা, ইংরেজি বা উচ্চারণে লেখা যেভাবেই হোক।
@@ -67,6 +67,7 @@ export function broadSearch<T extends Searchable>(items: Iterable<T>, q: string,
     let exact = 0;
     let fuzzy = 0;
     let fuzzyN = 0;
+    let whole = 0;
     let first = 0;
     words.forEach(({ w, compact }, k) => {
       const usable = words.length === 1 || w.length >= 2;
@@ -75,6 +76,8 @@ export function broadSearch<T extends Searchable>(items: Iterable<T>, q: string,
       if (!ok && f.exact.some((x) => p.s.includes(x))) ok = true;
       if (ok) {
         exact++;
+        // পুরো শব্দ মিললে ("pad") শব্দের অংশ মেলার ("padel") চেয়ে একটু আগে
+        if (pWords(p).includes(w)) whole += 0.1;
         if (k === 0) first = 1;
         return;
       }
@@ -91,7 +94,7 @@ export function broadSearch<T extends Searchable>(items: Iterable<T>, q: string,
     if (!exact && !fuzzyN) continue;
     const all = exact + fuzzyN === words.length;
     const tier = (p.code ?? "").toLowerCase() === t ? 0 : exact === words.length && norm(p.name).startsWith(t) ? 1 : all ? 2 : 3;
-    scored.push({ p, tier, score: exact + fuzzy * 0.8, first });
+    scored.push({ p, tier, score: exact + fuzzy * 0.8 + whole, first });
   }
   const has = (p: T) => (p.isService || p.stock > 0 ? 0 : 1);
   const qty = (p: T) => (p.isService ? 0 : p.stock);

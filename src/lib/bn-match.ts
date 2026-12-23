@@ -189,7 +189,14 @@ const NO_GROUPS: ModelGroups = new Map();
 export function fuzzyWordHit(q: string, pWords: string[]): number {
   let best = 0;
   const bare = q.replace(/^~/, "");
+  // পাশাপাশি দুটো অক্ষর উল্টে লেখা ("apd" = pad, "barke" = brake)
+  const swaps: string[] = [];
+  for (let i = 0; i + 1 < bare.length; i++) if (bare[i] !== bare[i + 1]) swaps.push(bare.slice(0, i) + bare[i + 1] + bare[i] + bare.slice(i + 2));
   for (const pw of pWords) {
+    if (swaps.includes(pw)) return 0.9;
+    if (bare.length >= 3 && swaps.some((x) => pw.startsWith(x))) best = Math.max(best, 0.8);
+    // তিন অক্ষরের ছোট শব্দে শুধু উল্টে লেখা ধরা হয়, অন্য ভুল নয়
+    if (bare.length <= 3) continue;
     let v = tokenSim(q, pw, NO_GROUPS);
     // খোঁজা শব্দের শুধু শুরুটা মিললে ("headlite" আর "head") পুরো শব্দ মেলার চেয়ে কম
     if (v > 0 && pw.length < bare.length && bare.startsWith(pw)) v = Math.min(v, 0.55 + (0.15 * pw.length) / bare.length);

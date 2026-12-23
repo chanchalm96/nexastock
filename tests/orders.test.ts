@@ -84,3 +84,23 @@ test("পারচেজ অর্ডার: সাপ্লায়ারক�
   assert.equal(o!.order.status, "open");
   assert.equal((await getParty(actor.shopId, sup.id))!.balance, 1000000);
 });
+
+test("কেনা দামের চেয়ে কমে বিক্রি আটকায়, মালিক অনুমতি দিলে চলে", async () => {
+  const { createProduct } = await import("@/server/products");
+  const { createSale } = await import("@/server/sales");
+  const { updateShop } = await import("@/server/settings");
+  const { db, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const { randomUUID } = await import("node:crypto");
+  const { actor } = await newShop();
+  const p = await createProduct(actor, { name: "Clutch Plate FZ", salePrice: 50000, openingStock: 5 });
+  await db.update(schema.products).set({ avgCost: 45000 }).where(eq(schema.products.id, p.id));
+  const sale = (price: number, discount = 0) =>
+    createSale(actor, { clientKey: randomUUID(), items: [{ productId: p.id, qty: 2, price, discount }], payments: [{ method: "cash", amount: 2 * price - discount }] });
+  await assert.rejects(sale(40000), /কেনা দামের চেয়ে কমে/);
+  await assert.rejects(sale(50000, 20000), /কেনা দামের চেয়ে কমে/); // ছাড়ের পর প্রতি পিস ৪০০
+  await sale(46000);
+  const [shop] = await db.select().from(schema.shops).where(eq(schema.shops.id, actor.shopId));
+  await updateShop(actor, { name: shop.name, settings: { allowBelowCost: true } });
+  await sale(40000);
+});

@@ -23,7 +23,7 @@ function useAction() {
   return { pending, go, note };
 }
 
-export function ShopForm({ shop, modelGroups }: { shop: { name: string; phone: string | null; address: string | null; settings: ShopSettings }; modelGroups: string[] }) {
+export function ShopForm({ shop, modelGroups, isOwner }: { shop: { name: string; phone: string | null; address: string | null; settings: ShopSettings }; modelGroups: string[]; isOwner: boolean }) {
   const { pending, go, note } = useAction();
   return (
     <form
@@ -41,6 +41,7 @@ export function ShopForm({ shop, modelGroups }: { shop: { name: string; phone: s
               invoiceFooter: String(fd.get("invoiceFooter") ?? ""),
               invoiceTerms: String(fd.get("invoiceTerms") ?? "").slice(0, 600),
               showSignature: fd.get("showSignature") === "on",
+              ...(isOwner ? { allowBelowCost: fd.get("allowBelowCost") === "on" } : {}),
               defaultLowStock: String(fd.get("defaultLowStock") ?? "").trim() ? parseQty(String(fd.get("defaultLowStock"))) : null,
               modelGroups: String(fd.get("modelGroups") ?? "").split("\n").map((l) => l.trim()).filter(Boolean),
             },
@@ -92,6 +93,13 @@ export function ShopForm({ shop, modelGroups }: { shop: { name: string; phone: s
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="showSignature" defaultChecked={!!shop.settings.showSignature} className="h-4 w-4" />
           {t("রসিদের নিচে স্বাক্ষরের জায়গা রাখুন (কাস্টমার ও দোকান)")}
+        </label>
+        <label className={`flex items-start gap-2 text-sm sm:col-span-2 ${isOwner ? "" : "opacity-60"}`}>
+          <input type="checkbox" name="allowBelowCost" defaultChecked={!!shop.settings.allowBelowCost} disabled={!isOwner} className="mt-0.5 h-4 w-4" />
+          <span>
+            {t("কেনা দামের চেয়ে কমে বিক্রি করতে দিন")}
+            <span className="block text-xs text-slate-500">{t("বন্ধ থাকলে কোনো লাইনের দাম (ছাড়ের পর) কেনা দামের চেয়ে কম হলে বিক্রি সেভ হবে না। শুধু মালিক বদলাতে পারেন।")}</span>
+          </span>
         </label>
       </div>
       {note}

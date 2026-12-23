@@ -7,6 +7,7 @@ import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 import { ActionError, onceMoreIfClash } from "./errors";
+import { checkBelowCost } from "./below-cost";
 import { entryDate, isDate, isUuid, postCash, postLedger } from "./ledger";
 import type { Actor } from "./types";
 
@@ -56,6 +57,7 @@ export async function createOrder(actor: Actor, input: OrderInput) {
     db.transaction(async (tx) => {
       const [dup] = await tx.select().from(O).where(and(eq(O.shopId, actor.shopId), eq(O.clientKey, input.clientKey)));
       if (dup) return { order: dup, duplicate: true };
+      if (kind === "sale") await checkBelowCost(tx, actor.shopId, items);
 
       let partyId: string | null = null;
       if (input.partyId) {

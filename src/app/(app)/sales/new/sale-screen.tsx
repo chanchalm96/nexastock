@@ -28,6 +28,7 @@ type Line = {
   pd?: number | null; // প্রোডাক্টে রাখা প্রতি পিসের ছাড় (পয়সা, বা pdPct হলে শতাংশ×১০০)
   pdPct?: boolean;
   discTouched?: boolean; // নিজে ছাড় বদলালে আর নিজে থেকে হিসাব হয় না
+  cost?: number; // গড় কেনা দাম (পয়সা), শুধু যারা কেনা দাম দেখতে পারে
   discPct?: string; // শতাংশে লিখলে সেটা; পরিমাণ/দাম বদলালে টাকার ছাড় এখান থেকে আবার হিসাব
 };
 
@@ -90,8 +91,9 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo }: {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false }: {
   storageKey: string;
+  allowBelowCost?: boolean;
   nextNo?: number;
   canBackdate: boolean;
   canAddProduct: boolean;
@@ -147,6 +149,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
   const items = d.lines.map((l) => ({ qty: parseQty(l.qty), price: parseMoney(l.price), discount: parseMoney(l.discount) }));
   const subtotal = items.reduce((s, i) => s + lineTotal(i), 0);
+  // ছাড়ের পর প্রতি পিসের দাম কেনা দামের চেয়ে কম কিনা (কেনা দাম জানা থাকলে)
+  const belowCost = d.lines.map((l, i) => !l.isService && !!l.cost && items[i].qty > 0 && lineTotal(items[i]) / items[i].qty < l.cost);
   const billDiscount = d.discountPct ? Math.round((subtotal * Math.min(100, Number(parseQty(d.discount)))) / 100) : parseMoney(d.discount);
   const delivery = parseMoney(d.delivery);
   const totalBeforePay = Math.max(0, subtotal - billDiscount + delivery);
@@ -186,6 +190,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             discount: moneyInput(disc),
             retail: p.salePrice,
             wholesale: p.wholesalePrice ?? null,
+            cost: p.purchasePrice,
             pd: p.discount ?? null,
             pdPct: !!p.discountPct,
           },
@@ -233,6 +238,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
   async function save(print: boolean, andNew = false) {
     if (!d.lines.length) return setStatus({ kind: "failed", error: tr("অন্তত একটা প্রোডাক্ট যোগ করুন") });
+    // কোটেশনে শুধু সতর্কতা; বিক্রি আর সেলস অর্ডারে দোকান অনুমতি না দিলে আটকায় (সার্ভারও দেখে)
+    if (!quote && !allowBelowCost && belowCost.some(Boolean))
+      return setStatus({ kind: "failed", error: tr("কিছু লাইনের দাম কেনা দামের চেয়ে কম। দাম ঠিক করুন, বা মালিক সেটিংসে অনুমতি দিতে পারেন।") });
     if (order && t.paid > 0 && !d.party) return setStatus({ kind: "failed", error: tr("অগ্রিম নিতে কাস্টমার বেছে নিন") });
     if (!quote && !order && t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
     if (print) printWin.current = window.open("", "_blank");
@@ -485,7 +493,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                   </label>
                   <label className="block text-xs text-slate-500">
                     <span className="mb-0.5 block md:hidden">{tr("দাম")}</span>
-                    <input className="input h-10 text-right" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} onFocus={(e) => e.target.select()} aria-label={tr("দাম")} />
+                    <input className={`input h-10 text-right ${belowCost[i] ? "border-amber-500 bg-amber-50" : ""}`} inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} onFocus={(e) => e.target.select()} aria-label={tr("দাম")} />
+                    {belowCost[i] && <span className="mt-0.5 block text-[11px] leading-tight text-amber-700">{tr("কেনা দামের চেয়ে কম")}</span>}
                   </label>
                   {/* ছাড়: শতাংশ আর টাকা পাশাপাশি, একটা লিখলে অন্যটা হিসাব হয় */}
                   <div className="col-span-2 text-xs text-slate-500 md:col-span-1">

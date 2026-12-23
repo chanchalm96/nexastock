@@ -8,6 +8,7 @@ import { nextNumber } from "@/lib/counters";
 import { searchWhere } from "@/lib/search";
 import { broadSearch } from "@/lib/search-text";
 import { ActionError, onceMoreIfClash } from "./errors";
+import { checkBelowCost } from "./below-cost";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import { markConverted } from "./quotations";
@@ -76,6 +77,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
       .for("update");
     const byId = new Map(prods.map((p) => [p.id, p]));
     if (byId.size !== ids.length) throw new ActionError(tr("কিছু প্রোডাক্ট পাওয়া যায়নি, পেজটা রিফ্রেশ করুন"));
+    await checkBelowCost(tx, actor.shopId, items);
 
     const costTotal = items.reduce((s, i) => s + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
     // বেশি টাকা দিলে আগে নগদ থেকে ফেরত, অগ্রিম থেকে শেষে

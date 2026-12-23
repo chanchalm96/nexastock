@@ -15,7 +15,7 @@ export default async function NewQuotationPage() {
       <SaleScreen nextNo={nextNo}
         mode="quote"
         storageKey={`nx:quote-draft:${ctx.shop.id}:${ctx.user.id}`}
-        canBackdate={can(ctx.role, "viewCost")}
+        canBackdate={can(ctx.role, "viewCost")} allowBelowCost={!!ctx.shop.settings.allowBelowCost}
         canAddProduct={can(ctx.role, "editProducts")}
         units={[...new Set([...(businessType(ctx.shop.businessType).units ?? []), ...DEFAULT_UNITS])]}
       />

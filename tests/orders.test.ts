@@ -98,7 +98,9 @@ test("কেনা দামের চেয়ে কমে বিক্রি 
   const sale = (price: number, discount = 0) =>
     createSale(actor, { clientKey: randomUUID(), items: [{ productId: p.id, qty: 2, price, discount }], payments: [{ method: "cash", amount: 2 * price - discount }] });
   await assert.rejects(sale(40000), /কেনা দামের চেয়ে কমে/);
-  await assert.rejects(sale(50000, 20000), /কেনা দামের চেয়ে কমে/); // ছাড়ের পর প্রতি পিস ৪০০
+  const disc = await sale(50000, 20000); // ছাড় দিয়ে কম দেওয়া চলে; ক্ষতি লাভ থেকে কাটে
+  const row = disc.sale;
+  assert.equal(row.total - row.deliveryFee - row.costTotal, 80000 - 90000); // লাভ মাইনাস ১০০ টাকা
   await sale(46000);
   const [shop] = await db.select().from(schema.shops).where(eq(schema.shops.id, actor.shopId));
   await updateShop(actor, { name: shop.name, settings: { allowBelowCost: true } });

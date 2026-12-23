@@ -5,8 +5,9 @@ import { parseQty } from "@/lib/format";
 import { t, trMap } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
-import type { ShopSettings } from "@/db/schema";
-import { addCategoryAction, addFieldAction, deleteCategoryAction, saveLogoAction, saveShopAction, updateFieldAction } from "./actions";
+import type { LogoCrop, ShopSettings } from "@/db/schema";
+import { ASPECTS, ImageCropper, cropStyle, cropToDataUrl } from "@/components/image-cropper";
+import { addCategoryAction, addFieldAction, deleteCategoryAction, saveLogoAction, saveLogoCropAction, saveShopAction, updateFieldAction } from "./actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -209,75 +210,98 @@ export function CategoriesForm({ categories }: { categories: { id: string; name:
   );
 }
 
-// রসিদের লোগো: ব্রাউজারেই ছোট করে (সর্বোচ্চ ৩০০ পিক্সেল) সার্ভারে পাঠানো হয়
-export function LogoForm({ logo }: { logo: string | null }) {
+// রসিদের লোগো: ব্রাউজারেই কেটে ছোট করে (সর্বোচ্চ ৩০০ পিক্সেল) সার্ভারে পাঠানো হয়।
+// একই লোগোর একটা বর্গ অংশ দোকানের ছবি (মেনুতে)।
+export function LogoForm({ logo, crop }: { logo: string | null; crop: LogoCrop | null }) {
   const { pending, go, note } = useAction();
   const [preview, setPreview] = useState<string | null>(logo);
+  const [shopCrop, setShopCrop] = useState<LogoCrop | null>(crop);
+  const [cutting, setCutting] = useState<{ src: string; kind: "logo" | "shop"; revoke?: boolean } | null>(null);
 
-  async function shrink(file: File): Promise<string> {
-    const url = URL.createObjectURL(file);
-    try {
-      const img = new Image();
-      await new Promise((ok, bad) => {
-        img.onload = ok;
-        img.onerror = bad;
-        img.src = url;
-      });
-      const scale = Math.min(1, 300 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(img.width * scale));
-      c.height = Math.max(1, Math.round(img.height * scale));
-      const g = c.getContext("2d")!;
-      g.fillStyle = "#fff"; // থার্মাল প্রিন্টারে স্বচ্ছ অংশ সাদা থাকুক
-      g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(img, 0, 0, c.width, c.height);
-      const png = c.toDataURL("image/png");
-      return png.length < 150_000 ? png : c.toDataURL("image/jpeg", 0.85);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+  function closeCut() {
+    if (cutting?.revoke) URL.revokeObjectURL(cutting.src);
+    setCutting(null);
   }
 
   return (
     <div className="card space-y-3 p-4">
-      <div className="font-semibold">{t("রসিদের লোগো")}</div>
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white">
-          {preview ? <img src={preview} alt={t("লোগো")} className="max-h-20 max-w-20 object-contain" /> : <span className="text-xs text-slate-400">{t("লোগো নেই")}</span>}
+      <div className="font-semibold">{t("রসিদের লোগো ও দোকানের ছবি")}</div>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="space-y-1 text-center">
+          <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white">
+            {preview ? <img src={preview} alt={t("লোগো")} className="max-h-20 max-w-20 object-contain" /> : <span className="text-xs text-slate-400">{t("লোগো নেই")}</span>}
+          </div>
+          <div className="text-xs text-slate-500">{t("রসিদে")}</div>
         </div>
+        {preview && (
+          <div className="space-y-1 text-center">
+            <div className="nx-light h-24 w-24 rounded-xl border border-slate-200 bg-white" style={cropStyle(preview, shopCrop)} role="img" aria-label={t("দোকানের ছবি")} />
+            <div className="text-xs text-slate-500">{t("মেনুতে দোকানের ছবি")}</div>
+          </div>
+        )}
         <div className="min-w-60 flex-1 space-y-2">
           <FileDrop
             compact
             accept="image/png,image/jpeg,image/webp"
             title={t("লোগো এখানে টেনে আনুন")}
             hint={t("PNG, JPG বা WEBP ছবি")}
-            onFile={async (f) => {
+            onFile={(f) => {
+              if (!f.type.startsWith("image/")) return go(async () => ({ ok: false, error: t("ছবিটা পড়া যায়নি, PNG বা JPG দিন") }));
+              setCutting({ src: URL.createObjectURL(f), kind: "logo", revoke: true });
+            }}
+          />
+          {preview && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <button type="button" className="text-brand-700 underline" disabled={pending} onClick={() => setCutting({ src: preview, kind: "shop" })}>
+                {t("দোকানের ছবি কেটে বসান")}
+              </button>
+              <button type="button" className="text-brand-700 underline" disabled={pending} onClick={() => setCutting({ src: preview, kind: "logo" })}>
+                {t("লোগো কেটে বসান")}
+              </button>
+              <button
+                type="button"
+                className="text-red-600 underline"
+                disabled={pending}
+                onClick={() => {
+                  setPreview(null);
+                  setShopCrop(null);
+                  go(() => saveLogoAction(null), t("লোগো সরানো হয়েছে"));
+                }}
+              >
+                {t("লোগো সরান")}
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-slate-500">{t("সাদা-কালো সহজ লোগো থার্মাল রসিদে সবচেয়ে ভালো আসে। একই লোগো মেনুতে দোকানের ছবি হিসেবে দেখায়।")}</p>
+        </div>
+      </div>
+      {pending ? <p className="text-sm text-slate-500">{t("সেভ হচ্ছে...")}</p> : note}
+      {cutting && (
+        <ImageCropper
+          src={cutting.src}
+          title={cutting.kind === "shop" ? t("দোকানের ছবির জন্য অংশ বাছুন") : t("রসিদের লোগো কেটে বসান")}
+          aspects={cutting.kind === "shop" ? [ASPECTS.square] : [ASPECTS.image, ASPECTS.square, ASPECTS.wide]}
+          onCancel={closeCut}
+          onDone={(box, img) => {
+            if (cutting.kind === "shop") {
+              const c = { x: box.x / img.naturalWidth, y: box.y / img.naturalHeight, w: box.w / img.naturalWidth, h: box.h / img.naturalHeight };
+              setShopCrop(c);
+              go(() => saveLogoCropAction(c), t("দোকানের ছবি সেভ হয়েছে"));
+            } else {
               try {
-                const data = await shrink(f);
+                // থার্মাল প্রিন্টারে স্বচ্ছ অংশ সাদা থাকুক
+                const data = cropToDataUrl(img, box, 300, { whiteBg: true, png: true, limit: 150_000 });
                 setPreview(data);
+                setShopCrop(null);
                 go(() => saveLogoAction(data), t("লোগো সেভ হয়েছে"));
               } catch {
                 go(async () => ({ ok: false, error: t("ছবিটা পড়া যায়নি, PNG বা JPG দিন") }));
               }
-            }}
-          />
-          {preview && (
-            <button
-              type="button"
-              className="text-sm text-red-600 underline"
-              disabled={pending}
-              onClick={() => {
-                setPreview(null);
-                go(() => saveLogoAction(null), t("লোগো সরানো হয়েছে"));
-              }}
-            >
-              {t("লোগো সরান")}
-            </button>
-          )}
-          <p className="text-xs text-slate-500">{t("সাদা-কালো সহজ লোগো থার্মাল রসিদে সবচেয়ে ভালো আসে।")}</p>
-        </div>
-      </div>
-      {pending ? <p className="text-sm text-slate-500">{t("সেভ হচ্ছে...")}</p> : note}
+            }
+            closeCut();
+          }}
+        />
+      )}
     </div>
   );
 }

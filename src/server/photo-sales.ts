@@ -36,19 +36,75 @@ Rules:
 - Skip totals, crossed-out lines and anything that is not a sold item.
 Return only JSON: {"date": "...", "lines": [{"text": "...", "en": "...", "qty": 1, "amount": 250}]}`;
 
+// উত্তর যেন সবসময় এই আকারে আসে
+const READ_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    date: { type: "STRING" },
+    lines: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { text: { type: "STRING" }, en: { type: "STRING" }, qty: { type: "NUMBER" }, amount: { type: "NUMBER" } },
+        required: ["text", "en", "qty", "amount"],
+      },
+    },
+  },
+  required: ["date", "lines"],
+};
+
 function toNumber(v: unknown): number {
   const s = String(v ?? "").replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[^\d.]/g, "");
   const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 }
 
+// AI-র উত্তরের আকার একটু এদিক-ওদিক হলেও (তালিকা সরাসরি, অন্য নামের ঘর) লাইন খুঁজে নেওয়া
+function findLines(raw: unknown): { date: unknown; lines: unknown[] } {
+  if (Array.isArray(raw)) {
+    const first = raw[0] as Record<string, unknown> | undefined;
+    if (raw.length === 1 && first && typeof first === "object" && !("amount" in first) && findLines(first).lines.length) return findLines(first);
+    return { date: null, lines: raw };
+  }
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const key = Object.keys(o).find((k) => Array.isArray(o[k]) && /^(lines|items|sales|entries|rows|data|products)$/i.test(k)) ?? Object.keys(o).find((k) => Array.isArray(o[k]));
+  return { date: o.date ?? o.Date, lines: key ? (o[key] as unknown[]) : [] };
+}
+
+function pick(x: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const k of keys) {
+    const hit = Object.keys(x).find((y) => y.toLowerCase() === k);
+    if (hit && x[hit] !== undefined && x[hit] !== null && x[hit] !== "") return x[hit];
+  }
+  return undefined;
+}
+
+// ``` বা আগে-পরে লেখা থাকলেও JSON অংশটা বের করা
+export function parseLoose(text: string): unknown {
+  const t = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  try {
+    return JSON.parse(t);
+  } catch {
+    const i = t.search(/[[{]/);
+    const j = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+    if (i < 0 || j <= i) throw new Error("no json");
+    return JSON.parse(t.slice(i, j + 1));
+  }
+}
+
 export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[] } {
-  const o = (raw && typeof raw === "object" ? raw : {}) as { date?: unknown; lines?: unknown };
+  const o = findLines(raw);
   const date = typeof o.date === "string" && isDate(o.date) && o.date <= todayDhaka() ? o.date : null;
-  const lines = (Array.isArray(o.lines) ? o.lines : [])
+  const lines = o.lines
     .slice(0, 80)
     .map((l) => {
-      const x = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;
+      const y = (l && typeof l === "object" ? l : typeof l === "string" ? { text: l } : {}) as Record<string, unknown>;
+      const x = {
+        text: pick(y, "text", "item", "name", "product", "description", "line"),
+        en: pick(y, "en", "english", "name_en", "item_en"),
+        qty: pick(y, "qty", "quantity", "count", "pcs"),
+        amount: pick(y, "amount", "total", "price", "taka", "value"),
+      };
       let qty = toNumber(x.qty);
       // AI গোনা না দিলেও লেখায় "২টা"/"2 pcs" থাকলে সেটাই পরিমাণ
       const written = String(x.text ?? "").match(/(?:^|\s)([0-9০-৯]{1,3})\s*(?:টা|টি|পিস|পিচ|জোড়া|pcs|pc|psc)(?=\s|$)/i);
@@ -70,18 +126,22 @@ export async function readNotebookPhoto(image: string, mime: string): Promise<{ 
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
   let text: string;
   try {
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 60_000);
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 60_000, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    parsed = parseLoose(text);
   } catch {
     throw new ActionError(tr("AI ছবিটা পড়তে পারেনি, আরও পরিষ্কার করে তুলে দিন"));
   }
   const r = cleanRead(parsed);
-  if (!r.lines.length) throw new ActionError(tr("ছবিতে কোনো বিক্রির লাইন পাওয়া যায়নি"));
+  if (!r.lines.length) {
+    // কেন লাইন পাওয়া গেল না বোঝার জন্য উত্তরের শুরুটা লগে (key বা ছবি নয়)
+    console.error("gemini read: no lines", text.replace(/\s+/g, " ").slice(0, 400));
+    throw new ActionError(tr("ছবিতে কোনো বিক্রির লাইন পাওয়া যায়নি"));
+  }
   return r;
 }
 
@@ -175,7 +235,7 @@ function models(): string[] {
   return [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite"])];
 }
 
-async function gemini(parts: unknown[], timeoutMs: number): Promise<string> {
+async function gemini(parts: unknown[], timeoutMs: number, schema?: object): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new GeminiError("key", "no key");
   const started = Date.now();
@@ -191,12 +251,15 @@ async function gemini(parts: unknown[], timeoutMs: number): Promise<string> {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(list[i])}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }),
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0, ...(schema ? { responseSchema: schema } : {}) } }),
         signal: ctrl.signal,
       });
       if (res.ok) {
-        const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-        return data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+        const data = (await res.json()) as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+        const c = data?.candidates?.[0];
+        const out = c?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? "").join("") ?? "";
+        if (!out.trim()) console.error("gemini empty", list[i], c?.finishReason ?? "no candidate");
+        return out;
       }
       const body = (await res.text().catch(() => "")).slice(0, 400);
       const kind = res.status === 404 ? "other" : classify(res.status, body);

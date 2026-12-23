@@ -1,4 +1,6 @@
 "use client";
+import { cropStyle } from "./image-cropper";
+import type { LogoCrop } from "@/db/schema";
 import { Logo } from "@/components/logo";
 
 import { t } from "@/lib/i18n";
@@ -16,9 +18,11 @@ function isActive(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
 }
 
-export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
+export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, roleLabel, logout }: {
   items: NavItem[];
   shopName: string;
+  shopLogo?: string | null;
+  shopCrop?: LogoCrop | null;
   userName: string;
   roleLabel: string;
   logout: () => Promise<void>;
@@ -60,7 +64,11 @@ export function Sidebar({ items, shopName, userName, roleLabel, logout }: {
         <Logo className="h-7" />
       </Link>
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || t("দ")}</span>
+        {shopLogo ? (
+          <span role="img" aria-label={shopName} className="nx-light h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white" style={cropStyle(shopLogo, shopCrop)} />
+        ) : (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">{shopName.trim().charAt(0) || t("দ")}</span>
+        )}
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-900">{shopName}</div>
           <div className="truncate text-xs text-slate-500">{userName} · {roleLabel}</div>

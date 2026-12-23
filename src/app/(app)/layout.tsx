@@ -1,4 +1,5 @@
 import { lowStockCount } from "@/server/products";
+import { logoVersion } from "@/server/logo";
 import { t, trList } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
@@ -40,6 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (ctx.isSuperAdmin) items.push({ href: "/admin", label: t("সুপার অ্যাডমিন"), icon: "admin", group: t("ম্যানেজমেন্ট") });
   const sub = subscriptionState(ctx.shop);
+  const logoV = await logoVersion(ctx.shop.id).catch(() => null);
 
   let banner: React.ReactNode = null;
   if (sub.status === "expired") {
@@ -54,7 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-dvh">
       {/* প্রোডাক্ট তালিকা ব্রাউজারে রাখার জন্য কোন দোকান, কেনা দাম দেখা যায় কিনা */}
       <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={can(ctx.role, "viewCost") ? "1" : "0"} />
-      <Sidebar items={items} shopName={ctx.shop.name} userName={ctx.user.name} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
+      <Sidebar items={items} shopName={ctx.shop.name} shopLogo={logoV ? `/api/shop-logo?v=${logoV}` : null} shopCrop={ctx.shop.settings.logoCrop ?? null} userName={ctx.user.name} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
       <div className="min-w-0 flex-1 pb-20 lg:pb-0">
         {banner && (
           <div className="no-print bg-amber-50 px-4 py-2 text-sm text-amber-800">

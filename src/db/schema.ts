@@ -45,6 +45,8 @@ export const shops = pgTable("shops", {
   createdAt: createdAt(),
 });
 
+export type LogoCrop = { x: number; y: number; w: number; h: number };
+
 export type ShopSettings = {
   printSize?: "58mm" | "80mm" | "a5" | "a4";
   defaultLowStock?: number | null; // প্রোডাক্টে আলাদা করে না দিলে এর চেয়ে কম হলে "কম স্টক"
@@ -53,6 +55,7 @@ export type ShopSettings = {
   showSignature?: boolean; // রসিদে স্বাক্ষরের জায়গা
   banglaDigits?: boolean;
   paymentMethods?: string[];
+  logoCrop?: LogoCrop | null; // দোকানের ছবি: রসিদের লোগোর কোন বর্গ অংশ (০-১ ভাগে)
   modelGroups?: string[]; // একসাথে চলে এমন মডেল, প্রতি লাইনে একটা দল ("MT15, R15, R15M"); না থাকলে দোকানের ধরনের ডিফল্ট
 };
 

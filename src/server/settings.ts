@@ -12,6 +12,8 @@ export async function updateShop(
   const name = input.name.trim();
   if (!name) throw new ActionError(t("দোকানের নাম লিখুন"));
   const [old] = await db.select().from(schema.shops).where(eq(schema.shops.id, actor.shopId));
+  // দোকানের ছবির অংশ আলাদা অ্যাকশনে বদলায়
+  if (input.settings) delete (input.settings as { logoCrop?: unknown }).logoCrop;
   await db
     .update(schema.shops)
     .set({

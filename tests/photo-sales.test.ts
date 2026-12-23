@@ -54,3 +54,15 @@ test("লেখায় গোনা থাকলে পরিমাণ সে�
   assert.deepEqual(r.lines.map((l) => l.qty), [2, 3, 1, 1]);
   assert.equal(r.lines[0].amount, 60000);
 });
+
+test("AI-র উত্তর অন্য আকারে এলেও লাইন পড়ে", async () => {
+  const { parseLoose } = await import("@/server/photo-sales");
+  const a = cleanRead(parseLoose('```json\n[{"date":"2025-12-22","lines":[{"text":"WD40","en":"WD40","qty":1,"amount":"২৫০"}]}]\n```'));
+  assert.equal(a.lines.length, 1);
+  assert.equal(a.lines[0].amount, 25000);
+  assert.equal(a.date, "2025-12-22");
+  const b = cleanRead(parseLoose('Here: [{"item":"FZ mobil filter","price":700},{"name":"MT ball racer","total":2800}]'));
+  assert.deepEqual(b.lines.map((l) => l.amount), [70000, 280000]);
+  const c = cleanRead({ items: [{ Text: "ইয়া: ফ্লাশ", EN: "yamaha flash", Amount: 2250 }] });
+  assert.equal(c.lines[0].en, "yamaha flash");
+});

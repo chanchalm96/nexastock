@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as products from "@/server/products";
 import { updateShop } from "@/server/settings";
-import { setLogo } from "@/server/logo";
+import { setLogo, setLogoCrop } from "@/server/logo";
 import type { ShopSettings } from "@/db/schema";
 
 async function actor() {
@@ -50,6 +50,13 @@ export async function deleteCategoryAction(id: string) {
 export async function saveLogoAction(data: string | null) {
   return run(async () => {
     await setLogo(await actor(), data);
-    revalidatePath("/settings");
+    revalidatePath("/", "layout");
+  });
+}
+
+export async function saveLogoCropAction(crop: { x: number; y: number; w: number; h: number } | null) {
+  return run(async () => {
+    await setLogoCrop(await actor(), crop);
+    revalidatePath("/", "layout");
   });
 }

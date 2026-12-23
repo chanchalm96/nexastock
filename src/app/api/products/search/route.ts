@@ -1,7 +1,7 @@
 import { withLang } from "@/lib/i18n-server";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSeeCost } from "@/lib/permissions";
 import { getFields } from "@/server/products";
 import { quickProductSearch } from "@/server/sales";
 
@@ -10,7 +10,7 @@ async function handleGET(req: Request) {
   if (!ctx) return NextResponse.json({ error: "login" }, { status: 401 });
   const q = new URL(req.url).searchParams.get("q") ?? "";
   const [rows, fields] = await Promise.all([quickProductSearch(ctx.shop.id, q), getFields(ctx.shop.id)]);
-  const showCost = can(ctx.role, "viewCost");
+  const showCost = canSeeCost(ctx.role, ctx.shop.settings);
   const keys = fields.filter((f) => f.showInList).map((f) => f.key);
   return NextResponse.json(
     rows.map((r) => ({

@@ -2,7 +2,7 @@ import { isLow } from "@/server/products";
 import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSeeCost } from "@/lib/permissions";
 import { getCategories, getFields, listProducts, stockTotals } from "@/server/products";
 import { qtyText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Empty } from "@/components/page";
@@ -22,7 +22,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     stockTotals(ctx.shop.id),
   ]);
   const cols = fields.filter((f) => f.showInList).slice(0, 3);
-  const showCost = can(ctx.role, "viewCost");
+  const showCost = canSeeCost(ctx.role, ctx.shop.settings);
   const edit = can(ctx.role, "editProducts");
 
   return (

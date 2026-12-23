@@ -56,7 +56,8 @@ export type ShopSettings = {
   banglaDigits?: boolean;
   paymentMethods?: string[];
   logoCrop?: LogoCrop | null;
-  allowBelowCost?: boolean; // কেনা দামের চেয়ে কমে বিক্রি চলবে কিনা (ডিফল্ট না) // দোকানের ছবি: রসিদের লোগোর কোন বর্গ অংশ (০-১ ভাগে)
+  allowBelowCost?: boolean;
+  staffSeeCost?: boolean; // কর্মচারী কেনা দাম দেখবে কিনা (না দিলে = হ্যাঁ), শুধু মালিক বদলায় // কেনা দামের চেয়ে কমে বিক্রি চলবে কিনা (ডিফল্ট না) // দোকানের ছবি: রসিদের লোগোর কোন বর্গ অংশ (০-১ ভাগে)
   modelGroups?: string[]; // একসাথে চলে এমন মডেল, প্রতি লাইনে একটা দল ("MT15, R15, R15M"); না থাকলে দোকানের ধরনের ডিফল্ট
 };
 

@@ -2,7 +2,7 @@ import { isLow } from "@/server/products";
 import { t, trMap } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSeeCost } from "@/lib/permissions";
 import { getCategories, getFields, getProduct, stockHistory } from "@/server/products";
 import { DEFAULT_UNITS } from "@/lib/business-types";
 import { qtyText, tk, toBn, dateText, timeText, todayDhaka } from "@/lib/format";
@@ -28,7 +28,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const p = await getProduct(ctx.shop.id, id);
   if (!p) notFound();
   const edit = can(ctx.role, "editProducts");
-  const showCost = can(ctx.role, "viewCost");
+  const showCost = canSeeCost(ctx.role, ctx.shop.settings);
   const [fields, cats, moves, image] = await Promise.all([getFields(ctx.shop.id), getCategories(ctx.shop.id), stockHistory(ctx.shop.id, id), getProductImage(ctx.shop.id, id)]);
   const pend = (await pendingOrderQty(ctx.shop.id, [id])).get(id);
   const stockSub = [pend?.reserved ? t("অর্ডারে আটকে {0}", qtyText(pend.reserved)) : "", pend?.incoming ? t("আসছে {0}", qtyText(pend.incoming)) : ""].filter(Boolean).join(" · ") || undefined;

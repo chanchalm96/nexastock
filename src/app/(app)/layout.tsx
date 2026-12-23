@@ -3,7 +3,7 @@ import { logoVersion } from "@/server/logo";
 import { t, trList } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
-import { can, ROLE_LABELS, type Action } from "@/lib/permissions";
+import { can, canSeeCost, ROLE_LABELS, type Action } from "@/lib/permissions";
 import { subscriptionState } from "@/lib/plans";
 import { toBn } from "@/lib/format";
 import { Sidebar, type NavItem } from "@/components/nav";
@@ -55,7 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-dvh">
       {/* প্রোডাক্ট তালিকা ব্রাউজারে রাখার জন্য কোন দোকান, কেনা দাম দেখা যায় কিনা */}
-      <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={can(ctx.role, "viewCost") ? "1" : "0"} />
+      <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={canSeeCost(ctx.role, ctx.shop.settings) ? "1" : "0"} />
       <Sidebar items={items} shopName={ctx.shop.name} shopLogo={logoV ? `/api/shop-logo?v=${logoV}` : null} shopCrop={ctx.shop.settings.logoCrop ?? null} userName={ctx.user.name} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
       <div className="min-w-0 flex-1 pb-20 lg:pb-0">
         {banner && (

@@ -1,7 +1,7 @@
 import { withLang } from "@/lib/i18n-server";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSeeCost } from "@/lib/permissions";
 import { productCatalog } from "@/server/products";
 
 // বিক্রি/কেনার স্ক্রিনে সার্চ নেট ছাড়াই করতে পুরো তালিকা ব্রাউজারে রাখা হয়।
@@ -14,7 +14,7 @@ async function handleGET(req: Request) {
   const at = new Date();
   const items = await productCatalog(ctx.shop.id, {
     since: since && !Number.isNaN(since.getTime()) ? since : undefined,
-    showCost: can(ctx.role, "viewCost"),
+    showCost: canSeeCost(ctx.role, ctx.shop.settings),
   });
   return NextResponse.json({ at: at.toISOString(), full: !since, items }, { headers: { "Cache-Control": "no-store" } });
 }

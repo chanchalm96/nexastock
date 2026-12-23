@@ -17,7 +17,10 @@ export async function saveShopAction(input: { name: string; phone?: string; addr
     const c = await actionCtx("settings", { write: false });
     // কেনা দামের চেয়ে কমে বিক্রির অনুমতি শুধু মালিক বদলাতে পারে
     const settings = { ...input.settings };
-    if (c.role !== "owner") delete settings.allowBelowCost;
+    if (c.role !== "owner") {
+      delete settings.allowBelowCost;
+      delete settings.staffSeeCost;
+    }
     await updateShop({ shopId: c.shop.id, userId: c.user.id }, { ...input, settings });
     revalidatePath("/", "layout");
   });

@@ -3,7 +3,7 @@ import writeExcelFile from "write-excel-file/node";
 // সাধারণ টেবিল থেকে Excel ফাইল (টাকা পয়সা থেকে টাকায়)
 export async function xlsxResponse(
   filename: string,
-  columns: { label: string; type: "text" | "money" | "qty" | "count" }[],
+  columns: { label: string; type: "text" | "money" | "qty" | "count" | "date" }[],
   rows: (string | number)[][],
 ) {
   const header = columns.map((c) => ({ value: c.label, fontWeight: "bold" as const }));

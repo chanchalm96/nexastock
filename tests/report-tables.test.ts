@@ -35,4 +35,23 @@ test("সব টেবিল রিপোর্ট চলে, যোগফল �
   assert.equal(t.cashflow.total![3], 70000); // কেনায় ৬০০ + খরচ ১০০
   assert.equal(t.stock.rows[0].cells[1], 2);
   assert.equal(t.items.total![2], 120000);
+
+  // নতুন রিপোর্ট
+  assert.equal(t.sales.rows.length, 2);
+  assert.equal(t.sales.total![3], 120000);
+  assert.equal(t.sales.total![6], 30000);
+  assert.equal(t.purchases.total![4], 100000);
+  assert.equal(t.purchases.total![6], 40000);
+  // ২+১ পিস ৪০০ টাকায়, কেনা দাম ২৫০ করে: লাভ ৪৫০
+  assert.equal(t.sale_profit.total![3], 120000);
+  assert.equal(t.sale_profit.total![5], 45000);
+  assert.equal(t.mobile_banking.rows.length, 1);
+  assert.equal(t.mobile_banking.total![4], 50000);
+  assert.equal(t.bank.rows.length, 0);
+  assert.equal(t.cash_adjust.rows.length, 0);
+  // ব্যালান্স শিট: নগদ ৪০০-৬০০-১০০ = -৩০০, বিকাশ ৫০০, স্টক ২×২৫০, পাওনা ৩০০; দেনা ৪০০
+  const bs = Object.fromEntries(t.balance_sheet.rows.map((r) => [String(r.cells[0]), r.cells[1]]));
+  assert.equal(bs["মোট সম্পদ"], -30000 + 50000 + 50000 + 30000);
+  assert.equal(bs["মোট দেনা"], 40000);
+  assert.equal(bs["মালিকের মূলধন (সম্পদ বাদ দেনা)"], 100000 - 40000);
 });

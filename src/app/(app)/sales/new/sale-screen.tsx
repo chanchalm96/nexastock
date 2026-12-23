@@ -165,6 +165,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       : [{ method: "cash", amount: totalBeforePay - adv }];
   const payments = quote ? [{ method: "cash", amount: totalBeforePay }] : [...userPays, ...(adv ? [{ method: "advance", amount: adv }] : [])];
   const t = computeSale({ items, discount: billDiscount, deliveryFee: delivery, payments });
+  // পুরো বিলের লাভ (গড় কেনা দামে), সব ছাড়ের পর; কেনা দাম যারা দেখে শুধু তাদের, আর সব লাইনের কেনা দাম জানা থাকলে
+  const profit = d.lines.length && d.lines.every((l) => l.cost !== undefined)
+    ? t.total - delivery - d.lines.reduce((sum, l, i) => sum + Math.round(items[i].qty * (l.cost ?? 0)), 0)
+    : null;
 
   const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock);
 
@@ -602,6 +606,12 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             <span>{tr("সর্বমোট")}</span>
             <span>{tk(t.total)}</span>
           </div>
+          {profit !== null && (
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-slate-500">{tr("মোট লাভ")} <span className="text-xs">{tr("(গড় কেনা দামে)")}</span></span>
+              <span className={`money font-semibold ${profit < 0 ? "text-red-600" : "text-brand-700"}`}>{profit < 0 ? `-${tk(-profit)}` : tk(profit)}</span>
+            </div>
+          )}
           {adv > 0 && <Row label={tr("অর্ডারের অগ্রিম থেকে")}>{tk(adv)}</Row>}
           {order && (
             <>

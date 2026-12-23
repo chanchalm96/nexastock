@@ -31,6 +31,22 @@ export async function postJson<T>(url: string, body: unknown, timeoutMs = 20000)
   }
 }
 
+export async function getJson<T>(url: string, timeoutMs = 15000): Promise<ApiResult<T>> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    if (res.status === 401) return { ok: false, error: "আবার লগইন করুন" };
+    const data = await res.json().catch(() => null);
+    if (!data) return { ok: false, error: "সার্ভার থেকে ঠিকমতো উত্তর আসেনি", network: true };
+    return data as ApiResult<T>;
+  } catch {
+    return { ok: false, network: true, error: ctrl.signal.aborted ? "সার্ভার সাড়া দিতে দেরি করছে" : "নেট সংযোগ পাওয়া যাচ্ছে না" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function uuid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   // পুরোনো ব্রাউজারের জন্য

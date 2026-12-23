@@ -105,3 +105,22 @@ test("একই পাতার দ্বিতীয় ছবি: আগের
   // শুধু টাকা এক, লেখা আলাদা, একটা লাইন: বাদ যায় না
   assert.equal(dropOverlap(prev, [L("Pz ক্লাচ লিভার", 25000)]).length, 1);
 });
+
+test("ছবি পড়া পেছনে চলে: কাজের নম্বর, অন্য দোকান দেখতে পায় না, শেষ হলে ফল", async () => {
+  const { startJob, jobState } = await import("@/server/photo-jobs");
+  let finish!: (v: { n: number }) => void;
+  const id = startJob("shop-a", "user-a", () => new Promise<{ n: number }>((r) => (finish = r)));
+  assert.equal(jobState(id, "shop-a", "user-a").status, "working");
+  assert.equal(jobState(id, "shop-b", "user-a").status, "missing");
+  finish({ n: 7 });
+  await new Promise((r) => setTimeout(r, 10));
+  const st = jobState<{ n: number }>(id, "shop-a", "user-a");
+  assert.equal(st.status, "done");
+  assert.equal(st.status === "done" && st.result.n, 7);
+  assert.equal(jobState(id, "shop-a", "user-a").status, "missing"); // একবার দেওয়ার পর মুছে যায়
+  const { ActionError } = await import("@/server/errors");
+  const bad = startJob("shop-a", "user-a", async () => { throw new ActionError("ছবিতে কোনো বিক্রির লাইন পাওয়া যায়নি"); });
+  await new Promise((r) => setTimeout(r, 10));
+  const e = jobState(bad, "shop-a", "user-a");
+  assert.equal(e.status === "error" && e.error, "ছবিতে কোনো বিক্রির লাইন পাওয়া যায়নি");
+});

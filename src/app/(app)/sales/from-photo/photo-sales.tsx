@@ -4,7 +4,7 @@ import { FileDrop } from "@/components/file-drop";
 import { t } from "@/lib/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { postJson, uuid } from "@/lib/api-client";
+import { getJson, postJson, uuid } from "@/lib/api-client";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
@@ -73,6 +73,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
   const router = useRouter();
   const [previews, setPreviews] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [waited, setWaited] = useState(0); // AI কত সেকেন্ড ধরে পড়ছে
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -85,9 +86,39 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
     const s = await shrink(file);
     setPreviews((p) => [...p, s.url]);
     const prev = existing.slice(-6).map((r) => ({ text: r.text, amount: parseMoney(r.amount) }));
-    const r = await postJson<{ date: string | null; lines: PhotoLine[] }>("/api/photo-sales", { image: s.data, mime: s.mime, prev }, 90_000);
-    if (!r.ok) {
-      setError(t(r.error));
+    // পড়া সার্ভারের পেছনে চলে: আগে কাজের নম্বর, তারপর কয়েক সেকেন্ড পর পর খোঁজ (সব মিলিয়ে ৩ মিনিট পর্যন্ত)
+    const start = await postJson<{ job: string }>("/api/photo-sales", { image: s.data, mime: s.mime, prev }, 60_000);
+    if (!start.ok) {
+      setError(t(start.error));
+      return null;
+    }
+    type Done = { date: string | null; lines: PhotoLine[] };
+    let r: { ok: true; data: Done } | null = null;
+    let misses = 0;
+    const until = Date.now() + 180_000;
+    while (Date.now() < until) {
+      await new Promise((res) => setTimeout(res, 2500));
+      const st = await getJson<{ status: "working"; seconds: number } | { status: "done"; result: Done } | { status: "error"; error: string } | { status: "missing" }>(`/api/photo-sales?job=${encodeURIComponent(start.data.job)}`);
+      if (!st.ok) {
+        // নেট একটু কাটলে আবার খোঁজ, বারবার না পেলে থামা
+        if (st.network && ++misses < 6) continue;
+        setError(t(st.error));
+        return null;
+      }
+      misses = 0;
+      if (st.data.status === "working") {
+        setWaited(st.data.seconds);
+        continue;
+      }
+      if (st.data.status === "done") {
+        r = { ok: true, data: st.data.result };
+        break;
+      }
+      setError(st.data.status === "error" ? t(st.data.error) : t("ছবি পড়ার কাজটা হারিয়ে গেছে (সার্ভার নতুন করে চালু হয়েছে), আবার ছবি দিন"));
+      return null;
+    }
+    if (!r) {
+      setError(t("AI অনেকক্ষণ ধরে উত্তর দিচ্ছে না, একটু পরে আবার চেষ্টা করুন"));
       return null;
     }
     if (r.data.date && !existing.length) setDate(r.data.date);
@@ -112,6 +143,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
     if (!files.length) return;
     setError(null);
     setNote(null);
+    setWaited(0);
     setBusy(true);
     let cur = rows ?? [];
     try {
@@ -242,7 +274,12 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
         <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
         <p className="text-xs text-slate-500">{t("আপনি কোনো লাইনে প্রোডাক্ট বাছলে সেটা মনে থাকে: পরের ছবিতে একই লেখা নিজে মিলবে, আর AI-কেও আপনার লেখার ধরন জানানো হয়।")}</p>
         <p className="text-xs text-slate-500">{t("লাইনে \"২টা\" বা \"2 pcs\" লেখা থাকলে পরিমাণ ২ ধরা হয়, কিছু লেখা না থাকলে ১। ডানের টাকা পুরো লাইনের মোট, তাই প্রতিটার দাম = মোট ÷ পরিমাণ।")}</p>
-        {busy && <p className="text-sm text-slate-600">{t("AI ছবিটা পড়ছে, ১৫-৩০ সেকেন্ড লাগতে পারে...")}</p>}
+        {busy && (
+          <p className="text-sm text-slate-600">
+            {t("AI ছবিটা পড়ছে, সাধারণত আধা মিনিট থেকে দেড় মিনিট লাগে...")}
+            {waited > 0 && <> ({t("{0} সেকেন্ড", toBn(waited))})</>}
+          </p>
+        )}
         {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         {note && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{note}</p>}
       </div>

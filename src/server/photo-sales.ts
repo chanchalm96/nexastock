@@ -151,13 +151,13 @@ export function dropOverlap(prev: PrevLine[], lines: ReadLine[]): ReadLine[] {
   return lines;
 }
 
-export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = [], prev: PrevLine[] = []): Promise<{ date: string | null; lines: ReadLine[] }> {
+export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = [], prev: PrevLine[] = [], budgetMs = 42_000): Promise<{ date: string | null; lines: ReadLine[] }> {
   if (!process.env.GEMINI_API_KEY) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new ActionError(tr("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
   let text: string;
   try {
-    // Hostinger প্রায় ১ মিনিটে অনুরোধ কেটে দেয়, তাই পড়া ৪২ সেকেন্ডের মধ্যে
+    // পড়া পেছনে চলে (photo-jobs), তাই সময় Hostinger-এর ১ মিনিটে বাঁধা নয়; সীমা budgetMs
     // এই দোকানে আগে মালিক যেভাবে মিলিয়েছে, সেটা AI-কে উদাহরণ হিসেবে
     const learned = hints.length
       ? `\n\nThis shop's own shorthand, learned from the owner's past corrections (handwritten text = product):\n${hints.map((h) => `"${h.text.replace(/"/g, "'")}" = ${h.name.replace(/\n/g, " ")}`).join("\n")}\nWhen a line matches one of these, write that product's name in "en".`
@@ -166,7 +166,7 @@ export async function readNotebookPhoto(image: string, mime: string, hints: { te
     const cont = prev.length
       ? `\n\nThis photo continues the same notebook page from an earlier photo. The last lines already read from the earlier photo were, in order:\n${prev.map((l) => `"${l.text.replace(/"/g, "'")}" ${Math.round(l.amount / 100)}`).join("\n")}\nThe top of this photo may show some of these same lines again: do not return those again; start from the first line after them. For ditto marks on the first new line, "the line above" is the last of these lines.`
       : "";
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned + cont }], 42_000, READ_SCHEMA);
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned + cont }], budgetMs, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }
@@ -177,6 +177,8 @@ export async function readNotebookPhoto(image: string, mime: string, hints: { te
     throw new ActionError(tr("AI ছবিটা পড়তে পারেনি, আরও পরিষ্কার করে তুলে দিন"));
   }
   const r = cleanRead(parsed);
+  // পরের ছবিতে শুধু আগের ছবির লাইনই থাকলে AI কিছু না দেওয়াই ঠিক
+  if (!r.lines.length && prev.length) return r;
   if (!r.lines.length) {
     // কেন লাইন পাওয়া গেল না বোঝার জন্য উত্তরের শুরুটা লগে (key বা ছবি নয়)
     console.error("gemini read: no lines", text.replace(/\s+/g, " ").slice(0, 400));
@@ -272,7 +274,8 @@ export function geminiMessage(e: unknown): string {
 
 // ফ্রি সুবিধার মডেল; একটা ব্যস্ত বা সীমা শেষ হলে পরেরটা
 function models(): string[] {
-  return [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite"])];
+  // gemini-2.5-flash নতুন ব্যবহারকারীদের জন্য বন্ধ (২৩ ডিসেম্বর লগে 404), তাই তার জায়গায় 3.5-flash-lite
+  return [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])];
 }
 
 async function gemini(parts: unknown[], timeoutMs: number, schema?: object): Promise<string> {

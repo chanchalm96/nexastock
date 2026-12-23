@@ -19,7 +19,7 @@ test("একটা মডেল ব্যস্ত হলে পরেরটা 
   const calls = mock([{ status: 503, body: { error: { message: "high demand" } } }, { status: 200, body: ok }]);
   const r = await readNotebookPhoto("aGVsbG8=", "image/jpeg");
   assert.equal(r.lines[0].amount, 70000);
-  assert.deepEqual(calls, ["gemini-3.5-flash", "gemini-2.5-flash"]);
+  assert.deepEqual(calls, ["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
   globalThis.fetch = realFetch;
 });
 

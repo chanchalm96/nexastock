@@ -1,3 +1,4 @@
+import { isLow } from "@/server/products";
 import { t, trMap } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
@@ -34,8 +35,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       <PageBody className="space-y-6">
         {!p.active && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t("এই প্রোডাক্ট তালিকা থেকে লুকানো আছে।")}</p>}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label={t("স্টক")} value={p.isService ? t("সার্ভিস") : `${qtyText(p.stock)} ${t(p.unit ?? "")}`} tone={!p.isService && p.lowStock !== null && p.stock <= p.lowStock ? "bad" : "default"} />
-          <Stat label={t("বিক্রি দাম")} value={tk(p.salePrice)} />
+          <Stat label={t("স্টক")} value={p.isService ? t("সার্ভিস") : `${qtyText(p.stock)} ${t(p.unit ?? "")}`} tone={isLow(p, ctx.shop.settings.defaultLowStock) ? "bad" : "default"} />
+          <Stat label={t("বিক্রি দাম")} value={tk(p.salePrice)} sub={[p.wholesalePrice ? t("পাইকারি {0}", tk(p.wholesalePrice)) : "", p.mrp ? t("MRP {0}", tk(p.mrp)) : ""].filter(Boolean).join(" · ") || undefined} />
           {showCost && <Stat label={t("গড় কেনা দাম")} value={tk(p.avgCost)} />}
           {showCost && !p.isService && <Stat label={t("স্টকের দাম")} value={tk(Math.max(0, p.stock) * p.avgCost)} />}
         </div>
@@ -56,6 +57,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                   unit: p.unit,
                   purchasePrice: p.purchasePrice,
                   salePrice: p.salePrice,
+                  wholesalePrice: p.wholesalePrice,
+                  mrp: p.mrp,
                   lowStock: p.lowStock,
                   attributes: p.attributes,
                   isService: p.isService,

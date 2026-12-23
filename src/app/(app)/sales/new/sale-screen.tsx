@@ -22,6 +22,8 @@ type Line = {
   qty: string;
   price: string;
   discount: string;
+  retail?: number; // পয়সা: খুচরা আর পাইকারি দাম, বদলানোর বোতামের জন্য
+  wholesale?: number | null;
 };
 
 type Draft = {
@@ -37,6 +39,10 @@ type Draft = {
   payments: { method: string; amount: string }[];
   paidTouched: boolean;
   note: string;
+  wholesale?: boolean; // পাইকারি দামে বিক্রি
+  quotationId?: string; // কোটেশন থেকে বিক্রিতে আনা হলে
+  quoteNo?: number;
+  validUntil?: string; // শুধু কোটেশনে
   updatedAt: number;
 };
 
@@ -61,7 +67,14 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { storageKey: string; canBackdate: boolean; canAddProduct: boolean; units: string[] }) {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale" }: {
+  storageKey: string;
+  canBackdate: boolean;
+  canAddProduct: boolean;
+  units: string[];
+  mode?: "sale" | "quote";
+}) {
+  const quote = mode === "quote";
   const [quickName, setQuickName] = useState<string | null>(null);
   const [d, setD] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState(false);
@@ -109,9 +122,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
   const totalBeforePay = Math.max(0, subtotal - billDiscount + delivery);
 
   // কেউ জমার ঘর না ছুঁলে ধরে নেওয়া হয় পুরো টাকা নগদে
-  const payments = d.paidTouched
-    ? d.payments.map((p) => ({ method: p.method, amount: parseMoney(p.amount) }))
-    : [{ method: "cash", amount: totalBeforePay }];
+  const payments = quote
+    ? [{ method: "cash", amount: totalBeforePay }]
+    : d.paidTouched
+      ? d.payments.map((p) => ({ method: p.method, amount: parseMoney(p.amount) }))
+      : [{ method: "cash", amount: totalBeforePay }];
   const t = computeSale({ items, discount: billDiscount, deliveryFee: delivery, payments });
 
   const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock);
@@ -126,10 +141,30 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
       update({
         lines: [
           ...d.lines,
-          { productId: p.id, name: p.name, code: p.code, unit: p.unit, stock: p.stock, isService: p.isService, qty: "1", price: moneyInput(p.salePrice), discount: "" },
+          {
+            productId: p.id,
+            name: p.name,
+            code: p.code,
+            unit: p.unit,
+            stock: p.stock,
+            isService: p.isService,
+            qty: "1",
+            price: moneyInput(d.wholesale && p.wholesalePrice ? p.wholesalePrice : p.salePrice),
+            discount: "",
+            retail: p.salePrice,
+            wholesale: p.wholesalePrice ?? null,
+          },
         ],
       });
     }
+  }
+
+  // খুচরা/পাইকারি বদলালে লাইনের দামও বদলায় (যে প্রোডাক্টের পাইকারি দাম নেই সেটা খুচরাতেই থাকে)
+  function setWholesale(on: boolean) {
+    update({
+      wholesale: on,
+      lines: d.lines.map((l) => (l.retail === undefined ? l : { ...l, price: moneyInput(on && l.wholesale ? l.wholesale : l.retail) })),
+    });
   }
 
   function setLine(i: number, patch: Partial<Line>) {
@@ -147,10 +182,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
 
   async function save(print: boolean) {
     if (!d.lines.length) return setStatus({ kind: "failed", error: tr("অন্তত একটা প্রোডাক্ট যোগ করুন") });
-    if (t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
+    if (!quote && t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
     if (print) printWin.current = window.open("", "_blank");
     setStatus({ kind: "saving" });
-    const r = await postJson<Saved>("/api/sales", {
+    const body = {
       clientKey: d.clientKey,
       date: d.date,
       partyId: d.party?.id ?? null,
@@ -158,9 +193,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
       items: d.lines.map((l, i) => ({ productId: l.productId, qty: items[i].qty, price: items[i].price, discount: items[i].discount })),
       discount: billDiscount,
       deliveryFee: delivery,
-      payments,
       note: d.note,
-    });
+    };
+    const r = quote
+      ? await postJson<Saved>("/api/quotations", { ...body, validUntil: d.validUntil || null })
+      : await postJson<Saved>("/api/sales", { ...body, payments, quotationId: d.quotationId ?? null });
     if (!r.ok) {
       printWin.current?.close();
       return setStatus({ kind: "failed", error: r.error, network: r.network });
@@ -172,7 +209,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
     // নেট সমস্যার সময় আগের অনুরোধটাই সেভ হয়ে গিয়ে থাকলে, পরে করা বদল তাতে নেই
     syncCatalog(true); // স্টক বদলেছে
     setStatus({ kind: "saved", sale: r.data, changedAfter: !!r.data.duplicate && (r.data.total !== t.total || r.data.due !== t.due) });
-    if (print && printWin.current) printWin.current.location.href = `/sales/${r.data.id}/print?auto=1`;
+    if (print && printWin.current) printWin.current.location.href = `/${quote ? "quotations" : "sales"}/${r.data.id}/print?auto=1`;
   }
 
   // Ctrl+S / F9 দিয়ে সেভ
@@ -203,8 +240,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
       <div className="mx-auto max-w-md space-y-4 p-4 text-center">
         <div className="card space-y-2 p-6">
           <div className="text-4xl">✓</div>
-          <div className="text-xl font-semibold text-brand-700">{tr("বিক্রি #")}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
+          <div className="text-xl font-semibold text-brand-700">{quote ? tr("কোটেশন #") : tr("বিক্রি #")}{toBn(s.invoiceNo)} {tr("সেভ হয়েছে")}</div>
           <div className="text-slate-600">{tr("মোট")} {tk(s.total)}{s.due > 0 && <> {tr("· বাকি")} {tk(s.due)}</>}</div>
+          {quote && <div className="text-sm text-slate-500">{tr("স্টক বা হিসাবে কিছু বদলায়নি। কাস্টমার রাজি হলে কোটেশনের পাতা থেকে বিক্রিতে নিন।")}</div>}
           {s.change > 0 && <div className="rounded-lg bg-amber-50 p-3 text-2xl font-bold text-amber-700">{tr("ফেরত দিন")} {tk(s.change)}</div>}
         </div>
         {status.changedAfter && (
@@ -213,10 +251,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
           </p>
         )}
         <div className="flex justify-center gap-2">
-          <a href={`/sales/${s.id}/print`} target="_blank" className="btn-secondary">{tr("🖨 প্রিন্ট")}</a>
-          <button className="btn-primary" autoFocus onClick={startNew}>{tr("+ নতুন বিক্রি")}</button>
+          <a href={`/${quote ? "quotations" : "sales"}/${s.id}/print`} target="_blank" className="btn-secondary">{tr("🖨 প্রিন্ট")}</a>
+          <button className="btn-primary" autoFocus onClick={startNew}>{quote ? tr("+ নতুন কোটেশন") : tr("+ নতুন বিক্রি")}</button>
         </div>
-        <Link href={`/sales/${s.id}`} className="block text-sm text-slate-500 underline">{tr("বিক্রির বিস্তারিত")}</Link>
+        <Link href={`/${quote ? "quotations" : "sales"}/${s.id}`} className="block text-sm text-slate-500 underline">{quote ? tr("কোটেশনের বিস্তারিত") : tr("বিক্রির বিস্তারিত")}</Link>
       </div>
     );
   }
@@ -238,7 +276,13 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
       <div className="space-y-3">
         {restored && (
           <div className="flex items-center justify-between rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-            <span>{tr("আগের অসম্পূর্ণ বিক্রিটা ফিরিয়ে আনা হয়েছে।")}</span>
+            <span>
+              {d.quotationId && d.quoteNo
+                ? tr("কোটেশন #{0} থেকে আনা হয়েছে। দাম আর পরিমাণ মিলিয়ে সেভ করুন।", toBn(d.quoteNo))
+                : quote
+                  ? tr("আগের অসম্পূর্ণ কোটেশনটা ফিরিয়ে আনা হয়েছে।")
+                  : tr("আগের অসম্পূর্ণ বিক্রিটা ফিরিয়ে আনা হয়েছে।")}
+            </span>
             <button className="underline" onClick={startNew}>{tr("মুছে নতুন শুরু")}</button>
           </div>
         )}
@@ -311,15 +355,28 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
         <div className="card space-y-3 p-4">
           <div>
             <div className="label">{tr("কাস্টমার")}</div>
-            <PartyPicker type="customer" value={d.party} onChange={(party) => update({ party })} placeholder={tr("নগদ বিক্রি (কাস্টমার খুঁজতে লিখুন)")} />
+            <PartyPicker type="customer" value={d.party} onChange={(party) => update({ party })} placeholder={quote ? tr("কাস্টমার খুঁজতে লিখুন (ঐচ্ছিক)") : tr("নগদ বিক্রি (কাস্টমার খুঁজতে লিখুন)")} />
             {!d.party && (
               <input className="input mt-2" placeholder={tr("কাস্টমারের নাম/ফোন (ঐচ্ছিক, শুধু রসিদে)")} value={d.customerName} onChange={(e) => update({ customerName: e.target.value })} />
             )}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-slate-600">{tr("দাম")}</span>
+            <div className="flex gap-1">
+              <button className={`rounded-md px-2 py-1 ${!d.wholesale ? "bg-brand-600 text-ink-900" : "bg-slate-100"}`} onClick={() => setWholesale(false)}>{tr("খুচরা")}</button>
+              <button className={`rounded-md px-2 py-1 ${d.wholesale ? "bg-brand-600 text-ink-900" : "bg-slate-100"}`} onClick={() => setWholesale(true)}>{tr("পাইকারি")}</button>
+            </div>
           </div>
           {canBackdate && (
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-slate-600">{tr("তারিখ")}</span>
               <input type="date" className="input w-auto py-1" value={d.date} max={todayDhaka()} onChange={(e) => update({ date: e.target.value })} />
+            </div>
+          )}
+          {quote && (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-slate-600">{tr("মেয়াদ (ঐচ্ছিক)")}</span>
+              <input type="date" className="input w-auto py-1" value={d.validUntil ?? ""} min={d.date} onChange={(e) => update({ validUntil: e.target.value })} />
             </div>
           )}
         </div>
@@ -343,7 +400,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
           </div>
         </div>
 
-        <div className="card space-y-2 p-4">
+        {!quote && <div className="card space-y-2 p-4">
           <div className="flex items-center justify-between">
             <span className="label mb-0">{tr("জমা")}</span>
             <div className="flex gap-1 text-sm">
@@ -414,13 +471,13 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units }: { 
             </div>
           )}
           {d.party && t.due > 0 && <p className="text-xs text-slate-500">{tr("সেভের পর")} {d.party.name}{tr("-এর")} {balanceText(d.party.balance + t.due)}</p>}
-        </div>
+        </div>}
 
         <input className="input" placeholder={tr("নোট (ঐচ্ছিক)")} value={d.note} onChange={(e) => update({ note: e.target.value })} />
 
         {status.kind === "failed" && (
           <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            <div className="font-medium">{tr("বিক্রি সেভ হয়নি")}</div>
+            <div className="font-medium">{quote ? tr("কোটেশন সেভ হয়নি") : tr("বিক্রি সেভ হয়নি")}</div>
             <div>{status.error}</div>
             {status.network && <div className="mt-1">{tr("ড্রাফট এই ফোন/কম্পিউটারে রাখা আছে, কিছু হারায়নি। আবার চেষ্টা করুন; দুইবার সেভ হবে না।")}</div>}
           </div>

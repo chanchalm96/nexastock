@@ -6,15 +6,16 @@ import { getLogo } from "@/server/logo";
 import { isUuid } from "@/server/ledger";
 import { methodLabel } from "@/lib/business-types";
 import { AutoPrint } from "../../../auto-print";
-import { Receipt, type ReceiptData } from "../../../receipt";
+import { Receipt, printSize, type ReceiptData } from "../../../receipt";
 
-export default async function PrintSale({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string }> }) {
+export default async function PrintSale({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string; size?: string }> }) {
   const { id } = await params;
-  const { auto } = await searchParams;
+  const { auto, size: rawSize } = await searchParams;
   const ctx = await requireCtx("sell");
   if (!isUuid(id)) notFound();
   const [s, logo] = await Promise.all([getSale(ctx.shop.id, id), getLogo(ctx.shop.id)]);
   if (!s) notFound();
+  const size = printSize(rawSize, ctx.shop.settings.printSize);
   const sale = s.sale;
   const rows: ReceiptData["rows"] = [[t("মোট"), sale.subtotal]];
   if (sale.discount) rows.push([t("ছাড়"), -sale.discount]);
@@ -26,7 +27,7 @@ export default async function PrintSale({ params, searchParams }: { params: Prom
 
   return (
     <main className="min-h-dvh bg-slate-100 py-6 print:bg-white print:py-0">
-      <AutoPrint auto={auto === "1"} />
+      <AutoPrint auto={auto === "1"} size={size} />
       {sale.voidedAt && <p className="no-print mb-4 text-center text-red-600">{t("এই বিক্রি বাতিল করা হয়েছে")}</p>}
       <Receipt
         r={{
@@ -41,6 +42,7 @@ export default async function PrintSale({ params, searchParams }: { params: Prom
           rows,
           note: sale.note,
           logo,
+          size,
         }}
       />
     </main>

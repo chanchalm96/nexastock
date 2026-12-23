@@ -10,6 +10,8 @@ export type CachedProduct = {
   code: string | null;
   unit: string;
   salePrice: number;
+  wholesalePrice?: number | null;
+  mrp?: number | null;
   purchasePrice?: number;
   stock: number;
   isService: boolean;
@@ -59,7 +61,7 @@ function cacheKey(): string | null {
   if (typeof document === "undefined") return null;
   const el = document.getElementById("nx-ctx");
   const shop = el?.dataset.shop;
-  return shop ? `products:${shop}:${el?.dataset.cost ?? "0"}` : null;
+  return shop ? `products:v2:${shop}:${el?.dataset.cost ?? "0"}` : null;
 }
 
 const state: { key: string | null; items: Map<string, CachedProduct>; at: string | null; loaded: boolean; syncing: Promise<void> | null; lastSync: number } = {

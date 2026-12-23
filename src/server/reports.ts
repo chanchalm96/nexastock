@@ -1,3 +1,4 @@
+import { isLowSql, lowLimitSql } from "@/server/products";
 import { t } from "@/lib/i18n";
 import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -178,7 +179,7 @@ export async function dashboard(shopId: string) {
           eq(schema.products.shopId, shopId),
           eq(schema.products.active, true),
           eq(schema.products.isService, false),
-          sql`${schema.products.lowStock} is not null and ${schema.products.stock} <= ${schema.products.lowStock}`,
+          isLowSql,
         ),
       )
       .orderBy(schema.products.stock)

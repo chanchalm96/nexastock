@@ -18,6 +18,8 @@ export type ProductInput = {
   attributes?: Record<string, string>;
   isService?: boolean;
   openingStock?: number; // শুধু নতুন প্রোডাক্টে
+  wholesalePrice?: number | null; // পয়সা, না থাকলে null
+  mrp?: number | null;
 };
 
 export async function getFields(shopId: string, tx: Tx | typeof db = db) {
@@ -54,7 +56,8 @@ function cleanAttrs(attrs: Record<string, string> | undefined, keys: string[]) {
 function validate(input: ProductInput) {
   const name = input.name?.trim();
   if (!name) throw new ActionError(t("প্রোডাক্টের নাম লিখুন"));
-  if ((input.salePrice ?? 0) < 0 || (input.purchasePrice ?? 0) < 0) throw new ActionError(t("দাম মাইনাস হতে পারে না"));
+  if ((input.salePrice ?? 0) < 0 || (input.purchasePrice ?? 0) < 0 || (input.wholesalePrice ?? 0) < 0 || (input.mrp ?? 0) < 0)
+    throw new ActionError(t("দাম মাইনাস হতে পারে না"));
   return { name, code: input.code?.trim() || null };
 }
 
@@ -84,6 +87,8 @@ export async function createProduct(actor: Actor, input: ProductInput) {
         purchasePrice: input.purchasePrice ?? 0,
         avgCost: input.purchasePrice ?? 0,
         salePrice: input.salePrice ?? 0,
+        wholesalePrice: input.wholesalePrice || null,
+        mrp: input.mrp || null,
         lowStock: input.lowStock ?? null,
         stock: opening,
         attributes,
@@ -136,6 +141,8 @@ export async function updateProduct(actor: Actor, id: string, input: ProductInpu
         // কোনো কেনা না হয়ে থাকলে গড় দামও হাতে বসানো দাম
         avgCost: old.avgCost === 0 ? purchasePrice : old.avgCost,
         salePrice: input.salePrice ?? old.salePrice,
+        wholesalePrice: input.wholesalePrice === undefined ? old.wholesalePrice : input.wholesalePrice || null,
+        mrp: input.mrp === undefined ? old.mrp : input.mrp || null,
         lowStock: input.lowStock ?? null,
         attributes,
         isService: input.isService ?? old.isService,
@@ -198,6 +205,19 @@ export async function changeStock(
 }
 type schema_StockKind = (typeof schema.stockMoves.$inferInsert)["kind"];
 
+// কম স্টকের সীমা: প্রোডাক্টে দেওয়া থাকলে সেটা, না হলে দোকানের সেটিংসের ডিফল্ট (সার্ভিস বাদ)
+export const lowLimitSql = sql`coalesce(${P.lowStock}, (select nullif(s.settings->>'defaultLowStock', '')::numeric from shops s where s.id = ${P.shopId}))`;
+export const isLowSql = sql`(not ${P.isService} and ${P.stock} <= ${lowLimitSql})`;
+export function isLow(p: { stock: number; lowStock: number | null; isService: boolean }, defaultLow?: number | null) {
+  const lim = p.lowStock ?? defaultLow ?? null;
+  return !p.isService && lim !== null && p.stock <= lim;
+}
+
+export async function lowStockCount(shopId: string) {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(P).where(and(eq(P.shopId, shopId), eq(P.active, true), isLowSql));
+  return r?.n ?? 0;
+}
+
 export type ProductListOpts = {
   q?: string;
   categoryId?: string;
@@ -211,10 +231,7 @@ export async function listProducts(shopId: string, o: ProductListOpts = {}) {
   const conds = [eq(P.shopId, shopId)];
   if (!o.includeInactive) conds.push(eq(P.active, true));
   if (o.categoryId) conds.push(eq(P.categoryId, o.categoryId));
-  if (o.low) {
-    conds.push(isNotNull(P.lowStock));
-    conds.push(lte(P.stock, sql`${P.lowStock}`));
-  }
+  if (o.low) conds.push(isLowSql);
   const s = o.q ? searchWhere(P.searchText, o.q) : undefined;
   if (s) conds.push(s);
   const where = and(...conds);
@@ -257,7 +274,7 @@ export async function stockTotals(shopId: string) {
       items: sql<number>`count(*)::int`,
       qty: sql<number>`coalesce(sum(${P.stock}) filter (where ${P.stock} > 0), 0)::float8`,
       value: sql<number>`coalesce(sum(round(${P.stock} * ${P.avgCost})) filter (where ${P.stock} > 0), 0)::float8`,
-      low: sql<number>`count(*) filter (where ${P.lowStock} is not null and ${P.stock} <= ${P.lowStock})::int`,
+      low: sql<number>`count(*) filter (where ${P.active} and ${isLowSql})::int`,
     })
     .from(P)
     .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false)));
@@ -360,6 +377,8 @@ export type ImportRow = {
   salePrice?: number;
   stock?: number;
   lowStock?: number | null;
+  wholesalePrice?: number | null;
+  mrp?: number | null;
   attributes?: Record<string, string>;
 };
 
@@ -419,6 +438,8 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
             purchasePrice: r.purchasePrice || old.purchasePrice,
             avgCost: old.avgCost || r.purchasePrice || 0,
             salePrice: r.salePrice || old.salePrice,
+            wholesalePrice: r.wholesalePrice || old.wholesalePrice,
+            mrp: r.mrp || old.mrp,
             lowStock: r.lowStock ?? old.lowStock,
             attributes: merged,
             searchText: text,
@@ -440,6 +461,8 @@ export async function importProducts(actor: Actor, rows: ImportRow[]) {
             purchasePrice: r.purchasePrice ?? 0,
             avgCost: r.purchasePrice ?? 0,
             salePrice: r.salePrice ?? 0,
+            wholesalePrice: r.wholesalePrice || null,
+            mrp: r.mrp || null,
             stock,
             lowStock: r.lowStock ?? null,
             attributes,
@@ -478,6 +501,8 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
       code: P.code,
       unit: P.unit,
       salePrice: P.salePrice,
+      wholesalePrice: P.wholesalePrice,
+      mrp: P.mrp,
       avgCost: P.avgCost,
       stock: P.stock,
       isService: P.isService,
@@ -493,6 +518,8 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
     code: r.code,
     unit: r.unit,
     salePrice: r.salePrice,
+    wholesalePrice: r.wholesalePrice,
+    mrp: r.mrp,
     purchasePrice: o.showCost ? r.avgCost : undefined,
     stock: r.stock,
     isService: r.isService,

@@ -19,6 +19,8 @@ async function handleGET(req: Request) {
       code: r.code,
       unit: r.unit,
       salePrice: r.salePrice,
+      wholesalePrice: r.wholesalePrice,
+      mrp: r.mrp,
       purchasePrice: showCost ? r.purchasePrice : undefined,
       stock: r.stock,
       isService: r.isService,

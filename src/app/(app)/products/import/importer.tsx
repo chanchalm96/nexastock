@@ -66,6 +66,7 @@ export function Importer({ fields }: { fields: Field[] }) {
         const s = String(raw).trim();
         if (t.startsWith("attr:")) out.attributes![t.slice(5)] = s;
         else if (t === "purchasePrice" || t === "salePrice") out[t] = parseMoney(s);
+        else if (t === "wholesalePrice" || t === "mrp") out[t] = s ? parseMoney(s) : null;
         else if (t === "stock") out.stock = parseQty(s);
         else if (t === "lowStock") out.lowStock = s ? parseQty(s) : null;
         else out[t as "name" | "code" | "category" | "unit"] = s;

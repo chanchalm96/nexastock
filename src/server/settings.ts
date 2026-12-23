@@ -24,6 +24,10 @@ export async function updateShop(
         ...(input.settings.invoiceTerms !== undefined ? { invoiceTerms: String(input.settings.invoiceTerms).slice(0, 600) } : {}),
         ...(input.settings.invoiceFooter !== undefined ? { invoiceFooter: String(input.settings.invoiceFooter).slice(0, 200) } : {}),
         ...(input.settings.showSignature !== undefined ? { showSignature: !!input.settings.showSignature } : {}),
+        ...(input.settings.defaultLowStock !== undefined
+          ? { defaultLowStock: Number(input.settings.defaultLowStock) > 0 ? Number(input.settings.defaultLowStock) : null }
+          : {}),
+        ...(input.settings.printSize !== undefined && !["58mm", "80mm", "a5", "a4"].includes(input.settings.printSize) ? { printSize: "80mm" as const } : {}),
       },
     })
     .where(eq(schema.shops.id, actor.shopId));

@@ -1,3 +1,4 @@
+import { isLow } from "@/server/products";
 import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
@@ -54,6 +55,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <Link href={sp.low === "1" ? "/products" : "/products?low=1"} className={`btn-secondary whitespace-nowrap ${sp.low === "1" ? "border-amber-400 bg-amber-50" : ""}`}>
               {t("কম স্টক")} {totals.low ? `(${toBn(totals.low)})` : ""}
             </Link>
+            {sp.low === "1" && totals.low > 0 && (
+              <a href="/products/export?low=1" className="btn-secondary whitespace-nowrap">{t("কেনার তালিকা (Excel)")}</a>
+            )}
           </div>
         </div>
 
@@ -80,7 +84,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 </thead>
                 <tbody>
                   {list.rows.map((p) => {
-                    const low = p.lowStock !== null && p.stock <= p.lowStock;
+                    const low = isLow(p, ctx.shop.settings.defaultLowStock);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td>
@@ -105,7 +109,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             {/* মোবাইলে কার্ড */}
             <div className="space-y-2 md:hidden">
               {list.rows.map((p) => {
-                const low = p.lowStock !== null && p.stock <= p.lowStock;
+                const low = isLow(p, ctx.shop.settings.defaultLowStock);
                 return (
                   <Link key={p.id} href={`/products/${p.id}`} className="card block p-3">
                     <div className="flex justify-between gap-2">

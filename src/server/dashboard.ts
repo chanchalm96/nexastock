@@ -1,4 +1,5 @@
 // দোকানের ড্যাশবোর্ডের সব সংখ্যা এক জায়গায়। সব কোয়েরিতে shop_id।
+import { isLowSql, lowLimitSql } from "@/server/products";
 import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, todayDhaka } from "@/lib/format";
@@ -76,9 +77,9 @@ export async function shopDashboard(shopId: string, days: 7 | 30 = 7) {
       .from(P)
       .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false))),
     db
-      .select({ id: P.id, name: P.name, stock: P.stock, unit: P.unit, lowStock: P.lowStock })
+      .select({ id: P.id, name: P.name, stock: P.stock, unit: P.unit, lowStock: lowLimitSql.mapWith(Number) })
       .from(P)
-      .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false), sql`${P.lowStock} is not null and ${P.stock} <= ${P.lowStock}`))
+      .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false), isLowSql))
       .orderBy(P.stock)
       .limit(6),
     // ৩০ দিনে একবারও বিক্রি হয়নি অথচ স্টকে আছে: টাকা আটকে আছে

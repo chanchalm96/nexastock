@@ -1,3 +1,4 @@
+import { lowStockCount } from "@/server/products";
 import { t, trList } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
@@ -11,6 +12,7 @@ const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
   { href: "/sales/new", label: "নতুন বিক্রি", icon: "sale", need: "sell", group: "ব্যবসা" },
   { href: "/sales", label: "বিক্রির তালিকা", icon: "sales", need: "sell", group: "ব্যবসা" },
+  { href: "/quotations", label: "কোটেশন", icon: "quote", need: "sell", group: "ব্যবসা" },
   { href: "/returns", label: "বিক্রি ফেরত", icon: "returns", need: "sell", group: "ব্যবসা" },
   { href: "/purchases", label: "কেনা", icon: "purchase", need: "purchase", group: "ব্যবসা" },
   { href: "/products", label: "প্রোডাক্ট ও স্টক", icon: "products", need: "viewProducts", group: "ব্যবসা" },
@@ -29,6 +31,12 @@ const NAV: (NavItem & { need?: Action })[] = trList([
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const items = NAV.filter((n) => !n.need || can(ctx.role, n.need)).map(({ need: _n, ...rest }) => rest);
+  // কম স্টকের সংখ্যা মেনুতে
+  if (can(ctx.role, "viewProducts")) {
+    const low = await lowStockCount(ctx.shop.id).catch(() => 0);
+    const p = items.find((i) => i.href === "/products");
+    if (p && low) p.badge = toBn(low);
+  }
   if (ctx.isSuperAdmin) items.push({ href: "/admin", label: t("সুপার অ্যাডমিন"), icon: "admin", group: t("ম্যানেজমেন্ট") });
   const sub = subscriptionState(ctx.shop);
 

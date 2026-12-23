@@ -65,6 +65,8 @@ export async function quickCreateProduct(input: ProductInput) {
       code: p.code,
       unit: p.unit,
       salePrice: p.salePrice,
+      wholesalePrice: p.wholesalePrice,
+      mrp: p.mrp,
       purchasePrice: p.purchasePrice,
       stock: p.stock,
       isService: p.isService,

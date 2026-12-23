@@ -1,4 +1,5 @@
 "use client";
+import { parseQty } from "@/lib/format";
 
 import { t, trMap } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
@@ -38,6 +39,7 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
               invoiceFooter: String(fd.get("invoiceFooter") ?? ""),
               invoiceTerms: String(fd.get("invoiceTerms") ?? "").slice(0, 600),
               showSignature: fd.get("showSignature") === "on",
+              defaultLowStock: String(fd.get("defaultLowStock") ?? "").trim() ? parseQty(String(fd.get("defaultLowStock"))) : null,
             },
           }),
         );
@@ -62,12 +64,18 @@ export function ShopForm({ shop }: { shop: { name: string; phone: string | null;
           <select name="printSize" className="input" defaultValue={shop.settings.printSize ?? "80mm"}>
             <option value="80mm">{t("থার্মাল ৮০ মিমি")}</option>
             <option value="58mm">{t("থার্মাল ৫৮ মিমি")}</option>
+            <option value="a5">{t("ছোট কাগজ (A5)")}</option>
             <option value="a4">{t("সাধারণ প্রিন্টার (A4)")}</option>
           </select>
         </div>
         <div>
           <label className="label">{t("রসিদের নিচের লেখা")}</label>
           <input name="invoiceFooter" className="input" defaultValue={shop.settings.invoiceFooter ?? ""} placeholder={t("যেমন: বিক্রিত মাল ফেরত নেওয়া হয় না")} />
+        </div>
+        <div>
+          <label className="label">{t("কম স্টকের সীমা (সব প্রোডাক্টের জন্য)")}</label>
+          <input name="defaultLowStock" className="input" inputMode="decimal" defaultValue={shop.settings.defaultLowStock ?? ""} placeholder={t("যেমন: ৫")} />
+          <p className="mt-1 text-xs text-slate-500">{t("স্টক এর সমান বা কম হলে \"কম স্টক\" দেখাবে। কোনো প্রোডাক্টে আলাদা সীমা দিলে সেটাই চলবে।")}</p>
         </div>
         <div className="sm:col-span-2">
           <label className="label">{t("রসিদে শর্ত (ঐচ্ছিক, প্রতি লাইনে একটা)")}</label>

@@ -57,6 +57,13 @@
       "when": 1797994949958,
       "tag": "0007_shop_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798007592300,
+      "tag": "0008_wholesale_quotations",
+      "breakpoints": true
     }
   ]
 }

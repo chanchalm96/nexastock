@@ -22,12 +22,13 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-500">{children}</div>;
 }
 
-export function Stat({ label, value, tone = "default", href }: { label: string; value: React.ReactNode; tone?: "default" | "good" | "bad" | "warn"; href?: string }) {
+export function Stat({ label, value, tone = "default", href, sub }: { label: string; value: React.ReactNode; tone?: "default" | "good" | "bad" | "warn"; href?: string; sub?: string }) {
   const color = { default: "text-slate-900", good: "text-brand-700", bad: "text-red-600", warn: "text-amber-600" }[tone];
   const inner = (
     <div className="card h-full p-4">
       <div className="text-sm text-slate-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold ${color}`}>{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
     </div>
   );
   return href ? <Link href={href} className="block hover:opacity-90">{inner}</Link> : inner;

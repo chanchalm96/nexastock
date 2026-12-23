@@ -10,7 +10,9 @@ import { BASE_COLUMNS } from "@/lib/product-columns";
 // /products/export?sample=1 -> ইমপোর্টের নমুনা ফাইল
 async function handleGET(req: Request) {
   const ctx = await requireCtx("viewProducts");
-  const sample = new URL(req.url).searchParams.get("sample") === "1";
+  const url = new URL(req.url);
+  const sample = url.searchParams.get("sample") === "1";
+  const low = url.searchParams.get("low") === "1";
   const fields = await getFields(ctx.shop.id);
   const showCost = can(ctx.role, "viewCost");
   const base = BASE_COLUMNS.filter((c) => showCost || c.id !== "purchasePrice");
@@ -22,7 +24,7 @@ async function handleGET(req: Request) {
     rows.push(
       [
         ...base.map((c): Cell => {
-          const ex: Record<string, string | number> = { name: t("ক্লাচ প্লেট"), code: "CP-101", category: t("ইঞ্জিন পার্টস"), unit: t("পিস"), purchasePrice: 700, salePrice: 850, stock: 10, lowStock: 2 };
+          const ex: Record<string, string | number> = { name: t("ক্লাচ প্লেট"), code: "CP-101", category: t("ইঞ্জিন পার্টস"), unit: t("পিস"), purchasePrice: 700, salePrice: 850, wholesalePrice: 800, mrp: 900, stock: 10, lowStock: 2 };
           return { value: ex[c.id] };
         }),
         ...fields.map((f): Cell => ({ value: f.key === "bike_model" ? "R15 V3, MT15" : "" })),
@@ -31,7 +33,7 @@ async function handleGET(req: Request) {
   } else {
     let offset = 0;
     for (;;) {
-      const { rows: page } = await listProducts(ctx.shop.id, { limit: 1000, offset });
+      const { rows: page } = await listProducts(ctx.shop.id, { limit: 1000, offset, low });
       for (const p of page) {
         const v: Record<string, string | number> = {
           name: p.name,
@@ -40,6 +42,8 @@ async function handleGET(req: Request) {
           unit: p.unit,
           purchasePrice: (p.avgCost || p.purchasePrice) / 100,
           salePrice: p.salePrice / 100,
+          wholesalePrice: p.wholesalePrice ? p.wholesalePrice / 100 : "",
+          mrp: p.mrp ? p.mrp / 100 : "",
           stock: p.stock,
           lowStock: p.lowStock ?? "",
         };

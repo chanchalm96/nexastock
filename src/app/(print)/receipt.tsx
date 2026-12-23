@@ -15,20 +15,30 @@ export type ReceiptData = {
   note?: string | null;
   seller?: string | null;
   logo?: string | null;
+  size?: PrintSize; // এই প্রিন্টে সেটিংসের মাপের বদলে
+  validUntil?: string | null; // কোটেশনে
+  quote?: boolean; // কোটেশনে "ধন্যবাদ, আবার আসবেন" না দিয়ে অন্য লেখা
 };
 
-// থার্মাল (৫৮/৮০ মিমি) বা A4 রসিদ
+export type PrintSize = "58mm" | "80mm" | "a5" | "a4";
+export function printSize(v: string | undefined, fallback?: string): PrintSize {
+  const ok = ["58mm", "80mm", "a5", "a4"];
+  return (ok.includes(v ?? "") ? v : ok.includes(fallback ?? "") ? fallback : "80mm") as PrintSize;
+}
+
+// থার্মাল (৫৮/৮০ মিমি), A5 বা A4 রসিদ
 export function Receipt({ r }: { r: ReceiptData }) {
-  const size = r.shop.settings.printSize ?? "80mm";
-  const thermal = size !== "a4";
-  const width = size === "58mm" ? "54mm" : size === "80mm" ? "74mm" : "190mm";
+  const size = r.size ?? printSize(r.shop.settings.printSize);
+  const thermal = size === "58mm" || size === "80mm";
+  const width = size === "58mm" ? "54mm" : size === "80mm" ? "74mm" : size === "a5" ? "130mm" : "190mm";
+  const page = thermal ? `${size} auto` : size === "a5" ? "A5" : "A4";
   return (
     <>
       <style>{`
-        @page { size: ${thermal ? `${size} auto` : "A4"}; margin: ${thermal ? "2mm" : "12mm"}; }
+        @page { size: ${page}; margin: ${thermal ? "2mm" : size === "a5" ? "8mm" : "12mm"}; }
         @media print { html, body { background: white; } }
       `}</style>
-      <div className="mx-auto bg-white text-black" style={{ width, fontSize: thermal ? (size === "58mm" ? "11px" : "12px") : "14px", lineHeight: 1.35 }}>
+      <div className="mx-auto bg-white text-black" style={{ width, fontSize: thermal ? (size === "58mm" ? "11px" : "12px") : size === "a5" ? "12.5px" : "14px", lineHeight: 1.35 }}>
         <div className="text-center">
           {r.logo && <img src={r.logo} alt="" className="mx-auto mb-1 object-contain" style={{ maxHeight: thermal ? "60px" : "80px", maxWidth: "70%" }} />}
           <div style={{ fontSize: thermal ? "16px" : "22px" }} className="font-bold">{r.shop.name}</div>
@@ -36,6 +46,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
           {r.shop.phone && <div>{t("ফোন:")} {toBn(r.shop.phone)}</div>}
           <div className="mt-1 font-semibold">{r.title} #{toBn(r.number)}</div>
           <div>{dateText(r.date)}, {timeText(r.createdAt)}</div>
+          {r.validUntil && <div>{t("মেয়াদ: {0} পর্যন্ত", dateText(r.validUntil))}</div>}
         </div>
         {(r.party || r.customerName) && (
           <div className="mt-1 border-t border-dashed border-black pt-1">
@@ -93,7 +104,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
         )}
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
           {r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
-          <div>{t("ধন্যবাদ, আবার আসবেন")}</div>
+          <div>{r.quote ? t("এটা শুধু দামের হিসাব, বিল নয়।") : t("ধন্যবাদ, আবার আসবেন")}</div>
           <div style={{ fontSize: "9px" }} className="mt-1">NexaStock</div>
         </div>
       </div>

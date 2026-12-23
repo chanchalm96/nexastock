@@ -17,6 +17,8 @@ type Initial = {
   unit: string;
   purchasePrice: number;
   salePrice: number;
+  wholesalePrice: number | null;
+  mrp: number | null;
   lowStock: number | null;
   attributes: Record<string, string>;
   isService: boolean;
@@ -62,6 +64,8 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
         unit: String(fd.get("unit") ?? ""),
         purchasePrice: showCost ? parseMoney(String(fd.get("purchasePrice") ?? "")) : initial?.purchasePrice,
         salePrice: parseMoney(String(fd.get("salePrice") ?? "")),
+        wholesalePrice: String(fd.get("wholesalePrice") ?? "").trim() ? parseMoney(String(fd.get("wholesalePrice"))) : null,
+        mrp: String(fd.get("mrp") ?? "").trim() ? parseMoney(String(fd.get("mrp"))) : null,
         lowStock: low ? parseQty(low) : null,
         openingStock: parseQty(String(fd.get("openingStock") ?? "")),
         attributes,
@@ -140,6 +144,14 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
           <input name="salePrice" className="input" inputMode="decimal" defaultValue={moneyInput(initial?.salePrice ?? 0)} />
         </div>
         <div>
+          <label className="label">{t("পাইকারি দাম (৳)")}</label>
+          <input name="wholesalePrice" className="input" inputMode="decimal" defaultValue={initial?.wholesalePrice ? moneyInput(initial.wholesalePrice) : ""} placeholder={t("ঐচ্ছিক")} />
+        </div>
+        <div>
+          <label className="label">{t("MRP (গায়ের দাম, ৳)")}</label>
+          <input name="mrp" className="input" inputMode="decimal" defaultValue={initial?.mrp ? moneyInput(initial.mrp) : ""} placeholder={t("ঐচ্ছিক")} />
+        </div>
+        <div>
           <label className="label">{t("ইউনিট")}</label>
           <input name="unit" className="input" list="units" defaultValue={initial?.unit ?? t("পিস")} />
           <datalist id="units">{units.map((u) => <option key={u} value={u} />)}</datalist>
@@ -154,7 +166,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
             )}
             <div>
               <label className="label">{t("স্টক কত কমলে সতর্ক করবে")}</label>
-              <input name="lowStock" className="input" inputMode="decimal" defaultValue={initial?.lowStock ?? ""} placeholder={t("না দিলে সতর্ক করবে না")} />
+              <input name="lowStock" className="input" inputMode="decimal" defaultValue={initial?.lowStock ?? ""} placeholder={t("না দিলে সেটিংসের সীমা")} />
             </div>
           </>
         )}

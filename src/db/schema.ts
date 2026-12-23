@@ -46,7 +46,8 @@ export const shops = pgTable("shops", {
 });
 
 export type ShopSettings = {
-  printSize?: "58mm" | "80mm" | "a4";
+  printSize?: "58mm" | "80mm" | "a5" | "a4";
+  defaultLowStock?: number | null; // প্রোডাক্টে আলাদা করে না দিলে এর চেয়ে কম হলে "কম স্টক"
   invoiceFooter?: string;
   invoiceTerms?: string; // রসিদে শর্ত (কয়েক লাইন)
   showSignature?: boolean; // রসিদে স্বাক্ষরের জায়গা
@@ -176,6 +177,8 @@ export const products = pgTable(
     purchasePrice: money("purchase_price"), // শেষ কেনা দাম
     avgCost: money("avg_cost"), // গড় কেনা দাম, লাভ হিসাবে ব্যবহার হয়
     salePrice: money("sale_price"),
+    wholesalePrice: bigint("wholesale_price", { mode: "number" }), // পাইকারি দাম (না থাকলে বিক্রি দাম)
+    mrp: bigint("mrp", { mode: "number" }), // গায়ে লেখা দাম, শুধু দেখানোর জন্য
     stock: qty("stock").notNull().default(0),
     lowStock: qty("low_stock"),
     attributes: jsonb("attributes").$type<Record<string, string>>().notNull().default({}),
@@ -309,6 +312,54 @@ export const saleItems = pgTable(
     returnedQty: qty("returned_qty").notNull().default(0),
   },
   (t) => [index("sale_items_sale_idx").on(t.saleId)],
+);
+
+// কোটেশন: দাম জানানো, স্টক বা হিসাবে কিছু বদলায় না; পরে বিক্রিতে রূপান্তর করা যায়
+export type QuotationStatus = "open" | "converted" | "cancelled";
+
+export const quotations = pgTable(
+  "quotations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    quoteNo: integer("quote_no").notNull(),
+    date: date("date").notNull(),
+    validUntil: date("valid_until"),
+    partyId: uuid("party_id").references(() => parties.id, { onDelete: "set null" }),
+    customerName: text("customer_name"),
+    subtotal: money("subtotal"),
+    discount: money("discount"),
+    deliveryFee: money("delivery_fee"),
+    total: money("total"),
+    note: text("note"),
+    status: text("status").$type<QuotationStatus>().notNull().default("open"),
+    saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+    clientKey: uuid("client_key").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("quotations_shop_no").on(t.shopId, t.quoteNo),
+    uniqueIndex("quotations_shop_client_key").on(t.shopId, t.clientKey),
+    index("quotations_shop_date").on(t.shopId, t.date),
+  ],
+);
+
+export const quotationItems = pgTable(
+  "quotation_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    quotationId: uuid("quotation_id").notNull().references(() => quotations.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    unit: text("unit"),
+    qty: qty("qty").notNull(),
+    price: money("price"),
+    discount: money("discount"),
+    total: money("total"),
+  },
+  (t) => [index("quotation_items_quote_idx").on(t.quotationId)],
 );
 
 export const saleReturns = pgTable(

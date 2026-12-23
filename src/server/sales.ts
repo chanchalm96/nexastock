@@ -7,6 +7,7 @@ import { searchWhere } from "@/lib/search";
 import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
+import { markConverted } from "./quotations";
 import type { Actor } from "./types";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 
@@ -22,6 +23,7 @@ export type SaleInput = {
   deliveryFee?: number;
   payments: { method: string; amount: number }[];
   note?: string | null;
+  quotationId?: string | null; // কোটেশন থেকে এলে
 };
 
 export { computeSale, lineTotal, type SaleTotals } from "@/lib/sale-math";
@@ -126,6 +128,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
     if (partyId && t.due > 0) {
       await postLedger(tx, actor, { partyId, date, kind: "sale", amount: t.due, refId: sale.id, note: `বিক্রি #${invoiceNo}` });
     }
+    if (input.quotationId) await markConverted(tx, actor.shopId, input.quotationId, sale.id);
     return { sale, change: t.change, duplicate: false };
   }));
 }
@@ -241,6 +244,8 @@ export async function quickProductSearch(shopId: string, q: string, limit = 12) 
       code: P.code,
       unit: P.unit,
       salePrice: P.salePrice,
+      wholesalePrice: P.wholesalePrice,
+      mrp: P.mrp,
       purchasePrice: P.avgCost,
       stock: P.stock,
       isService: P.isService,

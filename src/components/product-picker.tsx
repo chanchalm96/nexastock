@@ -11,6 +11,8 @@ export type PickedProduct = {
   code: string | null;
   unit: string;
   salePrice: number;
+  wholesalePrice?: number | null;
+  mrp?: number | null;
   purchasePrice?: number;
   stock: number;
   isService: boolean;
@@ -170,7 +172,7 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
             >
               <div className="min-w-0">
                 <div className="font-medium">{p.name}</div>
-                <div className="truncate text-xs text-slate-500">{[p.code, p.info].filter(Boolean).join(" · ")}</div>
+                <div className="truncate text-xs text-slate-500">{[p.code, p.info, p.mrp ? `MRP ${tk(p.mrp)}` : ""].filter(Boolean).join(" · ")}</div>
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-semibold">{tk(showCost && p.purchasePrice !== undefined ? p.purchasePrice : p.salePrice)}</div>

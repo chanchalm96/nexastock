@@ -27,7 +27,8 @@ Each line is one item sold, with its total price (taka) at the right. Read every
 
 Rules:
 - A ditto mark ("ঐ", "〃", "''", "ঐ", or a small hook/“u” like mark) means "same word as the line above in that place". Write the full expanded words, not the mark.
-- qty: if the line says a count (e.g. "২টা", "2 pcs", "x2"), use it; otherwise 1.
+- qty: if the line has a count written (e.g. "2টা", "২টা", "2 pcs", "২ পিস", "x2", "2 জোড়া"), use that number; if no count is written, qty is 1.
+  Do not take model numbers (FZ V3, R15, 150, 6202) as a count.
 - amount: the number at the right of the line, in taka, as a plain number (convert Bangla digits). It is the line total, not the unit price.
 - text: the item exactly as written (expanded), in its original script.
 - en: the same item written in English letters (transliterate Bangla words, keep model names), for searching a product list.
@@ -48,7 +49,10 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
     .slice(0, 80)
     .map((l) => {
       const x = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;
-      const qty = toNumber(x.qty);
+      let qty = toNumber(x.qty);
+      // AI গোনা না দিলেও লেখায় "২টা"/"2 pcs" থাকলে সেটাই পরিমাণ
+      const written = String(x.text ?? "").match(/(?:^|\s)([0-9০-৯]{1,3})\s*(?:টা|টি|পিস|পিচ|জোড়া|pcs|pc|psc)(?=\s|$)/i);
+      if ((!qty || qty === 1) && written) qty = toNumber(written[1]);
       return {
         text: String(x.text ?? "").trim().slice(0, 120),
         en: String(x.en ?? "").trim().slice(0, 120),
@@ -61,36 +65,15 @@ export function cleanRead(raw: unknown): { date: string | null; lines: ReadLine[
 }
 
 export async function readNotebookPhoto(image: string, mime: string): Promise<{ date: string | null; lines: ReadLine[] }> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
+  if (!process.env.GEMINI_API_KEY) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new ActionError(tr("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 60_000);
-  let res: Response;
+  let text: string;
   try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 },
-      }),
-      signal: ctrl.signal,
-    });
-  } catch {
-    throw new ActionError(tr("AI-এর সাথে যোগাযোগ হয়নি, একটু পরে আবার চেষ্টা করুন"));
-  } finally {
-    clearTimeout(timer);
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT }], 60_000);
+  } catch (e) {
+    throw new ActionError(geminiMessage(e));
   }
-  if (res.status === 429) throw new ActionError(tr("আজকের ফ্রি সীমা শেষ বা অনেক দ্রুত চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"));
-  if (!res.ok) {
-    console.error("gemini", res.status, (await res.text().catch(() => "")).slice(0, 500));
-    throw new ActionError(tr("AI ছবিটা পড়তে পারেনি, একটু পরে আবার চেষ্টা করুন"));
-  }
-  const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   let parsed: unknown;
   try {
     parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -152,23 +135,83 @@ async function aiPick(lines: { text: string; en: string; options: string[] }[]):
   return parsed.picks.map((p) => (typeof p === "number" && Number.isInteger(p) ? p : null));
 }
 
+export class GeminiError extends Error {
+  constructor(public kind: "busy" | "limit" | "key" | "bad_image" | "timeout" | "network" | "other", detail: string) {
+    super(detail);
+  }
+}
+
+// Google-এর উত্তর থেকে কারণ বোঝা। 503 = ভিড়, 429 = সীমা শেষ, 400/403 key ঠিক নেই
+function classify(status: number, body: string): GeminiError["kind"] {
+  if (status === 503 || status === 500 || status === 502 || status === 504) return "busy";
+  if (status === 429) return "limit";
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|SERVICE_DISABLED/i.test(body)) return "key";
+  if (status === 400 && /image|inline_data|mime|payload|too large/i.test(body)) return "bad_image";
+  return "other";
+}
+
+export function geminiMessage(e: unknown): string {
+  const kind = e instanceof GeminiError ? e.kind : "other";
+  switch (kind) {
+    case "busy":
+      return tr("Google-এর AI এখন খুব ব্যস্ত। এক-দুই মিনিট পরে আবার চেষ্টা করুন।");
+    case "limit":
+      return tr("আজকের ফ্রি সীমা শেষ বা অনেক দ্রুত চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+    case "key":
+      return tr("Gemini-র key ঠিক নেই বা বন্ধ হয়ে গেছে। Hostinger-এ GEMINI_API_KEY আবার দেখুন।");
+    case "bad_image":
+      return tr("AI ছবিটা নিতে পারেনি। আরেকবার তুলে দিন।");
+    case "timeout":
+      return tr("AI উত্তর দিতে দেরি করছে। আবার চেষ্টা করুন।");
+    case "network":
+      return tr("AI-এর সাথে যোগাযোগ হয়নি, একটু পরে আবার চেষ্টা করুন");
+    default:
+      return tr("AI ছবিটা পড়তে পারেনি, একটু পরে আবার চেষ্টা করুন");
+  }
+}
+
+// ফ্রি সুবিধার মডেল; একটা ব্যস্ত বা সীমা শেষ হলে পরেরটা
+function models(): string[] {
+  return [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite"])];
+}
+
 async function gemini(parts: unknown[], timeoutMs: number): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("no key");
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) throw new Error(`gemini ${res.status}`);
-    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    return data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  } finally {
-    clearTimeout(timer);
+  if (!key) throw new GeminiError("key", "no key");
+  const started = Date.now();
+  let last: GeminiError = new GeminiError("other", "no try");
+  const list = models();
+  for (let i = 0; i < list.length; i++) {
+    const left = timeoutMs - (Date.now() - started);
+    if (left < 5000) break;
+    if (i > 0) await new Promise((r) => setTimeout(r, 800));
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), left);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(list[i])}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }),
+        signal: ctrl.signal,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        return data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+      }
+      const body = (await res.text().catch(() => "")).slice(0, 400);
+      const kind = res.status === 404 ? "other" : classify(res.status, body);
+      console.error("gemini", list[i], res.status, body.replace(/\s+/g, " ").slice(0, 300));
+      // ভিড় বা সীমার খবর হারায় না, পরের মডেল "পাওয়া যায়নি" বললেও
+      if (!(kind === "other" && (last.kind === "busy" || last.kind === "limit"))) last = new GeminiError(kind, `${res.status}`);
+      // key বা ছবির সমস্যা অন্য মডেলেও একই হবে
+      if (kind === "key" || kind === "bad_image") throw last;
+    } catch (e) {
+      if (e instanceof GeminiError) throw e;
+      last = new GeminiError(ctrl.signal.aborted ? "timeout" : "network", String(e));
+      if (ctrl.signal.aborted) break;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw last;
 }

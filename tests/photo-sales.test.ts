@@ -41,3 +41,16 @@ test("খাতার লাইন প্রোডাক্টের সাথ�
   assert.equal(m[1].candidates[0]?.name, "ব্রেক শু");
   assert.equal(m[2].candidates.length, 0);
 });
+
+test("লেখায় গোনা থাকলে পরিমাণ সেটা, না থাকলে ১; মডেল নম্বর গোনা নয়", () => {
+  const r = cleanRead({
+    lines: [
+      { text: "FZ ক্লাচ লিভার 2টা", en: "FZ clutch lever", qty: 1, amount: 600 },
+      { text: "সু: ব্রেক প্যাড ৩ পিস", en: "Suzuki brake pad", amount: 900 },
+      { text: "FZ V3 বল রেসার", en: "FZ V3 ball racer", qty: 1, amount: 1800 },
+      { text: "R15 মবিল ফি:", en: "R15 mobil filter", amount: 700 },
+    ],
+  });
+  assert.deepEqual(r.lines.map((l) => l.qty), [2, 3, 1, 1]);
+  assert.equal(r.lines[0].amount, 60000);
+});

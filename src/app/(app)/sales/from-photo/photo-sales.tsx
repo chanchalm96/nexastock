@@ -202,6 +202,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           onFile={(f) => pick(f)}
         />
         <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
+        <p className="text-xs text-slate-500">{t("লাইনে \"২টা\" বা \"2 pcs\" লেখা থাকলে পরিমাণ ২ ধরা হয়, কিছু লেখা না থাকলে ১। ডানের টাকা পুরো লাইনের মোট, তাই প্রতিটার দাম = মোট ÷ পরিমাণ।")}</p>
         {busy && <p className="text-sm text-slate-600">{t("AI ছবিটা পড়ছে, ১৫-৩০ সেকেন্ড লাগতে পারে...")}</p>}
         {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
       </div>
@@ -220,7 +221,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
             </div>
             <div className="divide-y divide-slate-100">
               {rows.map((r, i) => (
-                <div key={r.key} className={`grid gap-2 p-3 sm:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1.3fr)_5rem_7rem] sm:items-start ${r.include ? "" : "opacity-50"}`}>
+                <div key={r.key} className={`grid gap-2 p-3 sm:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_6rem_6.5rem] sm:items-start ${r.include ? "" : "opacity-50"}`}>
                   <input type="checkbox" className="mt-2" checked={r.include} onChange={(e) => setRow(i, { include: e.target.checked })} aria-label={t("এই লাইন নিন")} />
                   <div className="min-w-0 pt-1">
                     <div className="font-medium">{r.text}</div>
@@ -253,6 +254,22 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
                   <label className="text-xs text-slate-500">
                     <span className="sm:hidden">{t("পরিমাণ")}</span>
                     <input className="input h-9 text-center" inputMode="decimal" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} aria-label={t("পরিমাণ")} />
+                  </label>
+                  <label className="text-xs text-slate-500">
+                    <span className="sm:hidden">{t("প্রতিটার দাম")}</span>
+                    <input
+                      className="input h-9 text-right"
+                      inputMode="decimal"
+                      value={(() => {
+                        const q = parseQty(r.qty);
+                        return q > 0 ? moneyInput(Math.round(parseMoney(r.amount) / q)) : "";
+                      })()}
+                      onChange={(e) => {
+                        const q = parseQty(r.qty);
+                        if (q > 0) setRow(i, { amount: moneyInput(Math.round(parseMoney(e.target.value) * q)) });
+                      }}
+                      aria-label={t("প্রতিটার দাম")}
+                    />
                   </label>
                   <label className="text-xs text-slate-500">
                     <span className="sm:hidden">{t("মোট টাকা")}</span>

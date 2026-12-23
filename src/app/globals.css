@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@layer base {
+  :root {
+    --nx-surface: #ffffff;
+  }
+}
+
 @theme {
   --color-brand-50: #eefbf6;
   --color-brand-100: #d5f5e8;
@@ -35,7 +41,7 @@ input[type="number"] {
 }
 
 @utility input {
-  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100;
+  @apply w-full rounded-xl border border-slate-300 bg-(--nx-surface) px-3 py-2 text-base outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100;
 }
 @utility label {
   @apply mb-1 block text-sm font-medium text-slate-700;
@@ -47,13 +53,13 @@ input[type="number"] {
   @apply btn bg-brand-600 text-white hover:bg-brand-700;
 }
 @utility btn-secondary {
-  @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+  @apply btn border border-slate-300 bg-(--nx-surface) text-slate-800 hover:bg-slate-50;
 }
 @utility btn-danger {
   @apply btn bg-red-600 text-white hover:bg-red-700;
 }
 @utility card {
-  @apply rounded-2xl border border-slate-200 bg-white;
+  @apply rounded-2xl border border-slate-200 bg-(--nx-surface);
 }
 @utility table {
   @apply w-full text-sm;
@@ -142,6 +148,9 @@ input[type="number"] {
     opacity: 0.95;
   }
   /* রসিদের পাতা ডার্কেও সাদা */
+  html.dark .nx-light .bg-white {
+    background-color: #ffffff;
+  }
   html.dark .nx-light {
     color-scheme: light;
     --nx-surface: #ffffff;

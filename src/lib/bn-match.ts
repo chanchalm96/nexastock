@@ -188,8 +188,11 @@ const SAME = new Map<string, number>();
 const NO_GROUPS: ModelGroups = new Map();
 export function fuzzyWordHit(q: string, pWords: string[]): number {
   let best = 0;
+  const bare = q.replace(/^~/, "");
   for (const pw of pWords) {
-    const v = tokenSim(q, pw, NO_GROUPS);
+    let v = tokenSim(q, pw, NO_GROUPS);
+    // খোঁজা শব্দের শুধু শুরুটা মিললে ("headlite" আর "head") পুরো শব্দ মেলার চেয়ে কম
+    if (v > 0 && pw.length < bare.length && bare.startsWith(pw)) v = Math.min(v, 0.55 + (0.15 * pw.length) / bare.length);
     if (v > best) best = v;
     if (best === 1) break;
   }

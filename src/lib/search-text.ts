@@ -32,6 +32,17 @@ function pWords(p: Searchable): string[] {
   return w;
 }
 
+// "WD-40D" এর মতো নামে চিহ্ন বাদ দিয়েও মেলানো ("wd40" লিখলে)
+const compactCache = new WeakMap<object, string>();
+function compactOf(p: Searchable): string {
+  let c = compactCache.get(p);
+  if (c === undefined) {
+    c = p.s.replace(/[\-./]/g, "");
+    compactCache.set(p, c);
+  }
+  return c;
+}
+
 // সার্চের একটা শব্দের বিকল্প: বাংলায় লেখা হলে অভিধানের ইংরেজি বা উচ্চারণে ইংরেজি অক্ষর ("ব্রেক" → brake),
 // ইংরেজি অক্ষরে লেখা হলে উচ্চারণে কাছাকাছিও চলে ("brek" → brake)
 function wordForms(w: string): { exact: string[]; fuzzy: string[] } {
@@ -55,24 +66,30 @@ export function broadSearch<T extends Searchable>(items: Iterable<T>, q: string,
   for (const p of items) {
     let exact = 0;
     let fuzzy = 0;
+    let fuzzyN = 0;
     let first = 0;
     words.forEach(({ w, compact }, k) => {
       const usable = words.length === 1 || w.length >= 2;
       const f = forms[k];
-      let ok = usable && (p.s.includes(w) || (!!compact && compact !== w && p.s.includes(compact)));
+      let ok = usable && (p.s.includes(w) || (!!compact && (compact !== w ? p.s.includes(compact) : false)) || (!!compact && compactOf(p).includes(compact)));
       if (!ok && f.exact.some((x) => p.s.includes(x))) ok = true;
       if (ok) {
         exact++;
         if (k === 0) first = 1;
         return;
       }
-      if (f.fuzzy.length && f.fuzzy.some((x) => fuzzyWordHit(x, pWords(p)) > 0)) {
-        fuzzy++;
-        if (k === 0) first = 1;
+      if (f.fuzzy.length) {
+        // কতটা কাছাকাছি (০.৬৬-১), বেশি কাছের মাল আগে
+        const best = Math.max(0, ...f.fuzzy.map((x) => fuzzyWordHit(x, pWords(p))));
+        if (best > 0) {
+          fuzzy += best;
+          fuzzyN++;
+          if (k === 0) first = 1;
+        }
       }
     });
-    if (!exact && !fuzzy) continue;
-    const all = exact + fuzzy === words.length;
+    if (!exact && !fuzzyN) continue;
+    const all = exact + fuzzyN === words.length;
     const tier = (p.code ?? "").toLowerCase() === t ? 0 : exact === words.length && norm(p.name).startsWith(t) ? 1 : all ? 2 : 3;
     scored.push({ p, tier, score: exact + fuzzy * 0.8, first });
   }

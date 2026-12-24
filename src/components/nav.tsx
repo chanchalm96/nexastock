@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import { cropStyle } from "./image-cropper";
 import type { LogoCrop } from "@/db/schema";
 import { Logo } from "@/components/logo";
@@ -84,16 +85,18 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
   const masked = userPhone && userPhone.length >= 8 ? `${userPhone.slice(0, 4)}****${userPhone.slice(-3)}` : userPhone;
 
   // মেনুর মাথা: NexaStock লোগো, তারপর দোকানের ছবি, নাম আর কে লগইন করেছে
+  // ছোট এক সারি: গোল ছবি, পাশে দোকানের নাম আর কে লগইন (চানচলের চাওয়া, মেনু যেন উপরে ওঠে)
   const shopBlock = (
     <>
-      {avatar("h-16 w-16", "text-2xl")}
-      <div className="mt-2 w-full truncate text-base font-semibold text-slate-900">{shopName}</div>
-      <div className="w-full truncate text-xs text-slate-500">{userName} · {roleLabel}</div>
-      {masked && <div className="text-xs text-slate-500">{toBn(masked)}</div>}
+      {avatar("h-10 w-10 rounded-full!", "text-base")}
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-sm font-semibold text-slate-900">{shopName}</span>
+        <span className="block truncate text-xs text-slate-500" title={masked ? toBn(masked) : undefined}>{userName} · {roleLabel}</span>
+      </span>
     </>
   );
   const header = (desktop: boolean) => (
-    <div className="border-b border-slate-200 px-5 pt-5 pb-4">
+    <div className="border-b border-slate-200 px-5 pt-4 pb-3">
       <div className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
           <Logo className="h-7" />
@@ -101,14 +104,15 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
         <div className="hidden lg:block"><AlertsBell items={alerts} storeKey={alertsKey} align="left" /></div>
       </div>
       {desktop ? (
-        <div ref={profDBox} className="relative mt-3">
-          <button type="button" onClick={() => setProfD((v) => !v)} aria-expanded={profD} aria-label={t("প্রোফাইল")} className="flex w-full flex-col items-center rounded-xl px-2 py-2 text-center hover:bg-slate-100">
+        <div ref={profDBox} className="relative mt-2">
+          <button type="button" onClick={() => setProfD((v) => !v)} aria-expanded={profD} aria-label={t("প্রোফাইল")} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-slate-100">
             {shopBlock}
+            <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${profD ? "rotate-180" : ""}`} />
           </button>
           {profD && profilePanel("absolute inset-x-0 top-full mt-1", closeProfD, true)}
         </div>
       ) : (
-        <div className="mt-4 flex flex-col items-center text-center">{shopBlock}</div>
+        <div className="mt-3 flex items-center gap-2.5">{shopBlock}</div>
       )}
     </div>
   );

@@ -31,6 +31,7 @@ const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/settings", label: "সেটিংস", icon: "settings", need: "settings", group: "ম্যানেজমেন্ট" },
   { href: "/users", label: "ইউজার", icon: "users", need: "users", group: "ম্যানেজমেন্ট" },
   { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "subscription", need: "subscription", group: "ম্যানেজমেন্ট" },
+  { href: "/support", label: "সাপোর্ট", icon: "support", group: "ম্যানেজমেন্ট" },
 ]);
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

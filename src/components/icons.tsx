@@ -1,6 +1,6 @@
 import { FileText, ClipboardList,
   BarChart3, BookOpen, CalendarDays, CreditCard, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt,
-  ReceiptText, Settings, ShieldCheck, ShoppingCart, Star, Store, Undo2, UserCircle, Users, Wallet, Banknote,
+  ReceiptText, Settings, Headset, ShieldCheck, ShoppingCart, Star, Store, Undo2, UserCircle, Users, Wallet, Banknote,
 } from "lucide-react";
 import type { SVGProps } from "react";
 
@@ -43,6 +43,7 @@ export const ICONS = {
   admin: ShieldCheck,
   shop: Store,
   payment: CreditCard,
+  support: Headset,
   logout: LogOut,
   menu: Menu,
   plus: Plus,

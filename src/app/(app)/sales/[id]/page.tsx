@@ -12,8 +12,9 @@ import { dateText, qtyText, timeText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader } from "@/components/page";
 import { VoidButton } from "./void-button";
 
-export default async function SalePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SalePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; change?: string; late?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const ctx = await requireCtx("sell");
   if (!isUuid(id)) notFound();
   const s = await getSale(ctx.shop.id, id);
@@ -46,6 +47,20 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
         }
       />
       <PageBody className="max-w-3xl space-y-4">
+      {sp.saved && (
+        // নতুন বিক্রির পাতা থেকে সেভ হয়ে এলে: সেভ হওয়ার খবর আর পরের বিক্রি শুরুর বোতাম
+        <div className="no-print flex flex-wrap items-center gap-3 rounded-2xl bg-brand-50 p-4">
+          <span className="text-2xl text-brand-700">✓</span>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-brand-700">{sp.saved === "edit" ? t("বিক্রি #{0} এডিট হয়েছে", toBn(sale.invoiceNo)) : t("বিক্রি #{0} সেভ হয়েছে", toBn(sale.invoiceNo))}</div>
+            {Number(sp.change) > 0 && <div className="text-lg font-bold text-amber-700">{t("কাস্টমারকে ফেরত দিন")} {tk(Number(sp.change))}</div>}
+          </div>
+          <Link href="/sales/new" className="btn-primary" autoFocus>{t("+ নতুন বিক্রি")}</Link>
+          {sp.late && (
+            <p className="w-full rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("নেট সমস্যার সময় এই বিক্রিটা আগেই সেভ হয়ে গিয়েছিল, তাই পরে করা বদলগুলো এতে নেই। বিস্তারিত দেখে দরকার হলে বাকিটা নতুন বিক্রি হিসেবে লিখুন।")}</p>
+          )}
+        </div>
+      )}
         {sale.voidedAt && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("এই বিক্রি বাতিল করা হয়েছে। স্টক, টাকা আর বাকি ফেরত গেছে।")}</p>}
         <div className="card p-4">
           <div className="text-sm text-slate-500">{t("কাস্টমার")}</div>

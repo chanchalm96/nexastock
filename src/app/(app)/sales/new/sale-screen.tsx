@@ -3,6 +3,7 @@
 import { t as tr } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
@@ -127,6 +128,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   // কোন পাতা, কী নাম: বিক্রি, কোটেশন বা সেলস অর্ডার
   const kindNo = quote ? tr("কোটেশন #") : order ? tr("সেলস অর্ডার #") : tr("বিক্রি #");
   const base = quote ? "quotations" : order ? "orders" : "sales";
+  const router = useRouter();
   const [quickName, setQuickName] = useState<string | null>(null);
   const [swapIdx, setSwapIdx] = useState<number | null>(null); // কোন লাইনের প্রোডাক্ট বদলানো হচ্ছে
   const [d, setD] = useState<Draft>(() => edit?.draft ?? emptyDraft());
@@ -376,6 +378,15 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       setLastSaved(r.data);
       setNo(r.data.invoiceNo + 1);
       startNew();
+      return;
+    }
+    if (!quote && !order) {
+      // বিক্রি সেভ হলে সরাসরি সেই বিক্রির বিস্তারিত পাতা (প্রিন্ট, মাল ফেরত, এডিট, বাতিল, লাভ সব সেখানে), মাথায় সেভ হওয়ার খবর
+      if (print && printWin.current) printWin.current.location.href = `/${base}/${r.data.id}/print?auto=1`;
+      const q = new URLSearchParams({ saved: edit ? "edit" : "1" });
+      if (r.data.change > 0) q.set("change", String(r.data.change));
+      if (changedAfter) q.set("late", "1");
+      router.push(`/sales/${r.data.id}?${q}`);
       return;
     }
     setStatus({ kind: "saved", sale: r.data, changedAfter });

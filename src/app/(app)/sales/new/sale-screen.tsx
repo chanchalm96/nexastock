@@ -169,9 +169,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         let changed = false;
         const lines = x.lines.map((l) => {
           const p = cachedProduct(l.productId);
-          if (p && p.stock !== l.stock) {
+          // স্টক আর গড় কেনা দাম দুটোই এখনকার: খাতার ছবি, কোটেশন, অর্ডার বা পুরোনো ড্রাফট থেকে আসা
+          // লাইনে কেনা দাম থাকে না, তখন "মোট লাভ" দেখাত না
+          if (p && (p.stock !== l.stock || p.purchasePrice !== l.cost)) {
             changed = true;
-            return { ...l, stock: p.stock };
+            return { ...l, stock: p.stock, cost: p.purchasePrice };
           }
           return l;
         });
@@ -770,12 +772,6 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             <span>{tr("সর্বমোট")}</span>
             <span>{tk(t.total)}</span>
           </div>
-          {profit !== null && (
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-slate-500">{tr("মোট লাভ")} <span className="text-xs">{tr("(গড় কেনা দামে)")}</span></span>
-              <span className={`money font-semibold ${profit < 0 ? "text-red-600" : "text-brand-700"}`}>{profit < 0 ? `-${tk(-profit)}` : tk(profit)}</span>
-            </div>
-          )}
           {adv > 0 && <Row label={tr("অর্ডারের অগ্রিম থেকে")}>{tk(adv)}</Row>}
           {order && (
             <>
@@ -799,6 +795,16 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
                 </div>
               )}
             </>
+          )}
+          {/* পুরো বিলের লাভ, হিসাবের একদম নিচে (HishabPati-র মতো, চানচলের চাওয়া) */}
+          {profit !== null && (
+            <div className="flex items-start justify-between gap-3 border-t border-dashed border-slate-200 pt-2.5">
+              <span>
+                <span className="block font-semibold text-slate-700">{tr("মোট লাভ")}</span>
+                <span className="block text-xs text-slate-500">{tr("(গড় কেনা দামে)")}</span>
+              </span>
+              <span className={`money text-lg font-bold ${profit < 0 ? "text-red-600" : "text-brand-700"}`}>{profit < 0 ? `-${tk(-profit)}` : tk(profit)}</span>
+            </div>
           )}
         </div>
       </div>

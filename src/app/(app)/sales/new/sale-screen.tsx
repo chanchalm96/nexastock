@@ -14,7 +14,11 @@ import { postJson, uuid } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { DateInput } from "@/components/date-input";
 
+// লাইনের নিজের পরিচয় (একই মাল কয়েক লাইনে থাকতে পারে, তাই productId দিয়ে আলাদা করা যায় না)
+const newUid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
 export type Line = {
+  uid?: string;
   productId: string;
   name: string;
   code: string | null;
@@ -220,19 +224,22 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     : null;
 
   const oldQty = (id: string) => d.editOldQty?.[id] ?? 0;
-  const stockWarn = d.lines.some((l, i) => !l.isService && items[i].qty > l.stock + oldQty(l.productId));
+  // একই মাল কয়েক লাইনে থাকলে স্টকের সাথে সব লাইনের মোট পরিমাণ মেলানো হয়
+  const qtyOf = new Map<string, number>();
+  d.lines.forEach((l, i) => qtyOf.set(l.productId, (qtyOf.get(l.productId) ?? 0) + items[i].qty));
+  const overStock = (l: Line) => !l.isService && (qtyOf.get(l.productId) ?? 0) > l.stock + oldQty(l.productId);
+  const stockWarn = d.lines.some((l) => overStock(l));
 
+  // একই মাল আবার বাছলে আলাদা লাইন হয় (আগের লাইনে যোগ হয় না), চানচলের চাওয়া ২৭ ডিসেম্বর
   function addProduct(p: PickedProduct) {
-    const idx = d.lines.findIndex((l) => l.productId === p.id);
-    if (idx >= 0) {
-      setLine(idx, { qty: String(parseQty(d.lines[idx].qty) + 1) });
-    } else {
+    {
       const price = d.wholesale && p.wholesalePrice ? p.wholesalePrice : p.salePrice;
       const disc = autoDisc({ pd: p.discount, pdPct: p.discountPct }, 1, price);
       update({
         lines: [
           ...d.lines,
           {
+            uid: newUid(),
             productId: p.id,
             name: p.name,
             code: p.code,
@@ -254,24 +261,19 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   }
 
   // লাইনের নামে চাপ দিয়ে অন্য প্রোডাক্ট বাছলে: পরিমাণ থাকে, দাম আর প্রোডাক্টের ছাড় নতুন প্রোডাক্ট থেকে।
-  // নতুনটা আগেই অন্য লাইনে থাকলে পরিমাণ সেখানে যোগ হয়ে এই লাইন বাদ।
+  // নতুনটা অন্য লাইনে থাকলেও এই লাইন আলাদাই থাকে।
   function swapProduct(i: number, p: PickedProduct) {
     setSwapIdx(null);
     const old = d.lines[i];
     if (!old || old.productId === p.id) return;
     const qty = parseQty(old.qty) || 1;
-    const other = d.lines.findIndex((l, j) => j !== i && l.productId === p.id);
-    if (other >= 0) {
-      const merged = d.lines.map((l, j) => (j === other ? withAuto(l, { qty: String(parseQty(l.qty) + qty) }) : l));
-      update({ lines: merged.filter((_, j) => j !== i) });
-      return;
-    }
     const price = d.wholesale && p.wholesalePrice ? p.wholesalePrice : p.salePrice;
     const disc = autoDisc({ pd: p.discount, pdPct: p.discountPct }, qty, price);
     update({
       lines: d.lines.map((l, j) =>
         j === i
           ? {
+              uid: old.uid ?? newUid(),
               productId: p.id,
               name: p.name,
               code: p.code,
@@ -619,9 +621,9 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         ) : (
           <div className="divide-y divide-slate-100">
             {d.lines.map((l, i) => {
-              const over = !l.isService && items[i].qty > l.stock + oldQty(l.productId);
+              const over = overStock(l);
               return (
-                <div key={l.productId} className="grid grid-cols-2 gap-2 p-3 md:grid-cols-[2rem_minmax(0,1fr)_6.5rem_7.5rem_11rem_8rem_2rem] md:items-start md:py-2">
+                <div key={l.uid ?? `${l.productId}:${i}`} className="grid grid-cols-2 gap-2 p-3 md:grid-cols-[2rem_minmax(0,1fr)_6.5rem_7.5rem_11rem_8rem_2rem] md:items-start md:py-2">
                   <span className="hidden h-10 items-center justify-center text-sm text-slate-500 md:flex">{toBn(i + 1)}</span>
                   {/* আইটেম: নামের ঘর, নিচে কোড আর স্টক */}
                   <div className="col-span-2 flex min-w-0 items-start gap-2 md:col-span-1">

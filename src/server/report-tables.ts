@@ -293,6 +293,13 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
       };
     }
     case "customers": {
+      const R = schema.saleReturns;
+      const ret = db
+        .select({ saleId: R.saleId, total: sql<number>`sum(${R.total})`.as("rt"), cost: sql<number>`sum(${R.costTotal})`.as("rc") })
+        .from(R)
+        .where(eq(R.shopId, shopId))
+        .groupBy(R.saleId)
+        .as("ret");
       const data = await db
         .select({
           partyId: S.partyId,
@@ -300,10 +307,12 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
           count: sql<number>`count(*)::int`,
           total: sql<number>`sum(${S.total} - ${S.returnedTotal})::float8`,
           due: sql<number>`sum(${S.due})::float8`,
-          profit: sql<number>`sum(${S.total} - ${S.deliveryFee} - ${S.costTotal})::float8`,
+          // বিল অনুযায়ী লাভের মতোই: ফেরত দেওয়া মালের টাকা আর কেনা দাম বাদ
+          profit: sql<number>`sum(${S.total} - ${S.deliveryFee} - ${S.costTotal} - coalesce(${ret.total}, 0) + coalesce(${ret.cost}, 0))::float8`,
         })
         .from(S)
         .leftJoin(schema.parties, eq(schema.parties.id, S.partyId))
+        .leftJoin(ret, eq(ret.saleId, S.id))
         .where(and(eq(S.shopId, shopId), isNull(S.voidedAt), ...range(S.date, from, to)))
         .groupBy(S.partyId, sql`coalesce(${schema.parties.name}, nullif(${S.customerName}, ''), 'নগদ বিক্রি')`)
         .orderBy(desc(sql`sum(${S.total})`))
@@ -311,7 +320,7 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
       const rows = data.map((r) => ({ cells: [r.name, r.count, r.total, r.due, r.profit], href: r.partyId ? `/parties/${r.partyId}` : undefined }));
       return {
         title,
-        columns: [{ label: "কাস্টমার", type: "text" }, { label: "বিক্রি", type: "count" }, { label: "টাকা", type: "money" }, { label: "বাকিতে", type: "money" }, { label: "লাভ (আনুমানিক)", type: "money" }],
+        columns: [{ label: "কাস্টমার", type: "text" }, { label: "বিক্রি", type: "count" }, { label: "টাকা", type: "money" }, { label: "বাকিতে", type: "money" }, { label: "লাভ", type: "money" }],
         rows,
         total: ["মোট", sum(rows, 1), sum(rows, 2), sum(rows, 3), sum(rows, 4)],
       };

@@ -54,7 +54,8 @@ export async function profitLoss(shopId: string, from: string, to: string) {
     .where(and(eq(PP.shopId, shopId), ...range(PP.date, from, to)));
   const netSales = s.total - s.returns;
   const cogs = s.cost - s.returnsCost;
-  const gross = netSales - cogs;
+  // বিলের লাভের মতোই: ডেলিভারি চার্জ লাভে ধরা হয় না (বিলের লাভ = সর্বমোট - ডেলিভারি - কেনা দাম)
+  const gross = netSales - s.delivery - cogs;
   return {
     ...s,
     netSales,
@@ -74,7 +75,8 @@ export async function itemSales(shopId: string, from: string, to: string, limit 
       productId: I.productId,
       name: I.name,
       qty: sql<number>`sum(${I.qty} - ${I.returnedQty})::float8`,
-      revenue: sql<number>`sum(round(${I.total} * (${I.qty} - ${I.returnedQty}) / nullif(${I.qty}, 0)))::float8`,
+      // বিলের ছাড় লাইনের টাকার অনুপাতে ভাগ করে (ফেরতেও একই নিয়ম), তাই প্রোডাক্ট অনুযায়ী লাভের যোগফল বিলের লাভের সমান
+      revenue: sql<number>`sum(round(${I.total} * (${I.qty} - ${I.returnedQty}) / nullif(${I.qty}, 0) * greatest(0, least(1, (${S.subtotal} - ${S.discount})::float8 / nullif(${S.subtotal}, 0)))))::float8`,
       cost: sql<number>`sum(round((${I.qty} - ${I.returnedQty}) * ${I.unitCost}))::float8`,
     })
     .from(I)

@@ -276,7 +276,11 @@ export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInp
     await checkBelowCost(tx, actor.shopId, items);
     await checkNoStock(tx, actor.shopId, items, byId);
 
-    const costTotal = items.reduce((a, i) => a + Math.round(i.qty * byId.get(i.productId)!.avgCost), 0);
+    // আগের বিলে যে মাল ছিল তার কেনা দাম আগের মতোই থাকে (মাঝে কেনা হলেও এডিটে পুরোনো লাইনের লাভ বদলায় না);
+    // নতুন যোগ করা মাল এখনকার গড় কেনা দামে
+    const keptCost = oldUnitCosts(old);
+    const unitCostOf = (id: string) => keptCost.get(id) ?? byId.get(id)!.avgCost;
+    const costTotal = items.reduce((a, i) => a + Math.round(i.qty * unitCostOf(i.productId)), 0);
     let excess = t.change;
     const pays = input.payments
       .map((p) => ({ method: p.method || "cash", amount: Math.max(0, Math.round(p.amount || 0)) }))
@@ -303,14 +307,14 @@ export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInp
           price: Math.round(i.price),
           discount: Math.max(0, Math.round(i.discount ?? 0)),
           total: lineTotal(i),
-          unitCost: p.avgCost,
+          unitCost: unitCostOf(p.id),
         };
       }),
     );
     for (const i of items) {
       const p = byId.get(i.productId)!;
       if (p.isService) continue;
-      await changeStock(tx, actor, { productId: p.id, qty: -i.qty, kind: "sale", refId: sale.id, unitCost: p.avgCost, note });
+      await changeStock(tx, actor, { productId: p.id, qty: -i.qty, kind: "sale", refId: sale.id, unitCost: unitCostOf(p.id), note });
     }
     for (const p of pays) {
       if (p.amount > 0) await postCash(tx, actor, { date, method: p.method, direction: "in", amount: p.amount, kind: "sale", refId: sale.id, partyId, note });
@@ -337,6 +341,19 @@ export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInp
       .returning();
     return { sale: updated, change: t.change };
   });
+}
+
+// এডিটের আগের বিলের প্রতিটা মালের কেনা দাম (একই মাল কয়েক লাইনে থাকলে পরিমাণ ধরে গড়)
+export function oldUnitCosts(old: { productId: string | null; qty: number; unitCost: number }[]) {
+  const acc = new Map<string, { q: number; c: number }>();
+  for (const i of old) {
+    if (!i.productId) continue;
+    const a = acc.get(i.productId) ?? { q: 0, c: 0 };
+    a.q += i.qty;
+    a.c += i.qty * i.unitCost;
+    acc.set(i.productId, a);
+  }
+  return new Map([...acc].map(([id, a]) => [id, a.q > 0 ? Math.round(a.c / a.q) : 0]));
 }
 
 export async function getSale(shopId: string, id: string) {

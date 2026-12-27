@@ -2,7 +2,9 @@ import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSeeCost } from "@/lib/permissions";
+import { and, eq, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { canEditSale, getSale } from "@/server/sales";
 import { isUuid } from "@/server/ledger";
 import { methodLabel } from "@/lib/business-types";
@@ -17,7 +19,15 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
   const s = await getSale(ctx.shop.id, id);
   if (!s) notFound();
   const sale = s.sale;
-  const showCost = can(ctx.role, "viewCost");
+  const showCost = canSeeCost(ctx.role, ctx.shop.settings);
+  // বিলের লাভ: নতুন বিক্রির পাতা আর রিপোর্টের একই নিয়ম (সর্বমোট - ডেলিভারি - সেভ হওয়া কেনা দাম); মাল ফেরত হলে ফেরতের টাকা আর কেনা দাম বাদ
+  const profit = sale.total - sale.deliveryFee - sale.costTotal;
+  const [ret] = showCost && sale.returnedTotal > 0
+    ? await db
+        .select({ total: sql<number>`coalesce(sum(${schema.saleReturns.total}), 0)::float8`, cost: sql<number>`coalesce(sum(${schema.saleReturns.costTotal}), 0)::float8` })
+        .from(schema.saleReturns)
+        .where(and(eq(schema.saleReturns.shopId, ctx.shop.id), eq(schema.saleReturns.saleId, sale.id)))
+    : [];
   const canReturn = !sale.voidedAt && s.items.some((i) => i.qty > i.returnedQty);
 
   return (
@@ -82,7 +92,16 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           {sale.salesOrderId && <Row l={t("অর্ডার")}><Link href={`/orders/${sale.salesOrderId}`} className="text-brand-700 underline">{t("দেখুন")}</Link></Row>}
           {sale.due > 0 && <Row l={t("বাকি")}><span className="font-semibold text-amber-700">{tk(sale.due)}</span></Row>}
           {sale.returnedTotal > 0 && <Row l={t("ফেরত মাল")}>{tk(sale.returnedTotal)}</Row>}
-          {showCost && <Row l={t("লাভ (ছাড় বাদে)")}>{tk(sale.total - sale.deliveryFee - sale.costTotal)}</Row>}
+          {showCost && (
+            <Row l={t("মোট লাভ (গড় কেনা দামে)")}>
+              <span className={`money font-semibold ${profit < 0 ? "text-red-600" : "text-brand-700"}`}>{profit < 0 ? `-${tk(-profit)}` : tk(profit)}</span>
+            </Row>
+          )}
+          {showCost && ret && (
+            <Row l={t("ফেরতের পরে লাভ")}>
+              <span className="money font-semibold">{tk(profit - ret.total + ret.cost)}</span>
+            </Row>
+          )}
         </div>
         {sale.note && <p className="text-sm text-slate-600">{t("নোট:")} {sale.note}</p>}
       </PageBody>

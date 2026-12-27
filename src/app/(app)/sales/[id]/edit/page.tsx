@@ -1,3 +1,4 @@
+import { oldUnitCosts } from "@/server/sales";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
@@ -47,6 +48,8 @@ export default async function EditSalePage({ params }: { params: Promise<{ id: s
   const showCost = canSeeCost(ctx.role, ctx.shop.settings);
   const oldQty: Record<string, number> = {};
   for (const i of s.items) if (i.productId) oldQty[i.productId] = (oldQty[i.productId] ?? 0) + i.qty;
+  // এডিটে আগের মালের কেনা দাম আগের বিলের মতোই থাকে (সার্ভারের editSale-ও তাই করে), তাই লাভ একই দেখায়
+  const oldCost = Object.fromEntries(oldUnitCosts(s.items));
 
   const draft: Draft = {
     v: 1,
@@ -72,7 +75,7 @@ export default async function EditSalePage({ params }: { params: Promise<{ id: s
           wholesale: p.wholesalePrice ?? null,
           pd: p.discount ?? null,
           pdPct: p.discountPct,
-          ...(showCost ? { cost: p.avgCost } : {}),
+          ...(showCost ? { cost: oldCost[p.id] ?? p.avgCost } : {}),
         };
       }),
     party: s.party ? { id: s.party.id, name: s.party.name, phone: s.party.phone, balance: s.party.balance, type: s.party.type } : null,
@@ -84,6 +87,7 @@ export default async function EditSalePage({ params }: { params: Promise<{ id: s
     paidTouched: true,
     note: sale.note ?? "",
     editOldQty: oldQty,
+    ...(showCost ? { editOldCost: oldCost } : {}),
     updatedAt: Date.now(),
   };
 

@@ -133,6 +133,7 @@ async function Profit({ shopId, from, to }: { shopId: string; from: string; to: 
         {row(tr("বিক্রি ({0}টা)", toBn(p.count)), p.total)}
         {p.returns > 0 && row(tr("বাদ: বিক্রি ফেরত"), -p.returns)}
         {row(tr("নিট বিক্রি"), p.netSales, "font-semibold")}
+        {p.delivery > 0 && row(tr("বাদ: ডেলিভারি চার্জ (লাভে ধরা হয় না)"), -p.delivery)}
         {row(tr("বাদ: বিক্রি হওয়া মালের কেনা দাম"), -p.cogs)}
         {row(tr("মোট লাভ (গ্রস)"), p.gross, "font-semibold")}
         {p.expenseRows.map((e) => row(tr("বাদ: {0}", e.category ?? "অন্যান্য খরচ"), -e.total, "text-slate-600"))}

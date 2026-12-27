@@ -70,6 +70,7 @@ export type Draft = {
   dueDate?: string; // শুধু অর্ডারে: মাল দেওয়ার তারিখ
   validUntil?: string; // শুধু কোটেশনে
   editOldQty?: Record<string, number>; // এডিটে: আগের বিলে যে পরিমাণ ছিল, সেভে সেটা স্টকে ফেরে
+  editOldCost?: Record<string, number>; // এডিটে: আগের বিলের মালের কেনা দাম (লাভ আগের মতো থাকে)
   updatedAt: number;
 };
 
@@ -171,9 +172,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
           const p = cachedProduct(l.productId);
           // স্টক আর গড় কেনা দাম দুটোই এখনকার: খাতার ছবি, কোটেশন, অর্ডার বা পুরোনো ড্রাফট থেকে আসা
           // লাইনে কেনা দাম থাকে না, তখন "মোট লাভ" দেখাত না
-          if (p && (p.stock !== l.stock || p.purchasePrice !== l.cost)) {
+          const cost = p?.purchasePrice === undefined ? undefined : (x.editOldCost?.[l.productId] ?? p.purchasePrice);
+          if (p && (p.stock !== l.stock || cost !== l.cost)) {
             changed = true;
-            return { ...l, stock: p.stock, cost: p.purchasePrice };
+            return { ...l, stock: p.stock, cost };
           }
           return l;
         });
@@ -242,7 +244,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             discount: moneyInput(disc),
             retail: p.salePrice,
             wholesale: p.wholesalePrice ?? null,
-            cost: p.purchasePrice,
+            cost: p.purchasePrice === undefined ? undefined : (d.editOldCost?.[p.id] ?? p.purchasePrice),
             pd: p.discount ?? null,
             pdPct: !!p.discountPct,
           },
@@ -281,7 +283,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
               discount: moneyInput(disc),
               retail: p.salePrice,
               wholesale: p.wholesalePrice ?? null,
-              cost: p.purchasePrice,
+              cost: p.purchasePrice === undefined ? undefined : (d.editOldCost?.[p.id] ?? p.purchasePrice),
               pd: p.discount ?? null,
               pdPct: !!p.discountPct,
             }

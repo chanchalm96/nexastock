@@ -1,6 +1,28 @@
 package com.nexastock.app.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
+import com.nexastock.app.ui.theme.Brand
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +41,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,45 +68,95 @@ fun LoginScreen(repo: Repo) {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Spacer(Modifier.height(40.dp))
-        Image(painterResource(R.drawable.logo), contentDescription = "NexaStock", modifier = Modifier.size(88.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("NexaStock", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("দোকানের হিসাব আর স্টক", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(
-            value = phone, onValueChange = { phone = it.take(14) }, label = { Text("মোবাইল নম্বর") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = pw, onValueChange = { pw = it }, label = { Text("পাসওয়ার্ড") }, singleLine = true,
-            visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "লুকান" else "দেখান") } },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                busy = true; err = null
-                scope.launch { err = repo.login(phone.trim(), pw); busy = false }
-            },
-            enabled = !busy && phone.isNotBlank() && pw.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val base = (com.nexastock.app.data.Api.baseOverride ?: com.nexastock.app.BuildConfig.BASE_URL).trimEnd('/')
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bg = if (dark) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))
+    else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE9FBF3), Color(0xFFF7FDFA)))
+    fun go() {
+        err = null
+        if (phone.isBlank() || pw.isEmpty()) { err = "মোবাইল নম্বর আর পাসওয়ার্ড দিন"; return }
+        busy = true
+        scope.launch { err = repo.login(phone.trim(), pw); busy = false }
+    }
+    Box(Modifier.fillMaxSize().background(bg)) {
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("লগইন")
+            Spacer(Modifier.height(84.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(56.dp))
+                Spacer(Modifier.width(10.dp))
+                androidx.compose.material3.Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = if (dark) Color.White else Color(0xFF0F172A))) { append("Nexa") }
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = Brand)) { append("Stock") }
+                    },
+                    fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                )
+            }
+            Text("দোকানের হিসাব আর স্টক", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(32.dp))
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(22.dp)) {
+                    Text("লগইন", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(18.dp))
+                    Text("মোবাইল নম্বর", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = phone, onValueChange = { phone = it.take(14) }, singleLine = true,
+                        placeholder = { androidx.compose.material3.Text("01XXXXXXXXX") },
+                        shape = RoundedCornerShape(14.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth().testTag("phone"),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text("পাসওয়ার্ড", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = pw, onValueChange = { pw = it }, singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { go() }),
+                        trailingIcon = { IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = if (show) "লুকান" else "দেখান") } },
+                        modifier = Modifier.fillMaxWidth().testTag("password"),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "পাসওয়ার্ড ভুলে গেছেন?", color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.align(Alignment.End).clickable { runCatching { uri.openUri("$base/forgot") } },
+                    )
+                    err?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = { go() },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color(0xFF052E1F), disabledContainerColor = Brand.copy(alpha = 0.7f), disabledContentColor = Color(0xFF052E1F)),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF052E1F)) else Text("লগইন", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "একবার লগইন করলে আর বারবার লগইন লাগবে না, কোনো OTP লাগবে না। লগইনের পর নেট ছাড়াও বিক্রি করা যায়।",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        Text("নতুন দোকান? ", style = MaterialTheme.typography.bodyMedium)
+                        Text("ফ্রি অ্যাকাউন্ট খুলুন", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable { runCatching { uri.openUri("$base/signup") } })
+                    }
+                }
+            }
+            Spacer(Modifier.height(40.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "একবার লগইন করলেই হবে, বারবার লাগবে না। লগইনের সময় নেট লাগে, তারপর নেট ছাড়াও বিক্রি করা যায়। পাসওয়ার্ড ভুলে গেলে nexastock.com-এ রিকভারি কোড দিয়ে নতুন পাসওয়ার্ড দিন।",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(12.dp)) { PrefToggles(repo, tint = MaterialTheme.colorScheme.onSurface, border = MaterialTheme.colorScheme.outlineVariant) }
     }
 }

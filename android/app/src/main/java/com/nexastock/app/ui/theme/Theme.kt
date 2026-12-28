@@ -34,6 +34,7 @@ private val Dark = darkColorScheme(
 )
 
 @Composable
-fun NexaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun NexaTheme(mode: String = "light", content: @Composable () -> Unit) {
+    val dark = when (mode) { "dark" -> true; "system" -> isSystemInDarkTheme(); else -> false }
+    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
 }

@@ -25,6 +25,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.nexastock.app.data.Product
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
@@ -169,7 +179,8 @@ fun SaleScreen(
         }
         loaded = true
     }
-    fun set(nd: Draft) {
+    fun set(nd0: Draft) {
+        val nd = nd0.normalized()
         d = nd
         DraftStore.save(repo, draftKey, nd)
     }
@@ -275,11 +286,54 @@ fun SaleScreen(
         }
     }
 
+    // আইটেম লাইনের পাতা (HishabPati-র "নতুন আইটেম লাইন"-এর মতো): null = বন্ধ, "" = নতুন, নইলে লাইনের uid
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val ed = editing
+    if (ed != null) {
+        ItemLineScreen(
+            products = products,
+            initial = d.lines.firstOrNull { it.uid == ed },
+            draft = d,
+            seeCost = seeCost,
+            showStock = isSale,
+            otherQty = { pid -> d.lines.filter { it.productId == pid && it.uid != ed }.sumOf { it.q } },
+            allowBelow = me?.rules?.allowBelowCost == true || mode == SaleMode.Quote,
+            onCancel = { editing = null },
+            onNewProduct = if (me?.can("editProducts") == true) ({ nav.go("product-form/new") }) else null,
+            onOk = { l ->
+                set(if (ed.isEmpty()) d.copy(lines = d.lines + l) else d.copy(lines = d.lines.map { if (it.uid == ed) l else it }))
+                editing = null
+            },
+        )
+        return
+    }
+
+    val methods = me?.paymentMethods ?: emptyList()
+    val brand = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxSize().imePadding()) {
         TopAppBar(
-            title = { Text(title) },
+            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { if (draftKey != "draft:new") IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "পেছনে") } },
-            actions = { if (d.lines.isNotEmpty() && serverEditId == null) TextButton(onClick = { confirmClear = true }) { Text("সব মুছুন") } },
+            actions = {
+                if (isSale && d.salesOrderId == null && serverEditId == null && editKey == null) {
+                    // Cash / Credit, HishabPati-র মতো
+                    Row(Modifier.padding(end = 4.dp).border(1.dp, brand, RoundedCornerShape(50)).padding(2.dp)) {
+                        listOf(false to "Cash", true to "Credit").forEach { (cr, label) ->
+                            val on = d.credit == cr
+                            Text(
+                                label,
+                                color = if (on) MaterialTheme.colorScheme.onPrimary else brand,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.background(if (on) brand else Color.Transparent, RoundedCornerShape(50)).clickable {
+                                    if (cr) set(d.copy(credit = true, paidTouched = true, pays = listOf(d.pays.first().copy(amount = "0"))))
+                                    else set(d.copy(credit = false, paidTouched = false, pays = listOf(d.pays.first().copy(amount = ""))))
+                                }.padding(horizontal = 12.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+                if (d.lines.isNotEmpty() && serverEditId == null) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.Delete, contentDescription = "সব মুছুন") }
+            },
         )
         loadErr?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         if (!loaded) { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
@@ -304,79 +358,96 @@ fun SaleScreen(
                 }
             }
         }
-        // সার্চ সবসময় উপরে; লিখলে নিচে শুধু ফল দেখায়, বাছলে লাইনে যোগ হয়
-        OutlinedTextField(
-            value = q, onValueChange = { q = it }, singleLine = true,
-            placeholder = { Text("প্রোডাক্ট খুঁজে যোগ করুন") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Clear, contentDescription = "মুছুন") } },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-        if (q.isNotBlank()) {
-            LazyColumn(Modifier.weight(1f)) {
-                if (results.isEmpty()) item { Text("কিছু পাওয়া যায়নি", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-                items(results, key = { "r" + it.e.id }) { p ->
-                    ProductRow(p, seeCost) {
-                        set(d.add(p))
-                        q = ""
-                    }
-                    HorizontalDivider()
-                }
+        // ইনভয়েস নম্বর আর তারিখ
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val no = when {
+                serverEditId != null -> "আগেরটাই"
+                else -> "সেভের পর"
             }
-        } else LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text((if (mode == SaleMode.Sale) "ইনভয়েস নম্বর: " else "নম্বর: ") + no, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            Row(Modifier.clickable(enabled = canBackdate) { pickDate = true }, verticalAlignment = Alignment.CenterVertically) {
+                Text("তারিখ: " + Fmt.date(d.date ?: todayDhaka()), style = MaterialTheme.typography.bodySmall, color = if (canBackdate) brand else Color.Unspecified)
+                if (canBackdate) Icon(Icons.Filled.DateRange, null, Modifier.padding(start = 4.dp).size(16.dp), tint = brand)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Spacer(Modifier.height(2.dp)) }
             item {
-                Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium).clickable(enabled = d.salesOrderId == null) { pickParty = true }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("কাস্টমার", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(d.partyName ?: if (isSale) "নগদ বিক্রি" else "কাস্টমার বাছুন (ইচ্ছা হলে)", fontWeight = FontWeight.SemiBold)
-                        d.partyId?.let { id -> parties.firstOrNull { it.e.id == id }?.let { p -> if (p.balance != 0L) Text("আগের বাকি ${tk(p.balance)}", style = MaterialTheme.typography.bodySmall, color = Warn) } }
-                    }
-                    if (d.partyId != null && d.salesOrderId == null) TextButton(onClick = { set(d.copy(partyId = null, partyName = null)) }) { Text("সরান") } else if (d.salesOrderId == null) Text("বদলান", color = MaterialTheme.colorScheme.primary)
-                }
+                Text("মোট: ${tk(t.subtotal)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+                OutlinedTextField(
+                    value = d.partyName ?: if (isSale) "Cash Sale" else "",
+                    onValueChange = {}, readOnly = true, enabled = false,
+                    label = { Text("কাস্টমার যোগ করুন") },
+                    placeholder = { Text("কাস্টমার বাছুন (ইচ্ছা হলে)") },
+                    trailingIcon = {
+                        if (d.partyId != null && d.salesOrderId == null) IconButton(onClick = { set(d.copy(partyId = null, partyName = null)) }) { Icon(Icons.Filled.Clear, "সরান") }
+                        else Icon(Icons.Filled.Search, null)
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(disabledTextColor = MaterialTheme.colorScheme.onSurface, disabledBorderColor = MaterialTheme.colorScheme.outline, disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant, disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant, disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = d.salesOrderId == null) { pickParty = true },
+                )
+                d.partyId?.let { id -> parties.firstOrNull { it.e.id == id }?.let { p -> if (p.balance != 0L) Text("আগের বাকি ${tk(p.balance)}", style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 2.dp)) } }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !d.wholesale, onClick = { set(d.copy(wholesale = false)) }, label = { Text("খুচরা") })
-                    FilterChip(selected = d.wholesale, onClick = { set(d.copy(wholesale = true)) }, label = { Text("পাইকারি") })
-                    Spacer(Modifier.weight(1f))
-                    if (canBackdate) TextButton(onClick = { pickDate = true }) { Text(if (d.date == null || d.date == todayDhaka()) "আজ" else Fmt.date(d.date)) }
+                    FilterChip(selected = !d.wholesale, onClick = { set(d.copy(wholesale = false)) }, label = { Text("খুচরা দাম") })
+                    FilterChip(selected = d.wholesale, onClick = { set(d.copy(wholesale = true)) }, label = { Text("পাইকারি দাম") })
                 }
             }
-            if (d.lines.isEmpty()) item { Empty("উপরে প্রোডাক্টের নাম, কোড বা মডেল লিখে যোগ করুন") }
-            items(d.lines, key = { it.uid }) { l ->
-                LineCard(
-                    l = l,
+            itemsIndexed(d.lines, key = { _, l -> l.uid }) { i, l ->
+                LineRow(
+                    n = i + 1, l = l,
                     stock = byId[l.productId]?.let { if (it.e.isService || !isSale) null else it.stock },
-                    over = l.name in over,
-                    below = l.name in below,
-                    cost = if (seeCost) byId[l.productId]?.e?.purchasePrice else null,
-                    onChange = { nl -> set(d.copy(lines = d.lines.map { if (it.uid == l.uid) nl else it })) },
+                    over = l.name in over, below = l.name in below,
+                    onClick = { editing = l.uid },
                     onDelete = { set(d.copy(lines = d.lines.filter { it.uid != l.uid })) },
                 )
             }
-            if (d.lines.isNotEmpty()) item {
+            item {
+                Surface(
+                    color = brand.copy(alpha = 0.12f), shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().clickable { editing = "" },
+                ) {
+                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.AddCircleOutline, null, tint = brand)
+                        Text("  আইটেম যোগ করুন", color = brand, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            item {
+                // বিলের ছাড়: % আর ৳ পাশাপাশি
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ডিসকাউন্ট", modifier = Modifier.width(78.dp))
+                    UnitField("%", d.billPct.ifBlank { if (Fmt.parseMoney(d.billDisc) > 0 && t.subtotal > 0) "" else "" }, { v -> set(d.copy(billPct = v, billDisc = if (v.isBlank()) "" else d.billDisc)) }, Modifier.weight(1f), Warn)
+                    UnitField("৳", d.billDisc, { v -> set(d.copy(billDisc = v, billPct = "")) }, Modifier.weight(1f), brand)
+                }
+            }
+            item {
                 Section {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MoneyField("বিলে ছাড় ৳", d.billDisc, { set(d.copy(billDisc = it)) }, Modifier.weight(1f))
-                        MoneyField("ডেলিভারি ৳", d.delivery, { set(d.copy(delivery = it)) }, Modifier.weight(1f))
-                    }
-                    if (mode == SaleMode.Order) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("অগ্রিম (ইচ্ছা হলে)", style = MaterialTheme.typography.labelLarge)
-                        PayRow(me?.paymentMethods ?: emptyList(), d.pays.first(), d.pays.first().amount, { m -> set(d.copy(pays = listOf(d.pays.first().copy(method = m)))) }, { a -> set(d.copy(pays = listOf(d.pays.first().copy(amount = a)))) }, null)
-                        TextButton(onClick = { pickDue = true }) { Text("মাল দেওয়ার তারিখ: " + (d.dueDate?.let { Fmt.date(it) } ?: "ঠিক নেই")) }
-                    }
+                    SumRow("মোট মূল্য") { Text(tk(t.subtotal), style = MaterialTheme.typography.titleMedium) }
+                    SumRow("ডেলিভারি চার্জ") { MoneyField("৳", d.delivery, { set(d.copy(delivery = it)) }, Modifier.width(150.dp)) }
+                    if (Fmt.parseMoney(d.billDisc) > 0) SumRow("ডিসকাউন্ট") { Text("-" + tk(Fmt.parseMoney(d.billDisc))) }
+                    SumRow("সর্বমোট মূল্য", strong = true) { Text(tk(t.total), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     if (isSale) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("টাকা নেওয়া", style = MaterialTheme.typography.labelLarge)
-                        if (adv > 0) Text("অর্ডারের অগ্রিম থেকে কাটা: ${tk(adv)}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                        SumRow("পেলাম", strong = true) { Text(tk(t.paid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                        if (t.due > 0) SumRow("বাকি") { Text(tk(t.due), color = Danger, fontWeight = FontWeight.Bold) }
+                        if (t.change > 0) SumRow("ফেরত দিন") { Text(tk(t.change), color = Warn, fontWeight = FontWeight.Bold) }
+                    }
+                    profit?.let { SumRow("মোট লাভ (গড় কেনা দামে)") { Text(tk(it), color = if (it < 0) Danger else brand, fontWeight = FontWeight.SemiBold) } }
+                }
+            }
+            if (isSale || mode == SaleMode.Order) item {
+                Section {
+                    Text(if (isSale) "পেমেন্টের মাধ্যম" else "অগ্রিম (ইচ্ছা হলে)", fontWeight = FontWeight.SemiBold)
+                    if (adv > 0) Text("অর্ডারের অগ্রিম থেকে কাটা: ${tk(adv)}", color = brand, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    if (mode == SaleMode.Order) {
+                        PayRow(methods, d.pays.first(), d.pays.first().amount, { m -> set(d.copy(pays = listOf(d.pays.first().copy(method = m)))) }, { a -> set(d.copy(pays = listOf(d.pays.first().copy(amount = a)))) }, null)
+                        TextButton(onClick = { pickDue = true }) { Text("মাল দেওয়ার তারিখ: " + (d.dueDate?.let { Fmt.date(it) } ?: "ঠিক নেই")) }
+                    } else {
                         d.pays.forEachIndexed { i, pay ->
                             PayRow(
-                                methods = me?.paymentMethods ?: emptyList(),
-                                pay = pay,
+                                methods = methods, pay = pay,
                                 shown = if (i == 0 && !d.paidTouched) Fmt.moneyInput(t.total - adv) else pay.amount,
                                 onMethod = { m -> set(d.copy(pays = d.pays.mapIndexed { j, p -> if (j == i) p.copy(method = m) else p })) },
                                 onAmount = { a ->
@@ -385,31 +456,21 @@ fun SaleScreen(
                                 },
                                 onRemove = if (i > 0) ({ set(d.copy(pays = d.pays.filterIndexed { j, _ -> j != i })) }) else null,
                             )
+                            Spacer(Modifier.height(6.dp))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if ((me?.paymentMethods?.size ?: 1) > 1) TextButton(onClick = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (methods.size > 1) TextButton(onClick = {
                                 val base = if (!d.paidTouched) d.pays.mapIndexed { j, p -> if (j == 0) p.copy(amount = Fmt.moneyInput(t.total - adv)) else p } else d.pays
-                                set(d.copy(paidTouched = true, pays = base + DPay(method = me?.paymentMethods?.firstOrNull { it.id != "cash" }?.id ?: "cash")))
-                            }) { Text("+ মাধ্যম") }
+                                val used = base.map { it.method }.toSet()
+                                set(d.copy(paidTouched = true, pays = base + DPay(method = methods.firstOrNull { it.id !in used }?.id ?: "cash", amount = "")))
+                            }) { Icon(Icons.Filled.Add, null); Text(" আরেক মাধ্যম") }
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { set(d.copy(paidTouched = false, pays = listOf(d.pays.first().copy(amount = "")))) }) { Text("পুরো টাকা") }
-                            if (d.partyId != null) TextButton(onClick = { set(d.copy(paidTouched = true, pays = listOf(d.pays.first().copy(amount = "0")))) }) { Text("সব বাকি") }
+                            if (d.paidTouched && !d.credit) TextButton(onClick = { set(d.copy(paidTouched = false, pays = listOf(d.pays.first().copy(amount = "")))) }) { Text("পুরো টাকা") }
                         }
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    KV("মোট দাম", tk(t.subtotal))
-                    if (Fmt.parseMoney(d.billDisc) > 0) KV("বিলে ছাড়", "-" + tk(Fmt.parseMoney(d.billDisc)))
-                    if (Fmt.parseMoney(d.delivery) > 0) KV("ডেলিভারি", "+" + tk(Fmt.parseMoney(d.delivery)))
-                    KV("সর্বমোট", tk(t.total), strong = true)
-                    if (isSale) {
-                        KV("জমা", tk(t.paid))
-                        if (t.due > 0) KV("বাকি", tk(t.due), color = Danger, strong = true)
-                        if (t.change > 0) KV("ফেরত দিন", tk(t.change), color = Warn)
-                    }
-                    profit?.let { KV("মোট লাভ (গড় কেনা দামে)", tk(it), color = if (it < 0) Danger else MaterialTheme.colorScheme.primary) }
                 }
             }
-            if (d.lines.isNotEmpty()) item {
+            item {
                 OutlinedTextField(value = d.note, onValueChange = { set(d.copy(note = it.take(250))) }, label = { Text("নোট (ইচ্ছা হলে)") }, modifier = Modifier.fillMaxWidth())
                 if (d.partyId == null) OutlinedTextField(value = d.customerName, onValueChange = { set(d.copy(customerName = it.take(80))) }, label = { Text("কাস্টমারের নাম (রসিদে, ইচ্ছা হলে)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
@@ -421,14 +482,8 @@ fun SaleScreen(
         Surface(tonalElevation = 3.dp) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("সর্বমোট", style = MaterialTheme.typography.labelSmall)
-                        Text(tk(t.total), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    Button(onClick = { save() }, enabled = !saving && d.lines.isNotEmpty() && loadErr == null, modifier = Modifier.height(52.dp).width(160.dp)) {
-                        if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("সেভ করুন")
-                    }
+                Button(onClick = { save() }, enabled = !saving && d.lines.isNotEmpty() && loadErr == null, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("সেভ করুন · ${tk(t.total)}", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -444,27 +499,193 @@ fun SaleScreen(
 }
 
 @Composable
-private fun LineCard(l: DLine, stock: Double?, over: Boolean, below: Boolean, cost: Long?, onChange: (DLine) -> Unit, onDelete: () -> Unit) {
-    Section {
-        Row(verticalAlignment = Alignment.Top) {
+private fun LineRow(n: Int, l: DLine, stock: Double?, over: Boolean, below: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+    Section(Modifier.clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${bn(n)}.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
             Column(Modifier.weight(1f)) {
                 Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val info = buildList {
-                    stock?.let { add("স্টক ${qty(it)} ${l.unit}") }
-                    cost?.let { add("কেনা ${tk(it)}") }
-                }.joinToString(" · ")
-                if (info.isNotEmpty()) Text(info, style = MaterialTheme.typography.bodySmall, color = if (over) Danger else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (over) Text("স্টকের চেয়ে বেশি", style = MaterialTheme.typography.bodySmall, color = Danger)
+                Text(
+                    "${Fmt.qty(l.q)} ${l.unit} × ${tk(l.p)}" + (if (l.d > 0) " − ছাড় ${tk(l.d)}" else ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                stock?.let { Text("স্টক ${qty(it)}" + if (over) " (স্টকের চেয়ে বেশি)" else "", style = MaterialTheme.typography.bodySmall, color = if (over) Danger else MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (below) Text("দাম কেনা দামের চেয়ে কম", style = MaterialTheme.typography.bodySmall, color = Danger)
             }
+            Text(tk(l.total), fontWeight = FontWeight.Bold)
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "মুছুন") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            MoneyField("পরিমাণ", l.qty, { onChange(l.copy(qty = it).withAuto()) }, Modifier.weight(0.8f))
-            MoneyField("দাম ৳", l.price, { onChange(l.copy(price = it).withAuto()) }, Modifier.weight(1f), isError = below)
-            MoneyField("ছাড় ৳", l.disc, { onChange(l.copy(disc = it, discTouched = true)) }, Modifier.weight(0.9f))
+    }
+}
+
+// প্রোডাক্ট বাছার তালিকার সারি (HishabPati-র মতো): নাম, বিক্রয় মূল্য, গড় ক্রয় মূল্য, স্টক
+@Composable
+private fun PickRow(p: Product, seeCost: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val sub = listOfNotNull(p.e.code, p.e.info.takeIf { it.isNotBlank() }).joinToString(" · ")
+        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("বিক্রয় মূল্য", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tk(p.e.salePrice))
+            }
+            if (seeCost) Column(Modifier.weight(1f)) {
+                Text("গড় ক্রয় মূল্য", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(p.e.purchasePrice?.let { tk(it) } ?: "-")
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(if (p.e.isService) "সার্ভিস" else "স্টক", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!p.e.isService) Text(qty(p.stock), color = if (p.stock <= 0) Danger else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
         }
-        Text("মোট ${tk(l.total)}", modifier = Modifier.align(Alignment.End).padding(top = 4.dp), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SumRow(label: String, strong: Boolean = false, value: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontWeight = if (strong) FontWeight.Bold else null)
+        value()
+    }
+}
+
+// % বা ৳ চিহ্নসহ ছোট ঘর (HishabPati-র মতো পাশাপাশি)
+@Composable
+private fun UnitField(unit: String, value: String, onChange: (String) -> Unit, modifier: Modifier, tint: Color, label: String? = null) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it in "০১২৩৪৫৬৭৮৯" }) },
+        singleLine = true,
+        label = label?.let { { Text(it) } },
+        leadingIcon = if (unit == "৳") ({ Text("৳", color = tint, fontWeight = FontWeight.Bold) }) else null,
+        trailingIcon = if (unit == "%") ({ Text("%", color = tint, fontWeight = FontWeight.Bold) }) else null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
+        modifier = modifier,
+    )
+}
+
+// "নতুন আইটেম লাইন": পণ্য খোঁজা, পরিমাণ, দাম, % ও ৳ ছাড়, সাব টোটাল, বাতিল / ঠিক আছে
+@Composable
+fun ItemLineScreen(
+    products: List<Product>,
+    initial: DLine?,
+    draft: Draft,
+    seeCost: Boolean,
+    showStock: Boolean,
+    otherQty: (String) -> Double,
+    allowBelow: Boolean,
+    onCancel: () -> Unit,
+    onOk: (DLine) -> Unit,
+    onNewProduct: (() -> Unit)? = null,
+) {
+    var line by remember { mutableStateOf(initial) }
+    var q by remember { mutableStateOf(if (initial == null) "" else initial.name) }
+    var searching by remember { mutableStateOf(initial == null) }
+    var pct by remember {
+        mutableStateOf(initial?.let { l -> val gross = Math.round(l.q * l.p); if (l.d > 0 && gross > 0) Fmt.qty(Math.round(l.d * 10000.0 / gross) / 100.0, false) else "" } ?: "")
+    }
+    var err by remember { mutableStateOf<String?>(null) }
+    val byId = remember(products) { products.associateBy { it.e.id } }
+    val results = remember(q, products, searching) {
+        val base = products.filter { it.e.active }
+        if (q.isBlank() || (initial != null && q == initial.name)) base.take(100) else Search.search(base, q, 50)
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (initial == null) runCatching { focus.requestFocus() } }
+    androidx.activity.compose.BackHandler(onBack = onCancel)
+    fun withPct(l: DLine, p: String): DLine = if (p.isBlank()) l else l.copy(disc = Fmt.moneyInput(SaleMath.pctOf(Math.round(l.q * l.p), Fmt.parseQty(p))), discTouched = true)
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopAppBar(
+            title = { Text(if (initial == null) "নতুন আইটেম লাইন" else "আইটেম লাইন বদলান") },
+            navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "পেছনে") } },
+        )
+        OutlinedTextField(
+            value = q,
+            onValueChange = { q = it; searching = true },
+            singleLine = true,
+            label = { Text("পণ্য / সার্ভিসের নাম") },
+            placeholder = { Text("নাম, কোড বা মডেল লিখুন") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                Row {
+                    if (q.isNotEmpty()) IconButton(onClick = { q = ""; searching = true }) { Icon(Icons.Filled.Clear, "মুছুন") }
+                    if (onNewProduct != null) IconButton(onClick = onNewProduct) { Icon(Icons.Filled.Add, "নতুন প্রোডাক্ট", tint = MaterialTheme.colorScheme.primary) }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).focusRequester(focus),
+        )
+        val l = line
+        if (searching || l == null) {
+            LazyColumn(Modifier.weight(1f)) {
+                if (q.isNotBlank() && results.isEmpty()) item { Text("কিছু পাওয়া যায়নি", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                items(results, key = { "r" + it.e.id }) { p ->
+                    PickRow(p, seeCost) {
+                        // অন্য মাল বাছলে পরিমাণ থাকে, দাম আর ছাড় নতুনটা থেকে
+                        val base = draft.lineFor(p)
+                        val nl = if (l != null) base.copy(uid = l.uid, qty = l.qty).withAuto() else base
+                        line = nl; q = p.e.name; searching = false; pct = ""; err = null
+                    }
+                    HorizontalDivider()
+                }
+            }
+        } else {
+            val p = byId[l.productId]
+            val cost = if (seeCost) p?.e?.purchasePrice else null
+            val gross = Math.round(l.q * l.p)
+            val below = cost != null && !allowBelow && l.p < cost
+            val stock = if (showStock && p != null && !p.e.isService) p.stock - otherQty(l.productId) else null
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    val info = buildList {
+                        stock?.let { add("স্টক ${qty(it)} ${l.unit}") }
+                        cost?.let { add("গড় কেনা দাম ${tk(it)}") }
+                    }.joinToString(" · ")
+                    if (info.isNotEmpty()) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item { MoneyField("পরিমাণ", l.qty, { v -> line = withPct(l.copy(qty = v).withAuto(), pct) }, Modifier.fillMaxWidth(), isError = stock != null && l.q > stock) }
+                if (stock != null && l.q > stock) item { Text("স্টকের চেয়ে বেশি", color = Danger, style = MaterialTheme.typography.bodySmall) }
+                item { MoneyField("মূল্য ৳", l.price, { v -> line = withPct(l.copy(price = v).withAuto(), pct) }, Modifier.fillMaxWidth(), isError = below) }
+                if (below) item { Text("কেনা দামের চেয়ে কম। কম দিতে হলে নিচে ডিসকাউন্ট হিসেবে দিন।", color = Danger, style = MaterialTheme.typography.bodySmall) }
+                item { Text("ডিসকাউন্ট", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UnitField("%", pct, { v -> pct = v; line = if (v.isBlank()) l.copy(disc = "", discTouched = true) else withPct(l, v) }, Modifier.weight(1f), Warn)
+                        UnitField("৳", l.disc, { v -> pct = ""; line = l.copy(disc = v, discTouched = true) }, Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+                    }
+                }
+                item {
+                    Section {
+                        SumRow("সাব টোটাল") { Text("${Fmt.qty(l.q)} × ${tk(l.p)} = ${tk(gross)}") }
+                        val shownPct = if (gross > 0 && l.d > 0) Fmt.qty(Math.round(l.d * 10000.0 / gross) / 100.0) else bn(0)
+                        SumRow("ডিসকাউন্ট $shownPct %") { Text(tk(l.d)) }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        SumRow("মোট", strong = true) { Text(tk(l.total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    }
+                }
+                err?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+            }
+        }
+        Surface(tonalElevation = 3.dp) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(52.dp)) { Text("বাতিল") }
+                Button(
+                    onClick = {
+                        val x = line
+                        when {
+                            x == null -> err = "প্রোডাক্ট বাছুন"
+                            x.q <= 0 -> err = "পরিমাণ শূন্যের বেশি হতে হবে"
+                            x.d > Math.round(x.q * x.p) -> err = "ছাড় দামের চেয়ে বেশি হতে পারে না"
+                            else -> onOk(x)
+                        }
+                    },
+                    enabled = line != null && !searching,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                ) { Text("ঠিক আছে") }
+            }
+        }
     }
 }
 

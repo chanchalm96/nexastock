@@ -7,7 +7,10 @@ import kotlin.math.roundToLong
 object Fmt {
     private const val BN = "০১২৩৪৫৬৭৮৯"
 
-    fun bn(s: String): String = buildString(s.length) {
+    // অ্যাপের ভাষা ইংরেজি হলে false: তখন অঙ্ক আর মাসের নাম ইংরেজিতে
+    @Volatile var bangla: Boolean = true
+
+    fun bn(s: String): String = if (!bangla) s else buildString(s.length) {
         for (c in s) append(if (c in '0'..'9') BN[c - '0'] else c)
     }
 
@@ -38,7 +41,7 @@ object Fmt {
     }
 
     // 12550 -> "১২৫.৫০"; .০০ হলে বাদ; বাংলাদেশি ধাঁচে কমা ১২,৩৪,৫৬৭
-    fun money(poisha: Long, bangla: Boolean = true, sign: Boolean = false): String {
+    fun money(poisha: Long, bangla: Boolean = this.bangla, sign: Boolean = false): String {
         val neg = poisha < 0
         val a = abs(poisha)
         val taka = a / 100
@@ -60,7 +63,7 @@ object Fmt {
         return if (bangla) bn(out) else out
     }
 
-    fun tk(poisha: Long, bangla: Boolean = true): String = "৳" + money(poisha, bangla)
+    fun tk(poisha: Long, bangla: Boolean = this.bangla): String = "৳" + money(poisha, bangla)
 
     // ইনপুটের ঘরে দেখানোর জন্য: ইংরেজি অঙ্ক, কমা ছাড়া
     fun moneyInput(poisha: Long): String {
@@ -68,7 +71,7 @@ object Fmt {
         return if (poisha % 100 == 0L) (poisha / 100).toString() else (poisha / 100.0).toString()
     }
 
-    fun qty(q: Double, bangla: Boolean = true): String {
+    fun qty(q: Double, bangla: Boolean = this.bangla): String {
         val r = Math.round(q * 1000) / 1000.0
         val s = if (r == Math.floor(r) && !r.isInfinite()) r.toLong().toString() else r.toString()
         return if (bangla) bn(s) else s
@@ -76,12 +79,15 @@ object Fmt {
 
     private val MONTHS = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
 
+    private val MONTHS_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
     // "2026-12-22" -> "২২ ডিসেম্বর ২০২৬"
     fun date(iso: String?): String {
         if (iso.isNullOrBlank() || iso.length < 10) return ""
         val p = iso.substring(0, 10).split("-")
         val m = p[1].toIntOrNull() ?: return iso
-        return "${bn(p[2].toInt())} ${MONTHS.getOrElse(m - 1) { "" }} ${bn(p[0])}"
+        val months = if (bangla) MONTHS else MONTHS_EN
+        return "${bn(p[2].toInt())} ${months.getOrElse(m - 1) { "" }} ${bn(p[0])}"
     }
 
     // বাংলাদেশি মোবাইল নম্বর 01XXXXXXXXX

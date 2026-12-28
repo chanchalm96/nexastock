@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToLog
@@ -36,25 +37,36 @@ class TestApp : App() {
 class SmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
+    // HishabPati-র মতো: "আইটেম যোগ করুন" -> খুঁজে বাছা -> "ঠিক আছে"
+    private fun addItem(q: String, name: String) {
+        waitText("আইটেম যোগ করুন")
+        rule.onNodeWithText("আইটেম যোগ করুন", substring = true).performClick()
+        waitText("নতুন আইটেম লাইন")
+        rule.onNodeWithText("পণ্য / সার্ভিসের নাম").performTextInput(q)
+        waitText(name)
+        rule.onAllNodesWithText(name)[0].performClick()
+        waitText("সাব টোটাল")
+        rule.onNodeWithText("ঠিক আছে").performClick()
+        waitText(name)
+    }
+
     private fun waitText(t: String, ms: Long = 30000) = rule.waitUntil(ms) { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun loginSyncAndSell() {
         assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
         val repo = App.repo(rule.activity)
-        rule.onNodeWithText("মোবাইল নম্বর").performTextInput("01700000000")
-        rule.onNodeWithText("পাসওয়ার্ড").performTextInput("demo1234")
-        rule.onNodeWithText("লগইন").performClick()
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
         waitText("নতুন বিক্রি")
         rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } }
         val before = runBlocking { repo.products.first().first { it.e.code == "CP-R15" }.stock }
 
         rule.onAllNodesWithText("নতুন বিক্রি")[0].performClick()
-        rule.onNodeWithText("প্রোডাক্ট খুঁজে যোগ করুন").performTextInput("cp-r15")
-        waitText("ক্লাচ প্লেট সেট")
-        rule.onAllNodesWithText("ক্লাচ প্লেট সেট")[0].performClick()
-        rule.waitUntil(5000) { rule.onAllNodes(hasText("সেভ করুন")).fetchSemanticsNodes().isNotEmpty() }
+        addItem("cp-r15", "ক্লাচ প্লেট সেট")
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("সেভ করুন", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("মোট লাভ (গড় কেনা দামে)").assertExists()
-        rule.onNodeWithText("সেভ করুন").performClick()
+        rule.onNodeWithText("সেভ করুন", substring = true).performClick()
         waitText("সার্ভারে সেভ হয়েছে", 30000)
 
         val out = runBlocking { repo.outbox.first() }
@@ -63,8 +75,8 @@ class SmokeTest {
         rule.waitUntil(30000) { runBlocking { repo.products.first().first { it.e.code == "CP-R15" }.stock } == before - 1 }
 
         // বিক্রির তালিকায় সার্ভার থেকে আসে
-        waitText("বিক্রির তালিকা")
-        rule.onAllNodesWithText("বিক্রির তালিকা")[0].performClick()
+        waitText("সব বিক্রি")
+        rule.onAllNodesWithText("সব বিক্রি")[0].performClick()
         waitText("#")
         waitText("টা বিক্রি")
     }
@@ -73,19 +85,17 @@ class SmokeTest {
     @Test fun offlineSaleSyncsLater() {
         assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
         val repo = App.repo(rule.activity)
-        rule.onNodeWithText("মোবাইল নম্বর").performTextInput("01700000000")
-        rule.onNodeWithText("পাসওয়ার্ড").performTextInput("demo1234")
-        rule.onNodeWithText("লগইন").performClick()
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
         waitText("নতুন বিক্রি")
         rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
         val before = runBlocking { repo.products.first().first { it.e.code == "CP-R15" }.stock }
 
         com.nexastock.app.data.Api.baseOverride = "http://localhost:1" // নেট নেই
         rule.onAllNodesWithText("নতুন বিক্রি")[0].performClick()
-        rule.onNodeWithText("প্রোডাক্ট খুঁজে যোগ করুন").performTextInput("cp-r15")
-        waitText("ক্লাচ প্লেট সেট")
-        rule.onAllNodesWithText("ক্লাচ প্লেট সেট")[0].performClick()
-        rule.onNodeWithText("সেভ করুন").performClick()
+        addItem("cp-r15", "ক্লাচ প্লেট সেট")
+        rule.onNodeWithText("সেভ করুন", substring = true).performClick()
         waitText("ফোনে সেভ হয়েছে", 30000)
         rule.waitUntil(15000) { !repo.sync.value.running }
         assertEquals("pending", runBlocking { repo.outbox.first() }.first().state)
@@ -103,9 +113,9 @@ class SmokeTest {
     @Test fun allScreensOpen() {
         assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
         val repo = App.repo(rule.activity)
-        rule.onNodeWithText("মোবাইল নম্বর").performTextInput("01700000000")
-        rule.onNodeWithText("পাসওয়ার্ড").performTextInput("demo1234")
-        rule.onNodeWithText("লগইন").performClick()
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
         waitText("নতুন বিক্রি")
         rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
         val nav = MainActivity.lastNav!!
@@ -144,9 +154,9 @@ class SmokeTest {
     @Test fun writesReachServer() {
         assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
         val repo = App.repo(rule.activity)
-        rule.onNodeWithText("মোবাইল নম্বর").performTextInput("01700000000")
-        rule.onNodeWithText("পাসওয়ার্ড").performTextInput("demo1234")
-        rule.onNodeWithText("লগইন").performClick()
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
         waitText("নতুন বিক্রি")
         rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
         if (runBlocking { repo.parties.first().none { it.e.type == "supplier" } }) {
@@ -202,9 +212,9 @@ class SmokeTest {
     @Test fun productThenPurchaseByScreens() {
         assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
         val repo = App.repo(rule.activity)
-        rule.onNodeWithText("মোবাইল নম্বর").performTextInput("01700000000")
-        rule.onNodeWithText("পাসওয়ার্ড").performTextInput("demo1234")
-        rule.onNodeWithText("লগইন").performClick()
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
         waitText("নতুন বিক্রি")
         rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
         if (runBlocking { repo.parties.first().none { it.e.type == "supplier" } }) {
@@ -235,5 +245,44 @@ class SmokeTest {
         waitText("আগেরটা সেভ হয়েছে")
         rule.waitUntil(30000) { runBlocking { repo.outbox.first() }.any { it.kind == "purchase" && it.state == "done" } }
         rule.waitUntil(30000) { runBlocking { repo.products.first().first { it.e.name == name }.stock } == 1.0 }
+    }
+
+    // ইংরেজি বাছলে লেখা ইংরেজিতে; যেসব বাংলা থেকে যায় সেগুলো লগে দেখায়
+    @Test fun englishMode() {
+        assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
+        val repo = App.repo(rule.activity)
+        rule.runOnUiThread { repo.setLang("en") }
+        waitText("Mobile number")
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("Log in")[1].performClick()
+        waitText("New sale")
+        rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
+        val nav = MainActivity.lastNav!!
+        val left = sortedSetOf<String>()
+        fun scan(route: String, expect: String) {
+            rule.runOnUiThread { nav.navigate(route) }
+            waitText(expect, 30000)
+            rule.waitForIdle()
+            rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().forEach { root ->
+                fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+                    (n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null } ?: emptyList()).forEach { t: androidx.compose.ui.text.AnnotatedString -> if (Regex("[\u0980-\u09F2\u09F4-\u09FF]").containsMatchIn(t.text)) left.add("$route | ${t.text}") }
+                    n.children.forEach { walk(it) }
+                }
+                walk(root)
+            }
+        }
+        scan("home", "New sale")
+        scan("sale", "Add item")
+        scan("products", "Products")
+        scan("dues", "Due book")
+        scan("sales", "Sales list")
+        scan("purchase/new", "New purchase")
+        scan("reports", "Reports")
+        scan("pl", "Net profit")
+        scan("daybook", "Day Book")
+        scan("settings", "Settings")
+        left.forEach { println("BANGLA_LEFT $it") }
+        rule.runOnUiThread { repo.setLang("bn") }
     }
 }

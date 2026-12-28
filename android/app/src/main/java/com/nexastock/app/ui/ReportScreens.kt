@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -468,8 +467,24 @@ fun SettingsScreen(repo: Repo, nav: NavHostController) {
     val l = loadOp("shop") { repo.op("shop", buildJsonObject { }, ShopInfo.serializer()) }
     val members = if (me?.can("users") == true) loadOp("members") { repo.op("members", buildJsonObject { }, ListSerializer(Member.serializer())) } else null
     var msg by remember { mutableStateOf<String?>(null) }
+    val lang by repo.lang.collectAsState()
+    val theme by repo.theme.collectAsState()
     Column(Modifier.fillMaxSize().imePadding()) {
         Top("সেটিংস", nav)
+        // এটা ফোনেই থাকে, নেট লাগে না
+        Section(Modifier.padding(horizontal = 12.dp)) {
+            Text("অ্যাপের ভাষা ও চেহারা", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(lang == "bn", { repo.setLang("bn") }, { androidx.compose.material3.Text("বাংলা") })
+                FilterChip(lang == "en", { repo.setLang("en") }, { androidx.compose.material3.Text("English") })
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(theme == "light", { repo.setTheme("light") }, { Text("আলো") })
+                FilterChip(theme == "dark", { repo.setTheme("dark") }, { Text("অন্ধকার") })
+                FilterChip(theme == "system", { repo.setTheme("system") }, { Text("ফোনের মতো") })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         LoadBox(l) { s ->
             fun b(k: String, def: Boolean) = s.settings[k]?.jsonPrimitive?.booleanOrNull ?: def
             fun str(k: String) = s.settings[k]?.jsonPrimitive?.contentOrNull ?: ""
@@ -580,7 +595,7 @@ fun PrintScreen(repo: Repo, nav: NavHostController, kind: String, id: String) {
                     val cm = CookieManager.getInstance()
                     cm.setAcceptCookie(true)
                     repo.token?.let { cm.setCookie(base, "nx_session=$it; path=/") }
-                    cm.setCookie(base, "nx_lang=bn; path=/")
+                    cm.setCookie(base, "nx_lang=${if (I18n.en) "en" else "bn"}; path=/")
                     cm.setCookie(base, "nx_theme=light; path=/")
                     web = this
                 }

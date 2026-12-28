@@ -46,7 +46,6 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,7 +78,7 @@ private val tabs = listOf(
     Tab("home", "হোম", Icons.Outlined.Home),
     Tab("products", "প্রোডাক্ট", Icons.Outlined.Inventory2),
     Tab("sale", "বিক্রি", Icons.Filled.Add),
-    Tab("sales", "বিক্রির তালিকা", Icons.AutoMirrored.Outlined.ListAlt),
+    Tab("sales", "সব বিক্রি", Icons.AutoMirrored.Outlined.ListAlt),
     Tab("dues", "বাকি", Icons.Outlined.Book),
 )
 
@@ -150,8 +149,12 @@ fun NexaApp(repo: Repo) {
                     Column(
                         Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Brand, BrandDark))).padding(20.dp),
                     ) {
-                        Box(Modifier.size(56.dp).background(Color.White.copy(alpha = 0.25f), CircleShape), contentAlignment = Alignment.Center) {
-                            Text((m?.shop?.name ?: "N").take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(56.dp).background(Color.White.copy(alpha = 0.25f), CircleShape), contentAlignment = Alignment.Center) {
+                                Text((m?.shop?.name ?: "N").take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            PrefToggles(repo, tint = Color.White, border = Color.White.copy(alpha = 0.6f))
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(m?.shop?.name ?: "NexaStock", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -201,13 +204,13 @@ fun NexaApp(repo: Repo) {
                                                 Icon(Icons.Filled.Add, contentDescription = t.label, tint = Color.White)
                                             }
                                         },
-                                        label = { Text(t.label, maxLines = 1) },
+                                        label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall, softWrap = false) },
                                     )
                                 } else NavigationBarItem(
                                     selected = current == t.route,
                                     onClick = { nav.tab(t.route) },
                                     icon = { Icon(t.icon, contentDescription = t.label) },
-                                    label = { Text(t.label, maxLines = 1) },
+                                    label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall, softWrap = false) },
                                 )
                             }
                         }

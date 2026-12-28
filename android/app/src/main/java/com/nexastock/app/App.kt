@@ -13,6 +13,7 @@ open class App : Application() {
     override fun onCreate() {
         super.onCreate()
         repo = Repo(this)
+        com.nexastock.app.ui.I18n.init(this, repo.lang.value)
         repo.schedulePeriodic(this)
         // অ্যাপ সামনে এলেই সিঙ্ক
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

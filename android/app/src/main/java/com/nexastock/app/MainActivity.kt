@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.nexastock.app.ui.NexaApp
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import com.nexastock.app.ui.theme.NexaTheme
 
 class MainActivity : ComponentActivity() {
@@ -16,6 +19,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = App.repo(this)
-        setContent { NexaTheme { NexaApp(repo) } }
+        setContent {
+            val theme by repo.theme.collectAsState()
+            val lang by repo.lang.collectAsState()
+            NexaTheme(theme) { key(lang) { NexaApp(repo) } }
+        }
     }
 }

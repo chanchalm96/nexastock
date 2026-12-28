@@ -3,6 +3,13 @@
 package com.nexastock.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
@@ -162,4 +168,22 @@ fun DatePick(initial: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
 
 fun methodLabel(id: String) = when (id) {
     "cash" -> "ক্যাশ"; "bkash" -> "বিকাশ"; "nagad" -> "নগদ"; "rocket" -> "রকেট"; "card" -> "কার্ড"; "bank" -> "ব্যাংক"; "advance" -> "অগ্রিম"; else -> id
+}
+
+// ভাষা (বাংলা/English) আর আলো/অন্ধকার বদলের ছোট বোতাম, ওয়েবের মতো: লগইন পাতা আর মেনুর মাথায়
+@Composable
+fun PrefToggles(repo: com.nexastock.app.data.Repo, tint: Color = MaterialTheme.colorScheme.onSurface, border: Color = MaterialTheme.colorScheme.outlineVariant) {
+    val lang by repo.lang.collectAsState()
+    val theme by repo.theme.collectAsState()
+    val darkNow = when (theme) { "dark" -> true; "system" -> androidx.compose.foundation.isSystemInDarkTheme(); else -> false }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(40.dp).border(1.dp, border, RoundedCornerShape(12.dp)).clickable { repo.setLang(if (lang == "en") "bn" else "en") },
+            contentAlignment = Alignment.Center,
+        ) { androidx.compose.material3.Text(if (lang == "en") "বাং" else "EN", color = tint, fontWeight = FontWeight.Bold) }
+        Box(
+            Modifier.size(40.dp).border(1.dp, border, RoundedCornerShape(12.dp)).clickable { repo.setTheme(if (darkNow) "light" else "dark") },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (darkNow) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, contentDescription = if (darkNow) "আলো" else "অন্ধকার", tint = tint) }
+    }
 }

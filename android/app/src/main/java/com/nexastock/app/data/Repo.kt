@@ -69,6 +69,22 @@ fun todayDhaka(): String = LocalDate.now(ZoneId.of("Asia/Dhaka")).toString()
 
 class Repo(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("nexastock", Context.MODE_PRIVATE)
+
+    // অ্যাপের ভাষা ("bn"/"en") আর চেহারা ("light"/"dark"/"system"), ফোনেই থাকে
+    private val _lang = MutableStateFlow(prefs.getString("lang", "bn") ?: "bn")
+    val lang: StateFlow<String> = _lang
+    private val _theme = MutableStateFlow(prefs.getString("theme", "light") ?: "light")
+    val theme: StateFlow<String> = _theme
+    fun setLang(l: String) {
+        prefs.edit().putString("lang", l).apply()
+        com.nexastock.app.ui.I18n.setLang(l)
+        _lang.value = l
+        if (token != null) syncNow() // সার্ভারের লেখা (ক্যাটাগরি ইত্যাদি) নতুন ভাষায়
+    }
+    fun setTheme(t: String) {
+        prefs.edit().putString("theme", t).apply()
+        _theme.value = t
+    }
     val db: AppDb = Room.databaseBuilder(ctx, AppDb::class.java, "nexastock.db").fallbackToDestructiveMigration().build()
     val api = Api { prefs.getString("token", null) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

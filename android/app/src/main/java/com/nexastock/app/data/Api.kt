@@ -40,7 +40,8 @@ class Api(private val token: () -> String?) {
     private fun req(path: String): Request.Builder {
         val b = Request.Builder().url(base + path).header("Accept", "application/json").header("User-Agent", "NexaStockAndroid/" + BuildConfig.VERSION_NAME)
         val t = token()
-        b.header("Cookie", if (t != null) "nx_session=$t; nx_lang=bn" else "nx_lang=bn")
+        val lang = if (com.nexastock.app.ui.I18n.en) "en" else "bn"
+        b.header("Cookie", if (t != null) "nx_session=$t; nx_lang=$lang" else "nx_lang=$lang")
         return b
     }
 

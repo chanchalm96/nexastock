@@ -52,7 +52,17 @@ data class Draft(
     val salesOrderId: String? = null, // সেলস অর্ডার থেকে এলে
     val advanceAvail: Long = 0, // অর্ডারের না-কাটা অগ্রিম
     val dueDate: String? = null, // অর্ডারে মাল দেওয়ার তারিখ
+    val billPct: String = "", // বিলের ছাড় শতাংশে লিখলে (তখন টাকাটা মোট থেকে হিসাব হয়)
+    val credit: Boolean = false, // উপরের Cash/Credit: Credit মানে জমা ০ থেকে শুরু
 ) {
+    // শতাংশে ছাড় লেখা থাকলে মোট বদলালে টাকাটা আবার হিসাব
+    fun normalized(): Draft {
+        if (billPct.isBlank()) return this
+        val amt = SaleMath.pctOf(subtotal, Fmt.parseQty(billPct))
+        val s = Fmt.moneyInput(amt)
+        return if (s == billDisc) this else copy(billDisc = s)
+    }
+
     // অর্ডারের অগ্রিম থেকে এই বিলে কতটা কাটা হবে
     fun advanceUse(total: Long) = if (salesOrderId != null) minOf(advanceAvail, total) else 0L
     val subtotal get() = lines.sumOf { it.total }
@@ -72,12 +82,13 @@ data class Draft(
         return pays.map { Fmt.parseMoney(it.amount) }
     }
 
-    fun add(p: Product): Draft {
+    fun lineFor(p: Product): DLine {
         val price = if (wholesale) (p.e.wholesalePrice ?: p.e.salePrice) else p.e.salePrice
-        // একই মাল আবার বাছলে আলাদা লাইন (ওয়েবের মতো)
-        val l = DLine(productId = p.e.id, name = p.e.name, unit = p.e.unit, price = Fmt.moneyInput(price), pd = p.e.discount, pdPct = p.e.discountPct).withAuto()
-        return copy(lines = lines + l)
+        return DLine(productId = p.e.id, name = p.e.name, unit = p.e.unit, price = Fmt.moneyInput(price), pd = p.e.discount, pdPct = p.e.discountPct).withAuto()
     }
+
+    // একই মাল আবার বাছলে আলাদা লাইন (ওয়েবের মতো)
+    fun add(p: Product): Draft = copy(lines = lines + lineFor(p))
 
     companion object {
         fun fromReq(r: SaleReq, partyName: String?, names: Map<String, Pair<String, String>>): Draft = Draft(

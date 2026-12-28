@@ -26,6 +26,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.filled.Print
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -162,14 +165,19 @@ fun OutScreen(repo: Repo, nav: NavHostController, key: String) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(when (o?.kind) { "collect" -> "আদায়"; "expense" -> "খরচ"; else -> "বিক্রি" }) },
+            title = { Text(Repo.KIND_LABEL[o?.kind] ?: "বিক্রি") },
             navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.ArrowBack, contentDescription = "পেছনে") } },
         )
         if (o == null) { Empty("পাওয়া যায়নি (সিঙ্ক হয়ে ৭ দিন পেরোলে এখান থেকে সরে যায়)"); return@Column }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Section {
                 when (o.state) {
-                    "done" -> Text(if (o.kind == "sale") "বিক্রি #${bn(o.number ?: 0)} সার্ভারে সেভ হয়েছে" else "সার্ভারে সেভ হয়েছে", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    "done" -> {
+                        Text((Repo.KIND_LABEL[o.kind] ?: "") + (o.number?.let { " #${bn(it)}" } ?: "") + " সার্ভারে সেভ হয়েছে", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        val sid = o.serverId
+                        val route = when (o.kind) { "sale" -> "sale/$sid"; "purchase" -> "purchase/$sid"; "quote" -> "doc/quote/$sid"; "order" -> "doc/${if (o.payload.contains("\"kind\":\"purchase\"")) "purchase" else "sale"}/$sid"; else -> null }
+                        if (sid != null && route != null) TextButton(onClick = { nav.go(route) }) { Text("বিস্তারিত দেখুন") }
+                    }
                     "failed" -> {
                         Text("সার্ভার নেয়নি", color = Danger, fontWeight = FontWeight.Bold)
                         Text(o.error ?: "")
@@ -214,7 +222,8 @@ fun SaleDetailScreen(repo: Repo, nav: NavHostController, id: String) {
     var s by remember { mutableStateOf<SaleDetail?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     val me by repo.me.collectAsState()
-    LaunchedEffect(id) {
+    var reloadTick by remember { mutableStateOf(0) }
+    LaunchedEffect(id, reloadTick) {
         when (val r = repo.saleDetail(id)) {
             is Out.Ok -> s = r.data
             is Out.Offline -> err = "নেট নেই। বিস্তারিত দেখতে নেট লাগে।"
@@ -226,6 +235,7 @@ fun SaleDetailScreen(repo: Repo, nav: NavHostController, id: String) {
         TopAppBar(
             title = { Text(s?.let { "বিক্রি #${bn(it.invoiceNo)}" } ?: "বিক্রি") },
             navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.ArrowBack, contentDescription = "পেছনে") } },
+            actions = { if (s != null) IconButton(onClick = { nav.go("print/sales/$id") }) { Icon(Icons.Filled.Print, "প্রিন্ট") } },
         )
         err?.let { Empty(it) }
         val x = s ?: return@Column
@@ -263,8 +273,38 @@ fun SaleDetailScreen(repo: Repo, nav: NavHostController, id: String) {
                     x.profit?.let { KV("বিলের লাভ", tk(it), color = if (it < 0) Danger else MaterialTheme.colorScheme.primary) }
                     x.note?.let { Text("নোট: $it", style = MaterialTheme.typography.bodySmall) }
                 }
-                Text("এডিট, ফেরত আর প্রিন্ট আপাতত nexastock.com-এ।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
             }
+            if (!x.voided) item { SaleActions(repo, nav, id) { s = null; reloadTick++ } }
+            item { androidx.compose.foundation.layout.Spacer(Modifier.padding(16.dp)) }
         }
     }
+}
+
+// বিক্রির পাতার বোতাম: প্রিন্ট, মাল ফেরত, এডিট (মালিক), বাতিল (মালিক)
+@Composable
+fun SaleActions(repo: Repo, nav: NavHostController, id: String, onChanged: () -> Unit) {
+    val me by repo.me.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ed = loadOp(id) { repo.op("saleEditable", kotlinx.serialization.json.buildJsonObject { put("id", id) }, com.nexastock.app.data.SaleEditable.serializer()) }
+    var ask by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val e = ed.data
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = { nav.go("print/sales/$id") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Print, null); Text(" প্রিন্ট") }
+            if (me?.can("sell") == true && e != null && e.items.any { it.qty - it.returnedQty > 0 }) androidx.compose.material3.OutlinedButton(onClick = { nav.go("return/$id") }, modifier = Modifier.weight(1f)) { Text("মাল ফেরত") }
+        }
+        if (e != null && (e.canEdit || e.canVoid)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (e.canEdit) androidx.compose.material3.OutlinedButton(onClick = { nav.go("sale-mod/$id") }, modifier = Modifier.weight(1f)) { Text("এডিট") }
+            if (e.canVoid) androidx.compose.material3.OutlinedButton(onClick = { ask = true }, modifier = Modifier.weight(1f)) { Text("বিক্রি বাতিল", color = Danger) }
+        }
+        msg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+    if (ask) Confirm("বিক্রি বাতিল করবেন?", "স্টক, টাকা আর বাকি উল্টো এন্ট্রি দিয়ে আগের মতো হবে। এটা ফেরানো যায় না।", "বাতিল করুন", onDismiss = { ask = false }, onYes = {
+        ask = false
+        scope.launch {
+            val r = repo.op("saleVoid", kotlinx.serialization.json.buildJsonObject { put("id", id) }, kotlinx.serialization.json.JsonElement.serializer())
+            if (r is Out.Ok) { repo.syncNow(); onChanged() } else msg = errText(r)
+        }
+    })
 }

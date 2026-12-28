@@ -48,14 +48,26 @@ data class Draft(
     val pays: List<DPay> = listOf(DPay()),
     val paidTouched: Boolean = false,
     val note: String = "",
+    val quotationId: String? = null, // কোটেশন থেকে এলে
+    val salesOrderId: String? = null, // সেলস অর্ডার থেকে এলে
+    val advanceAvail: Long = 0, // অর্ডারের না-কাটা অগ্রিম
+    val dueDate: String? = null, // অর্ডারে মাল দেওয়ার তারিখ
 ) {
+    // অর্ডারের অগ্রিম থেকে এই বিলে কতটা কাটা হবে
+    fun advanceUse(total: Long) = if (salesOrderId != null) minOf(advanceAvail, total) else 0L
     val subtotal get() = lines.sumOf { it.total }
     fun totals() = SaleMath.compute(lines.map { LineIn(it.q, it.p, it.d) }, Fmt.parseMoney(billDisc), Fmt.parseMoney(delivery), payAmounts())
     fun payAmounts(): List<Long> {
         if (!paidTouched) {
             // জমার ঘরে হাত না দিলে পুরো টাকা নগদে ধরা হয়
             val t = SaleMath.compute(lines.map { LineIn(it.q, it.p, it.d) }, Fmt.parseMoney(billDisc), Fmt.parseMoney(delivery), emptyList()).total
-            return listOf(t) + pays.drop(1).map { Fmt.parseMoney(it.amount) }
+            val adv = advanceUse(t)
+            return listOf(t - adv) + pays.drop(1).map { Fmt.parseMoney(it.amount) } + (if (adv > 0) listOf(adv) else emptyList())
+        }
+        if (salesOrderId != null) {
+            val t = SaleMath.compute(lines.map { LineIn(it.q, it.p, it.d) }, Fmt.parseMoney(billDisc), Fmt.parseMoney(delivery), emptyList()).total
+            val adv = advanceUse(t)
+            return pays.map { Fmt.parseMoney(it.amount) } + (if (adv > 0) listOf(adv) else emptyList())
         }
         return pays.map { Fmt.parseMoney(it.amount) }
     }
@@ -88,7 +100,6 @@ data class Draft(
 }
 
 object DraftStore {
-    private fun key(edit: String?) = if (edit == null) "draft:new" else "draft:edit:$edit"
-    fun load(repo: Repo, edit: String?): Draft? = repo.loadText(key(edit))?.let { runCatching { json.decodeFromString(Draft.serializer(), it) }.getOrNull() }
-    fun save(repo: Repo, edit: String?, d: Draft?) = repo.saveText(key(edit), d?.let { json.encodeToString(Draft.serializer(), it) })
+    fun load(repo: Repo, key: String): Draft? = repo.loadText(key)?.let { runCatching { json.decodeFromString(Draft.serializer(), it) }.getOrNull() }
+    fun save(repo: Repo, key: String, d: Draft?) = repo.saveText(key, d?.let { json.encodeToString(Draft.serializer(), it) })
 }

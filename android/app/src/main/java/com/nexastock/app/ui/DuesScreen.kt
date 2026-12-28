@@ -16,6 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -60,20 +63,25 @@ import kotlinx.coroutines.launch
 
 // বাকির খাতা: কাস্টমারের কাছে পাওনা (আর অনুমতি থাকলে সাপ্লায়ারকে দেনা)
 @Composable
-fun DuesScreen(repo: Repo, nav: NavHostController) {
+fun DuesScreen(repo: Repo, nav: NavHostController, allParties: Boolean = false) {
     val me by repo.me.collectAsState()
     val all by repo.parties.collectAsState(initial = emptyList())
     var q by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("customer") }
-    var onlyDue by rememberSaveable { mutableStateOf(true) }
+    var onlyDue by rememberSaveable { mutableStateOf(!allParties) }
     val list = remember(all, type, onlyDue, q) {
         val base = all.filter { it.e.type == type && (!onlyDue || it.balance != 0L) }
         if (q.isBlank()) base.sortedByDescending { kotlin.math.abs(it.balance) } else Search.search(base, q, 300)
     }
     val receivable = all.filter { it.e.type == "customer" && it.balance > 0 }.sumOf { it.balance }
     val payable = all.filter { it.e.type == "supplier" && it.balance < 0 }.sumOf { -it.balance }
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("বাকির খাতা") })
+    val openDrawer = LocalOpenDrawer.current
+    val canAdd = me?.can(if (type == "supplier") "purchase" else "editParties") == true
+    androidx.compose.material3.Scaffold(
+        topBar = { TopAppBar(title = { Text(if (allParties) "কাস্টমার ও সাপ্লায়ার" else "বাকির খাতা") }, navigationIcon = { IconButton(onClick = openDrawer) { Icon(Icons.Filled.Menu, "মেনু") } }) },
+        floatingActionButton = { if (canAdd) androidx.compose.material3.ExtendedFloatingActionButton(onClick = { nav.go("party-form/$type/new") }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(if (type == "supplier") "নতুন সাপ্লায়ার" else "নতুন কাস্টমার") }) },
+    ) { pad ->
+    Column(Modifier.fillMaxSize().padding(pad)) {
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Stat("মোট পাওনা", tk(receivable), Modifier.weight(1f), color = Warn)
             if (me?.can("purchase") == true) Stat("মোট দেনা", tk(payable), Modifier.weight(1f))
@@ -101,7 +109,9 @@ fun DuesScreen(repo: Repo, nav: NavHostController) {
                 }
                 HorizontalDivider()
             }
+            item { androidx.compose.foundation.layout.Spacer(Modifier.padding(40.dp)) }
         }
+    }
     }
 }
 
@@ -151,6 +161,7 @@ fun PartyScreen(repo: Repo, nav: NavHostController, id: String) {
         TopAppBar(
             title = { Text(p?.name ?: ledger?.party?.name ?: "") },
             navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.ArrowBack, contentDescription = "পেছনে") } },
+            actions = { if (p != null && me?.can("editParties") == true) IconButton(onClick = { nav.go("party-form/${p.e.type}/${p.e.id}") }) { Icon(Icons.Filled.Edit, "বদলান") } },
         )
         if (p == null) { Empty("পাওয়া যায়নি"); return@Column }
         LazyColumn(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

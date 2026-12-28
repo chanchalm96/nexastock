@@ -27,7 +27,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.nullable
-import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -80,34 +87,34 @@ class Repo(private val ctx: Context) {
 
     val outbox = db.outbox().observe()
 
-    // সিঙ্ক না হওয়া বিক্রিতে কোন মাল কতটা গেছে
+    // সিঙ্ক না হওয়া কাজে কোন মালের স্টক কতটা বদলাবে (বিক্রি -, কেনা +, বিক্রি ফেরত +, কেনা ফেরত -)
     private val pendingQty: Flow<Map<String, Double>> = outbox.map { list ->
         val m = HashMap<String, Double>()
         for (o in list) {
-            if (o.kind != "sale" || o.state == "done") continue
-            val r = runCatching { json.decodeFromString(SaleReq.serializer(), o.payload) }.getOrNull() ?: continue
-            for (i in r.items) m[i.productId] = (m[i.productId] ?: 0.0) + i.qty
+            if (o.state == "done") continue
+            val sign = stockSign(o.kind)
+            if (sign == 0.0) continue
+            val obj = runCatching { json.parseToJsonElement(o.payload).jsonObject }.getOrNull() ?: continue
+            for (it in obj["items"]?.jsonArray ?: continue) {
+                val i = it.jsonObject
+                val pid = i["productId"]?.jsonPrimitive?.contentOrNull ?: continue
+                val q = i["qty"]?.jsonPrimitive?.doubleOrNull ?: continue
+                m[pid] = (m[pid] ?: 0.0) - sign * q
+            }
         }
         m
     }
 
     val products: Flow<List<Product>> = db.products().observe().combine(pendingQty) { list, pend ->
-        list.map { Product(it, it.stock - (pend[it.id] ?: 0.0)) }
+        list.map { Product(it, it.stock - (pend[it.id] ?: 0.0)) } // pend-এ মাইনাস মানে স্টক বাড়বে
     }
 
-    // ব্যালান্সে সিঙ্ক না হওয়া বাকি বিক্রি যোগ আর আদায় বাদ
+    // সিঙ্ক না হওয়া কাজে পার্টির ব্যালান্স কতটা বদলাবে (OutE.due-তে রাখা থাকে)
     private val pendingBal: Flow<Map<String, Long>> = outbox.map { list ->
         val m = HashMap<String, Long>()
         for (o in list) {
             if (o.state == "done" || o.partyId == null) continue
-            when (o.kind) {
-                "sale" -> m[o.partyId] = (m[o.partyId] ?: 0) + o.due
-                "collect" -> {
-                    val r = runCatching { json.decodeFromString(CollectReq.serializer(), o.payload) }.getOrNull() ?: continue
-                    val eff = r.amount + r.discount
-                    m[o.partyId] = (m[o.partyId] ?: 0) + (if (o.due < 0) eff else -eff)
-                }
-            }
+            m[o.partyId] = (m[o.partyId] ?: 0) + o.due
         }
         m
     }
@@ -218,29 +225,15 @@ class Repo(private val ctx: Context) {
 
     private suspend fun push(): Boolean {
         for (o in db.outbox().pending()) {
-            val r: Out<Pair<String, Int>> = when (o.kind) {
-                "sale" -> when (val x = api.post("/api/app/sales", SaleReq.serializer(), json.decodeFromString(SaleReq.serializer(), o.payload), SaleResp.serializer())) {
-                    is Out.Ok -> Out.Ok(x.data.id to x.data.invoiceNo)
-                    is Out.Fail -> x
-                    is Out.Offline -> x
-                    Out.NeedLogin -> Out.NeedLogin
+            val path = KIND_PATH[o.kind]
+            if (path == null) { db.outbox().upsert(o.copy(state = "failed", error = "অজানা কাজ")); continue }
+            when (val r = api.postJson(path, o.payload, JsonObject.serializer())) {
+                is Out.Ok -> {
+                    val d = r.data
+                    val sid = d["id"]?.jsonPrimitive?.contentOrNull
+                    val no = listOf("invoiceNo", "billNo", "returnNo", "receiptNo").firstNotNullOfOrNull { d[it]?.jsonPrimitive?.intOrNull }
+                    db.outbox().upsert(o.copy(state = "done", error = null, serverId = sid, number = no, tries = o.tries + 1))
                 }
-                "collect" -> when (val x = api.post("/api/app/collect", CollectReq.serializer(), json.decodeFromString(CollectReq.serializer(), o.payload), CollectResp.serializer())) {
-                    is Out.Ok -> Out.Ok(x.data.id to x.data.receiptNo)
-                    is Out.Fail -> x
-                    is Out.Offline -> x
-                    Out.NeedLogin -> Out.NeedLogin
-                }
-                "expense" -> when (val x = api.post("/api/app/expenses", ExpenseReq.serializer(), json.decodeFromString(ExpenseReq.serializer(), o.payload), ExpenseResp.serializer())) {
-                    is Out.Ok -> Out.Ok(x.data.id to 0)
-                    is Out.Fail -> x
-                    is Out.Offline -> x
-                    Out.NeedLogin -> Out.NeedLogin
-                }
-                else -> Out.Fail("অজানা কাজ")
-            }
-            when (r) {
-                is Out.Ok -> db.outbox().upsert(o.copy(state = "done", error = null, serverId = r.data.first, number = r.data.second, tries = o.tries + 1))
                 // নিয়মে আটকেছে (যেমন কেনা দামের চেয়ে কম, স্টক নেই): ব্যবহারকারী ঠিক করে আবার পাঠাবে
                 is Out.Fail -> db.outbox().upsert(o.copy(state = "failed", error = r.message, tries = o.tries + 1))
                 is Out.Offline -> return offline(r.message)
@@ -312,40 +305,29 @@ class Repo(private val ctx: Context) {
 
     // ---------- নতুন কাজ (নেট ছাড়াও) ----------
 
-    suspend fun queueSale(req: SaleReq, title: String, total: Long, due: Long) {
-        val old = db.outbox().get(req.clientKey)
+    // যেকোনো কাজ ফোনে জমা রাখা; নেট এলে সার্ভারে যায়। due = পার্টির ব্যালান্সে কতটা বদলাবে।
+    suspend fun queue(kind: String, clientKey: String, payload: String, title: String, amount: Long, due: Long, date: String?, partyId: String?) {
+        val old = db.outbox().get(clientKey)
         db.outbox().upsert(
             OutE(
-                clientKey = req.clientKey, kind = "sale", payload = json.encodeToString(SaleReq.serializer(), req),
+                clientKey = clientKey, kind = kind, payload = payload,
                 createdAt = old?.createdAt ?: System.currentTimeMillis(), state = "pending", error = null, serverId = null, number = null,
-                title = title, amount = total, due = due, date = req.date ?: todayDhaka(), partyId = req.partyId,
+                title = title, amount = amount, due = due, date = date ?: todayDhaka(), partyId = partyId,
             ),
         )
         kick()
     }
+
+    suspend fun queueSale(req: SaleReq, title: String, total: Long, due: Long) =
+        queue("sale", req.clientKey, json.encodeToString(SaleReq.serializer(), req), title, total, due, req.date, req.partyId)
 
     suspend fun queueCollect(req: CollectReq, party: PartyE) {
-        // due-তে চিহ্ন রাখি: কাস্টমার হলে আদায়ে ব্যালান্স কমে (1), সাপ্লায়ারকে শোধে বাড়ে (-1)
-        db.outbox().upsert(
-            OutE(
-                clientKey = req.clientKey, kind = "collect", payload = json.encodeToString(CollectReq.serializer(), req),
-                createdAt = System.currentTimeMillis(), state = "pending", error = null, serverId = null, number = null,
-                title = party.name, amount = req.amount, due = if (party.type == "customer") 1 else -1, date = req.date ?: todayDhaka(), partyId = party.id,
-            ),
-        )
-        kick()
+        val eff = req.amount + req.discount
+        queue("collect", req.clientKey, json.encodeToString(CollectReq.serializer(), req), party.name, req.amount, if (party.type == "customer") -eff else req.amount, req.date, party.id)
     }
 
-    suspend fun queueExpense(req: ExpenseReq, title: String) {
-        db.outbox().upsert(
-            OutE(
-                clientKey = req.clientKey, kind = "expense", payload = json.encodeToString(ExpenseReq.serializer(), req),
-                createdAt = System.currentTimeMillis(), state = "pending", error = null, serverId = null, number = null,
-                title = title, amount = req.amount, due = 0, date = req.date ?: todayDhaka(), partyId = null,
-            ),
-        )
-        kick()
-    }
+    suspend fun queueExpense(req: ExpenseReq, title: String) =
+        queue("expense", req.clientKey, json.encodeToString(ExpenseReq.serializer(), req), title, req.amount, 0, req.date, null)
 
     suspend fun retry(key: String) {
         db.outbox().get(key)?.let { db.outbox().upsert(it.copy(state = "pending", error = null)) }
@@ -363,8 +345,8 @@ class Repo(private val ctx: Context) {
 
     // ---------- শুধু নেট থাকলে ----------
 
-    suspend fun newCustomer(name: String, phone: String?): Out<PartyJ> {
-        val r = api.post("/api/app/parties", NewPartyReq.serializer(), NewPartyReq(name = name, phone = phone), PartyJ.serializer())
+    suspend fun newCustomer(name: String, phone: String?, type: String = "customer"): Out<PartyJ> {
+        val r = api.post("/api/app/parties", NewPartyReq.serializer(), NewPartyReq(type = type, name = name, phone = phone), PartyJ.serializer())
         if (r is Out.Ok) db.parties().upsert(listOf(PartyE(r.data.id, r.data.type, r.data.name, r.data.phone, r.data.address, r.data.category, r.data.balance, r.data.s)))
         if (r is Out.NeedLogin) needLogin()
         return r
@@ -389,8 +371,37 @@ class Repo(private val ctx: Context) {
         return r
     }
 
+    // শুধু নেট থাকলে চলে এমন কাজ (রিপোর্ট, বিস্তারিত, এডিট)
+    suspend fun <T> op(name: String, body: JsonObject = JsonObject(emptyMap()), ser: KSerializer<T>): Out<T> =
+        api.op(name, body, ser).also { if (it is Out.NeedLogin) needLogin() }
+
+    suspend fun putMeta(key: String, value: String) = db.meta().put(MetaE(key, value))
+
     companion object {
         fun newKey(): String = UUID.randomUUID().toString()
+
+        // কোন কাজ সার্ভারের কোথায় যায় (সবগুলো client_key দিয়ে একবারই সেভ হয়)
+        val KIND_PATH = mapOf(
+            "sale" to "/api/app/sales",
+            "collect" to "/api/app/collect",
+            "expense" to "/api/app/expenses",
+            "purchase" to "/api/purchases",
+            "return" to "/api/returns",
+            "preturn" to "/api/purchase-returns",
+            "quote" to "/api/quotations",
+            "order" to "/api/orders",
+        )
+
+        fun stockSign(kind: String): Double = when (kind) {
+            "sale", "preturn" -> -1.0
+            "purchase", "return" -> 1.0
+            else -> 0.0
+        }
+
+        val KIND_LABEL = mapOf(
+            "sale" to "বিক্রি", "collect" to "আদায়", "expense" to "খরচ", "purchase" to "কেনা",
+            "return" to "বিক্রি ফেরত", "preturn" to "কেনা ফেরত", "quote" to "কোটেশন", "order" to "অর্ডার",
+        )
     }
 }
 

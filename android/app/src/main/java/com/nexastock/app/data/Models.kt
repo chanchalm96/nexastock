@@ -87,6 +87,8 @@ data class SaleReq(
     val deliveryFee: Long = 0,
     val payments: List<PaymentReq> = emptyList(),
     val note: String? = null,
+    val quotationId: String? = null,
+    val salesOrderId: String? = null,
 )
 
 @Serializable data class SaleResp(val id: String, val invoiceNo: Int, val date: String = "", val total: Long = 0, val paid: Long = 0, val due: Long = 0, val duplicate: Boolean = false, val profit: Long? = null)

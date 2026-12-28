@@ -51,6 +51,13 @@ class Api(private val token: () -> String?) {
         return call(req(path).post(text.toRequestBody(jsonType)).build(), ser, true)
     }
 
+    // যেকোনো JSON শরীর পাঠানো (op আর ওয়েবের পুরোনো API)
+    suspend fun <T> postJson(path: String, body: String, ser: KSerializer<T>): Out<T> =
+        call(req(path).post(body.toRequestBody(jsonType)).build(), ser, true)
+
+    suspend fun <T> op(name: String, body: kotlinx.serialization.json.JsonObject, ser: KSerializer<T>): Out<T> =
+        postJson("/api/app/op/$name", body.toString(), ser)
+
     private suspend fun <T> call(r: Request, ser: KSerializer<T>, wrapped: Boolean): Out<T> = withContext(Dispatchers.IO) {
         try {
             client.newCall(r).execute().use { resp ->
@@ -71,6 +78,7 @@ class Api(private val token: () -> String?) {
                 }
                 if (obj["code"]?.jsonPrimitive?.contentOrNull == "login") return@withContext Out.NeedLogin
                 val msg = obj["error"]?.jsonPrimitive?.contentOrNull ?: "কিছু একটা সমস্যা হয়েছে"
+                if (msg == "আবার লগইন করুন") return@withContext Out.NeedLogin
                 // 5xx হলে নেটের সমস্যার মতো ধরে পরে আবার চেষ্টা; 4xx হলে নিয়মে আটকেছে
                 if (resp.code >= 500) Out.Offline(msg) else Out.Fail(msg)
             }

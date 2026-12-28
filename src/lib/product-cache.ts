@@ -20,6 +20,9 @@ export type CachedProduct = {
   isService: boolean;
   active: boolean;
   info: string;
+  attrs?: Record<string, string>;
+  lowStock?: number | null;
+  categoryId?: string | null;
   s: string; // সার্চের লেখা
 };
 
@@ -64,7 +67,7 @@ function cacheKey(): string | null {
   if (typeof document === "undefined") return null;
   const el = document.getElementById("nx-ctx");
   const shop = el?.dataset.shop;
-  return shop ? `products:v3:${shop}:${el?.dataset.cost ?? "0"}` : null;
+  return shop ? `products:v4:${shop}:${el?.dataset.cost ?? "0"}` : null;
 }
 
 const state: { key: string | null; items: Map<string, CachedProduct>; at: string | null; loaded: boolean; syncing: Promise<void> | null; lastSync: number } = {

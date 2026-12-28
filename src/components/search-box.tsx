@@ -17,6 +17,8 @@ export function SearchBox({ placeholder = t("সার্চ করুন..."), 
 
   function onChange(v: string) {
     setValue(v);
+    // পাতার তালিকা সার্ভারের উত্তরের অপেক্ষা না করে সাথে সাথে দেখাতে পারে
+    window.dispatchEvent(new CustomEvent("nx:search", { detail: { path, param, value: v } }));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const next = new URLSearchParams(sp.toString());
@@ -38,7 +40,7 @@ export function SearchBox({ placeholder = t("সার্চ করুন..."), 
         className="input pl-9"
       />
       <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400">⌕</span>
-      {pending && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{t("খুঁজছি...")}</span>}
+      {pending && <span className="pointer-events-none absolute top-1/2 right-9 -translate-y-1/2 text-xs text-slate-400">{t("খুঁজছি...")}</span>}
     </div>
   );
 }

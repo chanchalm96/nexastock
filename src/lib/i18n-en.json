@@ -826,6 +826,7 @@
 "প্রতিটার দাম": "Price each",
 "প্রত্যেক কর্মচারী নিজের মোবাইল নম্বর আর পাসওয়ার্ডে লগইন করবে": "Each staff member logs in with their own mobile number and password",
 "প্রথম": "first",
+"প্রথম {0}টা দেখানো হচ্ছে": "showing the first {0}",
 "প্রথম বিক্রি": "first sale",
 "প্রথম সারিতে কলামের নাম থাকতে হবে। শুধু নাম কলাম বাধ্যতামূলক।": "The first row must have column names. Only the name column is required.",
 "প্রথমবার?": "First time?",

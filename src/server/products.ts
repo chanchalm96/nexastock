@@ -563,6 +563,8 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
       active: P.active,
       attributes: P.attributes,
       searchText: P.searchText,
+      lowStock: P.lowStock,
+      categoryId: P.categoryId,
     })
     .from(P)
     .where(and(...conds));
@@ -581,6 +583,10 @@ export async function productCatalog(shopId: string, o: { since?: Date; showCost
     isService: r.isService,
     active: r.active,
     info: keys.map((k) => r.attributes[k]).filter(Boolean).join(" · "),
+    // প্রোডাক্টের পাতায় লিখতে লিখতেই তালিকা দেখাতে
+    attrs: Object.fromEntries(keys.filter((k) => r.attributes[k]).map((k) => [k, r.attributes[k]])),
+    lowStock: r.lowStock,
+    categoryId: r.categoryId,
     s: r.searchText,
   }));
 }

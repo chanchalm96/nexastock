@@ -12,6 +12,7 @@ import { shopAlerts } from "@/server/alerts";
 import { hasRecoveryCode } from "@/server/recovery";
 import { tk } from "@/lib/format";
 import type { BellItem } from "@/components/alerts-bell";
+import { OfflineAgent } from "@/components/offline-agent";
 
 const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
@@ -75,7 +76,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-dvh">
       {/* প্রোডাক্ট তালিকা ব্রাউজারে রাখার জন্য কোন দোকান, কেনা দাম দেখা যায় কিনা */}
-      <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-cost={canSeeCost(ctx.role, ctx.shop.settings) ? "1" : "0"} />
+      <div id="nx-ctx" hidden data-shop={ctx.shop.id} data-user={ctx.user.id} data-cost={canSeeCost(ctx.role, ctx.shop.settings) ? "1" : "0"} />
       <Sidebar items={items} shopName={ctx.shop.name} shopLogo={logoV ? `/api/shop-logo?v=${logoV}` : null} shopCrop={ctx.shop.settings.logoCrop ?? null} userName={ctx.user.name} userPhone={ctx.user.phone} alerts={alerts} alertsKey={`nx:seen-alerts:${ctx.shop.id}:${ctx.user.id}`} roleLabel={ROLE_LABELS[ctx.role]} logout={logoutAction} />
       <div className="min-w-0 flex-1 pt-14 pb-20 lg:pt-0 lg:pb-0">
         {banner && (
@@ -86,6 +87,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         )}
         {children}
       </div>
+      <OfflineAgent />
     </div>
   );
 }

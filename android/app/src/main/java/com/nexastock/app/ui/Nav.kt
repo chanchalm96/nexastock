@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.nexastock.app.ui
 
 import androidx.compose.foundation.background
@@ -6,6 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -192,7 +197,8 @@ fun NexaApp(repo: Repo) {
         CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
             Scaffold(
                 bottomBar = {
-                    if (tabs.any { it.route == current }) {
+                    // কিবোর্ড খোলা থাকলে নিচের বার লুকায়, যাতে লেখার ঘর ঢাকা না পড়ে
+                    if (tabs.any { it.route == current } && !WindowInsets.isImeVisible) {
                         NavigationBar {
                             tabs.forEach { t ->
                                 if (t.route == "sale") {
@@ -217,7 +223,7 @@ fun NexaApp(repo: Repo) {
                     }
                 },
             ) { pad ->
-                NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
+                NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad).consumeWindowInsets(pad)) {
                     composable("home") { HomeScreen(repo, nav) }
                     composable("products") { ProductsScreen(repo, nav) }
                     composable("product/{id}") { ProductDetailScreen(repo, nav, it.arguments?.getString("id") ?: "") }

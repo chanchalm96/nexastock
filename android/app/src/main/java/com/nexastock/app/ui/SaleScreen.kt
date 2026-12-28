@@ -593,7 +593,10 @@ fun ItemLineScreen(
         if (q.isBlank() || (initial != null && q == initial.name)) base.take(100) else Search.search(base, q, 50)
     }
     val focus = remember { FocusRequester() }
+    val qtyFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (initial == null) runCatching { focus.requestFocus() } }
+    // মাল বাছার পর পরিমাণের ঘরে যায় (HishabPati-র মতো)
+    LaunchedEffect(searching, line?.productId) { if (!searching && line != null && initial?.productId != line?.productId) runCatching { kotlinx.coroutines.delay(150); qtyFocus.requestFocus() } }
     androidx.activity.compose.BackHandler(onBack = onCancel)
     fun withPct(l: DLine, p: String): DLine = if (p.isBlank()) l else l.copy(disc = Fmt.moneyInput(SaleMath.pctOf(Math.round(l.q * l.p), Fmt.parseQty(p))), discTouched = true)
 
@@ -645,7 +648,7 @@ fun ItemLineScreen(
                     }.joinToString(" · ")
                     if (info.isNotEmpty()) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                item { MoneyField("পরিমাণ", l.qty, { v -> line = withPct(l.copy(qty = v).withAuto(), pct) }, Modifier.fillMaxWidth(), isError = stock != null && l.q > stock) }
+                item { MoneyField("পরিমাণ", l.qty, { v -> line = withPct(l.copy(qty = v).withAuto(), pct) }, Modifier.fillMaxWidth().focusRequester(qtyFocus), isError = stock != null && l.q > stock) }
                 if (stock != null && l.q > stock) item { Text("স্টকের চেয়ে বেশি", color = Danger, style = MaterialTheme.typography.bodySmall) }
                 item { MoneyField("মূল্য ৳", l.price, { v -> line = withPct(l.copy(price = v).withAuto(), pct) }, Modifier.fillMaxWidth(), isError = below) }
                 if (below) item { Text("কেনা দামের চেয়ে কম। কম দিতে হলে নিচে ডিসকাউন্ট হিসেবে দিন।", color = Danger, style = MaterialTheme.typography.bodySmall) }
@@ -666,24 +669,24 @@ fun ItemLineScreen(
                     }
                 }
                 err?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-            }
-        }
-        Surface(tonalElevation = 3.dp) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(52.dp)) { Text("বাতিল") }
-                Button(
-                    onClick = {
-                        val x = line
-                        when {
-                            x == null -> err = "প্রোডাক্ট বাছুন"
-                            x.q <= 0 -> err = "পরিমাণ শূন্যের বেশি হতে হবে"
-                            x.d > Math.round(x.q * x.p) -> err = "ছাড় দামের চেয়ে বেশি হতে পারে না"
-                            else -> onOk(x)
-                        }
-                    },
-                    enabled = line != null && !searching,
-                    modifier = Modifier.weight(1f).height(52.dp),
-                ) { Text("ঠিক আছে") }
+                // HishabPati-র মতো বোতাম ফর্মের শেষে, কিবোর্ড খুললেও কোনো ঘর ঢাকে না
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(52.dp)) { Text("বাতিল") }
+                        Button(
+                            onClick = {
+                                val x = line
+                                when {
+                                    x == null -> err = "প্রোডাক্ট বাছুন"
+                                    x.q <= 0 -> err = "পরিমাণ শূন্যের বেশি হতে হবে"
+                                    x.d > Math.round(x.q * x.p) -> err = "ছাড় দামের চেয়ে বেশি হতে পারে না"
+                                    else -> onOk(x)
+                                }
+                            },
+                            modifier = Modifier.weight(1f).height(52.dp),
+                        ) { Text("ঠিক আছে") }
+                    }
+                }
             }
         }
     }

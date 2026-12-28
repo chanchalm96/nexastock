@@ -11,7 +11,11 @@ async function handleGET(req: Request) {
       getExpenseCategories(ctx.shop.id),
       listExpenses(ctx.shop.id, { from: sp.get("from") ?? undefined, to: sp.get("to") ?? undefined, limit: 100 }),
     ]);
-    return { categories: cats.map((c) => ({ id: c.id, name: c.name })), items: rows };
+    return {
+      categories: cats.map((c) => ({ id: c.id, name: c.name })),
+      total: rows.total,
+      items: rows.rows.map((r) => ({ id: r.e.id, date: r.e.date, amount: r.e.amount, method: r.e.method, note: r.e.note, category: r.category, voided: !!r.e.voidedAt })),
+    };
   }, "expense");
 }
 

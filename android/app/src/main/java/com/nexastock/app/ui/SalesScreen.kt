@@ -52,7 +52,9 @@ import com.nexastock.app.data.todayDhaka
 import com.nexastock.app.ui.theme.Danger
 import com.nexastock.app.ui.theme.Warn
 import com.nexastock.core.Fmt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 @Composable
@@ -190,7 +192,7 @@ fun OutScreen(repo: Repo, nav: NavHostController, key: String) {
             when (o.state) {
                 "done" -> {
                     if (o.kind == "sale" && o.serverId != null) OutlinedButton(onClick = { nav.go("sale/${o.serverId}") }, modifier = Modifier.fillMaxWidth()) { Text("বিস্তারিত দেখুন") }
-                    if (o.kind == "sale") Button(onClick = { nav.tab("sale") }, modifier = Modifier.fillMaxWidth()) { Text("+ নতুন বিক্রি") }
+                    if (o.kind == "sale") Button(onClick = { if (!nav.popBackStack("sale", inclusive = false)) nav.tab("sale") }, modifier = Modifier.fillMaxWidth()) { Text("+ নতুন বিক্রি") }
                 }
                 "failed" -> {
                     if (o.kind == "sale") Button(onClick = { nav.go("sale-edit/${o.clientKey}") }, modifier = Modifier.fillMaxWidth()) { Text("ঠিক করে আবার পাঠান") }
@@ -199,12 +201,12 @@ fun OutScreen(repo: Repo, nav: NavHostController, key: String) {
                 }
                 else -> {
                     OutlinedButton(onClick = { repo.syncNow() }, modifier = Modifier.fillMaxWidth()) { Text("এখনই পাঠানোর চেষ্টা") }
-                    if (o.kind == "sale") Button(onClick = { nav.tab("sale") }, modifier = Modifier.fillMaxWidth()) { Text("+ নতুন বিক্রি") }
+                    if (o.kind == "sale") Button(onClick = { if (!nav.popBackStack("sale", inclusive = false)) nav.tab("sale") }, modifier = Modifier.fillMaxWidth()) { Text("+ নতুন বিক্রি") }
                 }
             }
         }
     }
-    if (confirm && o != null) Confirm("বাদ দেবেন?", "এটা সার্ভারে যায়নি। বাদ দিলে হিসাবে থাকবে না।", "বাদ দিন", { scope.launch { repo.discard(o.clientKey); nav.popBackStack() } }) { confirm = false }
+    if (confirm && o != null) Confirm("বাদ দেবেন?", "এটা সার্ভারে যায়নি। বাদ দিলে হিসাবে থাকবে না।", "বাদ দিন", { scope.launch { repo.discard(o.clientKey); withContext(Dispatchers.Main) { nav.popBackStack() } } }) { confirm = false }
 }
 
 @Composable

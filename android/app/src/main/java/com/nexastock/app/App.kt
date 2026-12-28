@@ -7,7 +7,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.nexastock.app.data.Repo
 
-class App : Application() {
+open class App : Application() {
     lateinit var repo: Repo
 
     override fun onCreate() {

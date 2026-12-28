@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,7 +74,9 @@ import com.nexastock.core.RuleLine
 import com.nexastock.core.SaleMath
 import com.nexastock.core.SaleRules
 import com.nexastock.core.Search
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -110,6 +113,8 @@ fun SaleScreen(repo: Repo, nav: NavHostController, editKey: String?) {
     var confirmClear by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var lastKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val outbox by repo.outbox.collectAsState(initial = emptyList())
 
     val byId = remember(products) { products.associateBy { it.e.id } }
     val results = remember(q, products) { if (q.isBlank()) emptyList() else Search.search(products, q, 25) }
@@ -152,8 +157,12 @@ fun SaleScreen(repo: Repo, nav: NavHostController, editKey: String?) {
             repo.queueSale(req, d.partyName ?: d.customerName.trim().ifEmpty { "নগদ বিক্রি" }, t.total, t.due)
             DraftStore.save(repo, editKey, null)
             if (editKey == null) d = Draft()
-            saving = false
-            nav.navigate("out/${req.clientKey}") { if (editKey != null) popUpTo("sales") }
+            withContext(Dispatchers.Main) {
+                saving = false
+                q = ""
+                // নতুন বিক্রি: এই পাতাতেই উপরে সেভের খবর, সাথে সাথে পরের বিক্রি করা যায়
+                if (editKey == null) lastKey = req.clientKey else nav.popBackStack()
+            }
         }
     }
 
@@ -162,7 +171,45 @@ fun SaleScreen(repo: Repo, nav: NavHostController, editKey: String?) {
             title = { Text(if (editKey == null) "নতুন বিক্রি" else "বিক্রি ঠিক করুন") },
             actions = { if (d.lines.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("সব মুছুন") } },
         )
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        lastKey?.let { k -> outbox.firstOrNull { it.clientKey == k } }?.let { o ->
+            Surface(color = if (o.state == "failed") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when (o.state) {
+                                "done" -> "বিক্রি #${bn(o.number ?: 0)} সার্ভারে সেভ হয়েছে"
+                                "failed" -> "আগের বিক্রি সার্ভার নেয়নি"
+                                else -> "আগের বিক্রি ফোনে সেভ হয়েছে, নেট এলে যাবে"
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text("${o.title} · ${tk(o.amount)}" + (if (o.state == "failed") " · ${o.error ?: ""}" else ""), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    }
+                    TextButton(onClick = { nav.go("out/${o.clientKey}") }) { Text(if (o.state == "failed") "ঠিক করুন" else "দেখুন") }
+                    IconButton(onClick = { lastKey = null }) { Icon(Icons.Filled.Clear, contentDescription = "বন্ধ") }
+                }
+            }
+        }
+        // সার্চ সবসময় উপরে; লিখলে নিচে শুধু ফল দেখায়, বাছলে লাইনে যোগ হয়
+        OutlinedTextField(
+            value = q, onValueChange = { q = it }, singleLine = true,
+            placeholder = { Text("প্রোডাক্ট খুঁজে যোগ করুন") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Clear, contentDescription = "মুছুন") } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        if (q.isNotBlank()) {
+            LazyColumn(Modifier.weight(1f)) {
+                if (results.isEmpty()) item { Text("কিছু পাওয়া যায়নি", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                items(results, key = { "r" + it.e.id }) { p ->
+                    ProductRow(p, seeCost) {
+                        set(d.add(p))
+                        q = ""
+                    }
+                    HorizontalDivider()
+                }
+            }
+        } else LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 // কাস্টমার
                 Row(
@@ -183,26 +230,6 @@ fun SaleScreen(repo: Repo, nav: NavHostController, editKey: String?) {
                     FilterChip(selected = d.wholesale, onClick = { set(d.copy(wholesale = true)) }, label = { Text("পাইকারি") })
                     Spacer(Modifier.weight(1f))
                     if (canBackdate) TextButton(onClick = { pickDate = true }) { Text(if (d.date == null || d.date == todayDhaka()) "আজ" else Fmt.date(d.date)) }
-                }
-            }
-            item {
-                OutlinedTextField(
-                    value = q, onValueChange = { q = it }, singleLine = true,
-                    placeholder = { Text("প্রোডাক্ট খুঁজে যোগ করুন") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Clear, contentDescription = "মুছুন") } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (q.isNotBlank()) {
-                if (results.isEmpty()) item { Text("কিছু পাওয়া যায়নি", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp)) }
-                items(results, key = { "r" + it.e.id }) { p ->
-                    Surface(tonalElevation = 2.dp, shape = MaterialTheme.shapes.small) {
-                        ProductRow(p, seeCost) {
-                            set(d.add(p))
-                            q = ""
-                        }
-                    }
                 }
             }
             items(d.lines, key = { it.uid }) { l ->

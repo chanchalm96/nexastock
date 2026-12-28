@@ -194,7 +194,7 @@ fun PartyScreen(repo: Repo, nav: NavHostController, id: String) {
             }
         }
     }
-    if (collect) CollectDialog(repo, p, onDone = { collect = false })
+    if (collect && p != null) CollectDialog(repo, p, onDone = { collect = false })
 }
 
 @Composable

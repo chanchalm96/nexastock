@@ -24,12 +24,17 @@ sealed interface Out<out T> {
 }
 
 class Api(private val token: () -> String?) {
+    companion object {
+        // শুধু টেস্টে: নেট না থাকা দেখাতে
+        @Volatile var baseOverride: String? = null
+    }
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
-    private val base = BuildConfig.BASE_URL.trimEnd('/')
+    private val base get() = (baseOverride ?: BuildConfig.BASE_URL).trimEnd('/')
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun req(path: String): Request.Builder {

@@ -1,0 +1,338 @@
+import { withLang } from "@/lib/i18n-server";
+import { can, canSeeCost, type Action } from "@/lib/permissions";
+import { todayDhaka } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import type { Ctx } from "@/lib/auth";
+import { actionCtx } from "@/lib/auth";
+import { appJson } from "@/server/app-api";
+import { ActionError } from "@/server/errors";
+import { isDate, isUuid } from "@/server/ledger";
+import { shopDashboard, periodSummary } from "@/server/dashboard";
+import { profitLoss, dayBook } from "@/server/reports";
+import { reportTable, isTableReport, TABLE_REPORTS } from "@/server/report-tables";
+import { balances, adjustCash, recentAdjustments } from "@/server/cash";
+import { getSale, editSale, voidSale, canEditSale, type SaleInput } from "@/server/sales";
+import { listPurchases, getPurchase, voidPurchase } from "@/server/purchases";
+import { listReturns, getReturn } from "@/server/returns";
+import { listPurchaseReturns } from "@/server/purchase-returns";
+import { voidExpense, addExpenseCategory } from "@/server/expenses";
+import { getProduct, stockHistory, createProduct, updateProduct, adjustStock, setProductActive, getCategories, getFields, type ProductInput } from "@/server/products";
+import { getParty, updateParty, createParty, type PartyInput } from "@/server/parties";
+import { listQuotations, getQuotation, cancelQuotation } from "@/server/quotations";
+import { listOrders, getOrder, cancelOrder } from "@/server/orders";
+import { listMembers } from "@/server/users";
+import { updateShop } from "@/server/settings";
+import { PAYMENT_METHODS } from "@/lib/business-types";
+
+// Android অ্যাপের বাকি সব কাজ এক জায়গায়: POST /api/app/op/<নাম>, শরীরে JSON।
+// প্রতিটা কাজ ওয়েবের সার্ভার অ্যাকশনের একই অনুমতি আর একই সার্ভার ফাংশন ব্যবহার করে।
+
+type B = Record<string, unknown>;
+type Op = { act?: Action; write?: boolean; fn: (ctx: Ctx, b: B) => Promise<unknown> };
+
+const actor = (c: Ctx) => ({ shopId: c.shop.id, userId: c.user.id });
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const id = (v: unknown, msg = "পাওয়া যায়নি") => {
+  if (!isUuid(v)) throw new ActionError(t(msg));
+  return v as string;
+};
+const range = (b: B) => {
+  const today = todayDhaka();
+  const from = isDate(b.from) ? (b.from as string) : today.slice(0, 8) + "01";
+  const to = isDate(b.to) ? (b.to as string) : today;
+  return { from, to };
+};
+const need = async (a: Action, write = false) => actionCtx(a, { write });
+
+const OPS: Record<string, Op> = {
+  // ---------- ড্যাশবোর্ড আর রিপোর্ট ----------
+  dashboard: {
+    fn: async (c, b) => {
+      const reports = can(c.role, "reports");
+      const d = await shopDashboard(c.shop.id, 7);
+      const { from, to } = range(b);
+      const period = reports ? await periodSummary(c.shop.id, from, to) : null;
+      return {
+        reports,
+        today: { total: d.today.total, count: d.today.count, change: d.today.change },
+        month: reports ? { total: d.month.total, count: d.month.count, change: d.month.change, profit: d.month.profit } : { total: d.month.total, count: d.month.count, change: d.month.change, profit: null },
+        balances: reports ? d.balances : {},
+        parties: d.parties,
+        series: reports ? d.series : [],
+        stock: canSeeCost(c.role, c.shop.settings) ? d.stock : { ...d.stock, value: null },
+        low: d.low,
+        recent: d.recent,
+        topDue: d.topDue,
+        top: reports ? d.top : [],
+        period: period ? { from, to, ...period } : null,
+      };
+    },
+  },
+  reportList: { act: "reports", fn: async () => Object.entries(TABLE_REPORTS).map(([k, v]) => ({ kind: k, title: t(v) })) },
+  report: {
+    act: "reports",
+    fn: async (c, b) => {
+      const kind = str(b.kind);
+      if (!isTableReport(kind)) throw new ActionError(t("রিপোর্ট পাওয়া যায়নি"));
+      const { from, to } = range(b);
+      const r = await reportTable(c.shop.id, kind, from, to);
+      return { title: r.title, columns: r.columns, rows: r.rows.map((x) => ({ cells: x.cells.map(String), strong: !!x.strong })), total: r.total?.map(String) ?? null, from, to };
+    },
+  },
+  profitLoss: { act: "reports", fn: async (c, b) => { const { from, to } = range(b); return { from, to, ...(await profitLoss(c.shop.id, from, to)) }; } },
+  dayBook: {
+    act: "reports",
+    fn: async (c, b) => {
+      const d = await dayBook(c.shop.id, isDate(b.date) ? (b.date as string) : todayDhaka());
+      return {
+        date: d.date,
+        perMethod: d.perMethod,
+        sales: d.sales,
+        purchases: d.purchases,
+        entries: d.entries.map((e) => ({ id: e.id, kind: e.kind, method: e.method, direction: e.direction, amount: e.amount, party: e.party, ref: e.ref, note: e.note, createdAt: e.createdAt })),
+      };
+    },
+  },
+
+  // ---------- টাকা ----------
+  cash: { act: "reports", fn: async (c) => ({ balances: await balances(c.shop.id), recent: (await recentAdjustments(c.shop.id, 30)).map((r) => ({ id: r.id, date: r.date, method: r.method, direction: r.direction, amount: r.amount, note: r.note })) }) },
+  cashAdjust: { act: "reports", write: true, fn: async (c, b) => { await adjustCash(actor(c), { method: str(b.method), direction: b.direction as "in" | "out", amount: Number(b.amount), note: str(b.note), date: str(b.date) }); return null; } },
+
+  // ---------- বিক্রি ----------
+  saleEditable: {
+    fn: async (c, b) => {
+      const s = await getSale(c.shop.id, id(b.id));
+      if (!s) throw new ActionError(t("বিক্রি পাওয়া যায়নি"));
+      return {
+        canEdit: can(c.role, "deleteRecords") && canEditSale(s.sale),
+        canVoid: can(c.role, "deleteRecords") && !s.sale.voidedAt && s.sale.returnedTotal === 0,
+        items: s.items.map((i) => ({ saleItemId: i.id, productId: i.productId, name: i.name, unit: i.unit, qty: i.qty, price: i.price, discount: i.discount, total: i.total, returnedQty: i.returnedQty ?? 0 })),
+        partyId: s.sale.partyId,
+        discount: s.sale.discount,
+        deliveryFee: s.sale.deliveryFee,
+        total: s.sale.total,
+        payments: s.payments.map((p) => ({ method: p.method, amount: p.amount })),
+        note: s.sale.note,
+        date: s.sale.date,
+        customerName: s.sale.customerName,
+      };
+    },
+  },
+  saleEdit: {
+    act: "deleteRecords",
+    write: true,
+    fn: async (c, b) => {
+      const input = b.input as SaleInput;
+      if (!can(c.role, "viewCost")) input.date = undefined;
+      const r = await editSale(actor(c), id(b.id, "বিক্রি পাওয়া যায়নি"), input);
+      return { id: r.sale.id, invoiceNo: r.sale.invoiceNo, total: r.sale.total, due: r.sale.due };
+    },
+  },
+  saleVoid: { act: "deleteRecords", write: false, fn: async (c, b) => { await voidSale(actor(c), id(b.id, "বিক্রি পাওয়া যায়নি")); return null; } },
+
+  // ---------- ফেরত ----------
+  returns: {
+    act: "sell",
+    fn: async (c, b) => {
+      const { from, to } = range(b);
+      const rows = await listReturns(c.shop.id, { from, to, limit: 100 });
+      return rows.map((r) => ({ id: r.ret.id, no: r.ret.returnNo, date: r.ret.date, party: r.party, invoiceNo: r.invoiceNo, total: r.ret.total, refund: r.ret.refund }));
+    },
+  },
+  returnGet: {
+    act: "sell",
+    fn: async (c, b) => {
+      const r = await getReturn(c.shop.id, id(b.id));
+      if (!r) throw new ActionError(t("পাওয়া যায়নি"));
+      return { id: r.ret.id, no: r.ret.returnNo, date: r.ret.date, party: r.party, invoiceNo: r.invoiceNo, total: r.ret.total, refund: r.ret.refund, note: r.ret.note, items: r.items.map((i) => ({ name: i.name, qty: i.qty, price: i.price, total: i.total })) };
+    },
+  },
+
+  // ---------- কেনা ----------
+  purchases: {
+    act: "purchase",
+    fn: async (c, b) => {
+      const { from, to } = range(b);
+      const r = await listPurchases(c.shop.id, { from, to, q: str(b.q), limit: 100, offset: Number(b.offset) || 0 });
+      return { count: r.count, total: r.total, due: r.due, items: r.rows.map((x) => ({ id: x.pur.id, no: x.pur.billNo, date: x.pur.date, party: x.party, total: x.pur.total, paid: x.pur.paid, due: x.pur.due, voided: !!x.pur.voidedAt })) };
+    },
+  },
+  purchaseGet: {
+    act: "purchase",
+    fn: async (c, b) => {
+      const p = await getPurchase(c.shop.id, id(b.id));
+      if (!p) throw new ActionError(t("পাওয়া যায়নি"));
+      return {
+        id: p.pur.id, no: p.pur.billNo, date: p.pur.date, party: { id: p.party.id, name: p.party.name, phone: p.party.phone },
+        supplierBillNo: p.pur.supplierBillNo, subtotal: p.pur.subtotal, discount: p.pur.discount, total: p.pur.total, paid: p.pur.paid, due: p.pur.due,
+        note: p.pur.note, voided: !!p.pur.voidedAt, canVoid: can(c.role, "deleteRecords") && !p.pur.voidedAt,
+        items: p.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, salePrice: i.salePrice, total: i.total })),
+        payments: p.payments.filter((x) => x.direction === "out").map((x) => ({ method: x.method, amount: x.amount })),
+      };
+    },
+  },
+  purchaseVoid: { act: "deleteRecords", fn: async (c, b) => { await voidPurchase(actor(c), id(b.id)); return null; } },
+  purchaseReturns: {
+    act: "purchase",
+    fn: async (c, b) => {
+      const { from, to } = range(b);
+      const r = await listPurchaseReturns(c.shop.id, { from, to, limit: 100 });
+      return r.rows.map((x) => ({ id: x.ret.id, no: x.ret.returnNo, date: x.ret.date, party: x.party, total: x.ret.total, refund: x.ret.refund }));
+    },
+  },
+
+  // ---------- খরচ ----------
+  expenseVoid: { act: "deleteRecords", fn: async (c, b) => { await voidExpense(actor(c), id(b.id)); return null; } },
+  expenseCategoryAdd: { act: "expense", fn: async (c, b) => { const x = await addExpenseCategory(actor(c), String(b.name ?? "")); return { id: x.id, name: x.name }; } },
+
+  // ---------- প্রোডাক্ট ----------
+  productSetup: {
+    act: "viewProducts",
+    fn: async (c) => {
+      const [cats, fields] = await Promise.all([getCategories(c.shop.id), getFields(c.shop.id)]);
+      return {
+        categories: cats.map((x) => ({ id: x.id, name: x.name })),
+        fields: fields.filter((f) => f.active).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options ?? [] })),
+        canEdit: can(c.role, "editProducts"),
+      };
+    },
+  },
+  productGet: {
+    act: "viewProducts",
+    fn: async (c, b) => {
+      const p = await getProduct(c.shop.id, id(b.id));
+      if (!p) throw new ActionError(t("পাওয়া যায়নি"));
+      const cost = canSeeCost(c.role, c.shop.settings);
+      const moves = await stockHistory(c.shop.id, p.id, 30);
+      return {
+        id: p.id, name: p.name, code: p.code, categoryId: p.categoryId, unit: p.unit, salePrice: p.salePrice, wholesalePrice: p.wholesalePrice, mrp: p.mrp,
+        purchasePrice: cost ? p.purchasePrice : null, avgCost: cost ? p.avgCost : null, stock: p.stock, lowStock: p.lowStock, isService: p.isService, active: p.active,
+        discount: p.discount, discountPct: p.discountPct, attributes: p.attributes,
+        moves: moves.map((m) => ({ id: m.id, kind: m.kind, qty: m.qty, note: m.note, createdAt: m.createdAt })),
+      };
+    },
+  },
+  productSave: {
+    act: "editProducts",
+    write: true,
+    fn: async (c, b) => {
+      const input = b.input as ProductInput;
+      const p = isUuid(b.id) ? await updateProduct(actor(c), b.id as string, input) : await createProduct(actor(c), input);
+      return { id: p.id };
+    },
+  },
+  productAdjust: { act: "editProducts", write: true, fn: async (c, b) => { await adjustStock(actor(c), id(b.id), Number(b.stock), String(b.note ?? "")); return null; } },
+  productActive: { act: "editProducts", fn: async (c, b) => { await setProductActive(actor(c), id(b.id), !!b.active); return null; } },
+
+  // ---------- পার্টি ----------
+  partyGet: {
+    fn: async (c, b) => {
+      const p = await getParty(c.shop.id, id(b.id));
+      if (!p || (p.type === "supplier" && !can(c.role, "purchase"))) throw new ActionError(t("পার্টি পাওয়া যায়নি"));
+      return { id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address, email: p.email, category: p.category, balance: p.balance };
+    },
+  },
+  partySave: {
+    write: true,
+    fn: async (c, b) => {
+      const input = b.input as PartyInput;
+      if (isUuid(b.id)) {
+        await need("editParties", true);
+        const p = await updateParty(actor(c), b.id as string, { type: input.type, name: input.name, phone: input.phone, address: input.address, email: input.email, category: input.category });
+        return { id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address, category: p.category, balance: p.balance, s: p.searchText };
+      }
+      await need(input.type === "supplier" ? "purchase" : "editParties", true);
+      const p = await createParty(actor(c), input);
+      return { id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address, category: p.category, balance: p.balance, s: p.searchText };
+    },
+  },
+
+  // ---------- কোটেশন আর অর্ডার ----------
+  quotations: {
+    act: "sell",
+    fn: async (c, b) => {
+      const r = await listQuotations(c.shop.id, { q: str(b.q), status: str(b.status), limit: 100 });
+      return r.rows.map((x) => ({ id: x.quotation.id, no: x.quotation.quoteNo, date: x.quotation.date, party: x.party ?? x.quotation.customerName, total: x.quotation.total, status: x.quotation.status }));
+    },
+  },
+  quotationGet: {
+    act: "sell",
+    fn: async (c, b) => {
+      const q = await getQuotation(c.shop.id, id(b.id));
+      if (!q) throw new ActionError(t("পাওয়া যায়নি"));
+      return {
+        id: q.quotation.id, no: q.quotation.quoteNo, date: q.quotation.date, party: q.party ? { id: q.party.id, name: q.party.name } : null, customerName: q.quotation.customerName,
+        status: q.quotation.status, subtotal: q.quotation.subtotal, discount: q.quotation.discount, deliveryFee: q.quotation.deliveryFee, total: q.quotation.total, note: q.quotation.note, saleNo: q.saleNo,
+        items: q.items.map((i) => ({ productId: i.item.productId, name: i.item.name, unit: i.item.unit, qty: i.item.qty, price: i.item.price, discount: i.item.discount, total: i.item.total })),
+      };
+    },
+  },
+  quotationCancel: { act: "sell", fn: async (c, b) => { await cancelQuotation(actor(c), id(b.id)); return null; } },
+  orders: {
+    fn: async (c, b) => {
+      const kind = b.kind === "purchase" ? "purchase" : "sale";
+      await need(kind === "purchase" ? "purchase" : "sell");
+      const r = await listOrders(c.shop.id, kind, { q: str(b.q), status: str(b.status), limit: 100 });
+      return r.rows.map((x) => ({ id: x.order.id, no: x.order.orderNo, date: x.order.date, party: x.party ?? x.order.customerName, total: x.order.total, advance: x.order.advance, status: x.order.status }));
+    },
+  },
+  orderGet: {
+    fn: async (c, b) => {
+      const o = await getOrder(c.shop.id, id(b.id));
+      if (!o) throw new ActionError(t("পাওয়া যায়নি"));
+      await need(o.order.kind === "purchase" ? "purchase" : "sell");
+      return {
+        id: o.order.id, kind: o.order.kind, no: o.order.orderNo, date: o.order.date, party: o.party ? { id: o.party.id, name: o.party.name } : null, status: o.order.status,
+        total: o.order.total, advance: o.order.advance, advanceLeft: o.advanceLeft, note: o.order.note, dueDate: o.order.dueDate,
+        items: o.items.map((i) => ({ productId: i.item.productId, name: i.item.name, unit: i.item.unit, qty: i.item.qty, doneQty: i.item.doneQty, price: i.item.price, total: i.item.total })),
+        links: o.links.map((l) => ({ id: l.id, no: l.no, date: l.date, total: l.total, voided: !!l.voided })),
+      };
+    },
+  },
+  orderCancel: {
+    fn: async (c, b) => {
+      const o = await getOrder(c.shop.id, id(b.id));
+      if (!o) throw new ActionError(t("পাওয়া যায়নি"));
+      await need(o.order.kind === "purchase" ? "purchase" : "sell");
+      await cancelOrder(actor(c), o.order.id, str(b.refundMethod) ? { method: b.refundMethod as string } : null);
+      return null;
+    },
+  },
+
+  // ---------- দোকান ----------
+  shop: {
+    fn: async (c) => ({
+      name: c.shop.name, phone: c.shop.phone, address: c.shop.address, settings: { ...c.shop.settings, logoCrop: undefined },
+      canEdit: can(c.role, "settings"), isOwner: c.role === "owner", methods: PAYMENT_METHODS,
+    }),
+  },
+  shopSave: {
+    act: "settings",
+    fn: async (c, b) => {
+      const settings = { ...c.shop.settings, ...((b.settings as object) ?? {}) } as typeof c.shop.settings;
+      if (c.role !== "owner") {
+        settings.allowBelowCost = c.shop.settings.allowBelowCost;
+        settings.staffSeeCost = c.shop.settings.staffSeeCost;
+        settings.blockNoStock = c.shop.settings.blockNoStock;
+      }
+      await updateShop(actor(c), { name: String(b.name ?? c.shop.name), phone: str(b.phone) ?? c.shop.phone ?? undefined, address: str(b.address) ?? c.shop.address ?? undefined, settings });
+      return null;
+    },
+  },
+  members: { act: "users", fn: async (c) => (await listMembers(c.shop.id)).map((m) => ({ userId: m.userId, name: m.name, phone: m.phone, role: m.role, active: m.active })) },
+};
+
+async function handlePOST(req: Request, op: string) {
+  const body = ((await req.json().catch(() => ({}))) ?? {}) as B;
+  const o = OPS[op];
+  return appJson(async (ctx) => {
+    if (!o) throw new ActionError(t("কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন"));
+    const c = o.act ? await actionCtx(o.act, { write: !!o.write }) : ctx;
+    return o.fn(c, body);
+  });
+}
+
+export const POST = async (req: Request, { params }: { params: Promise<{ op: string }> }) => {
+  const { op } = await params;
+  return withLang(() => handlePOST(req, op));
+};

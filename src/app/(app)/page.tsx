@@ -3,7 +3,7 @@ import { SaleTag } from "@/components/icons";
 import Link from "next/link";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, BookOpen, Boxes, CalendarRange, HandCoins, PackageX,
-  Plus, Receipt, ShoppingCart, TrendingUp, Wallet,
+  Download, Plus, Receipt, ShoppingCart, Smartphone, TrendingUp, Wallet,
 } from "lucide-react";
 import { hasRecoveryCode } from "@/server/recovery";
 import { requireCtx } from "@/lib/auth";
@@ -90,6 +90,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       )}
       {sp.denied && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{tr("ওই পেজ দেখার অনুমতি আপনার নেই।")}</p>}
+      <AppDownload />
     </>
   );
 
@@ -333,5 +334,22 @@ function PStat({ label, value, tone, href }: { label: string; value: string; ton
     <Link href={href} className="rounded-xl bg-slate-50 p-3 hover:bg-slate-100">{body}</Link>
   ) : (
     <div className="rounded-xl bg-slate-50 p-3">{body}</div>
+  );
+}
+
+// Android অ্যাপ নামানোর ঘর (APK ফাইল public/download-এ)
+const APP_VERSION = "0.2.0";
+function AppDownload() {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-3 sm:p-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-ink-900"><Smartphone className="h-5 w-5" /></div>
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold text-slate-900">{tr("NexaStock Android অ্যাপ")}</div>
+        <div className="text-xs text-slate-600">{tr("নেট ছাড়াও বিক্রি, একবার লগইন। নামিয়ে খুলুন, ফোন অনুমতি চাইলে দিন।")}</div>
+      </div>
+      <a href={`/download/nexastock.apk?v=${APP_VERSION}`} download="nexastock.apk" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-medium text-ink-900 hover:bg-brand-400">
+        <Download className="h-4 w-4" />{tr("অ্যাপ নামান")}
+      </a>
+    </div>
   );
 }

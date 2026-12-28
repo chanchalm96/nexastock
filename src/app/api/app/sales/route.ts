@@ -58,8 +58,9 @@ async function handlePOST(req: Request) {
         const oldest = todayDhaka(new Date(Date.now() - 3 * 86400000));
         input.date = isDate(input.date) && input.date <= today && input.date >= oldest ? input.date : undefined;
       }
-      input.quotationId = null;
-      input.salesOrderId = null;
+      // কোটেশন বা সেলস অর্ডার থেকে এলে সার্ভার নিজেই যাচাই করে (অগ্রিম শুধু অর্ডার থেকে)
+      input.quotationId = input.quotationId || null;
+      input.salesOrderId = input.salesOrderId || null;
       const r = await createSale({ shopId: ctx.shop.id, userId: ctx.user.id }, input);
       const showCost = canSeeCost(ctx.role, ctx.shop.settings);
       return {

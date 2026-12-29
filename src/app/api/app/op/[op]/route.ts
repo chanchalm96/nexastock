@@ -20,7 +20,12 @@ import { getProduct, stockHistory, createProduct, updateProduct, adjustStock, se
 import { getParty, updateParty, createParty, type PartyInput } from "@/server/parties";
 import { listQuotations, getQuotation, cancelQuotation } from "@/server/quotations";
 import { listOrders, getOrder, cancelOrder } from "@/server/orders";
-import { listMembers } from "@/server/users";
+import { listMembers, addMember, updateMember, resetMemberPassword, changeOwnPassword } from "@/server/users";
+import { createRecoveryCode, hasRecoveryCode } from "@/server/recovery";
+import { setLogo, logoVersion } from "@/server/logo";
+import { saveAliases } from "@/server/product-match";
+import * as productsSrv from "@/server/products";
+import type { Role } from "@/db/schema";
 import { updateShop } from "@/server/settings";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 
@@ -320,6 +325,57 @@ const OPS: Record<string, Op> = {
     },
   },
   members: { act: "users", fn: async (c) => (await listMembers(c.shop.id)).map((m) => ({ userId: m.userId, name: m.name, phone: m.phone, role: m.role, active: m.active })) },
+  memberAdd: {
+    act: "users",
+    write: true,
+    fn: async (c, b) => {
+      const role = (["owner", "manager", "staff"].includes(String(b.role)) ? b.role : "staff") as Role;
+      const r = await addMember(actor(c), { name: String(b.name ?? ""), phone: String(b.phone ?? ""), password: String(b.password ?? ""), role });
+      return { existing: r.existing };
+    },
+  },
+  memberUpdate: {
+    act: "users",
+    fn: async (c, b) => {
+      const input: { role?: Role; active?: boolean } = {};
+      if (["owner", "manager", "staff"].includes(String(b.role))) input.role = b.role as Role;
+      if (typeof b.active === "boolean") input.active = b.active;
+      await updateMember(actor(c), id(b.userId), input);
+      return null;
+    },
+  },
+  memberPassword: { act: "users", fn: async (c, b) => { await resetMemberPassword(actor(c), id(b.userId), String(b.password ?? "")); return null; } },
+
+  // ---------- নিজের অ্যাকাউন্ট ----------
+  account: { fn: async (c) => ({ hasRecovery: await hasRecoveryCode(c.user.id) }) },
+  passwordChange: { fn: async (c, b) => { await changeOwnPassword(c.user.id, String(b.current ?? ""), String(b.next ?? ""), c.sessionId); return null; } },
+  recoveryCreate: { fn: async (c, b) => ({ code: await createRecoveryCode(c.user.id, String(b.password ?? "")) }) },
+
+  // ---------- দোকানের ছবি, ক্যাটাগরি, বাড়তি ঘর ----------
+  logoSave: { act: "settings", fn: async (c, b) => { await setLogo(actor(c), typeof b.data === "string" ? b.data : null); return null; } },
+  logoInfo: { fn: async (c) => ({ version: await logoVersion(c.shop.id) }) },
+  categoryAdd: { act: "settings", fn: async (c, b) => { await productsSrv.addCategory(actor(c), String(b.name ?? "")); return null; } },
+  categoryDelete: { act: "settings", fn: async (c, b) => { await productsSrv.deleteCategory(actor(c), id(b.id)); return null; } },
+  fieldAdd: {
+    act: "settings",
+    fn: async (c, b) => {
+      const type = (["text", "number", "date", "select"].includes(String(b.type)) ? b.type : "text") as "text" | "number" | "date" | "select";
+      await productsSrv.addField(actor(c), { label: String(b.label ?? ""), type, searchable: b.searchable !== false, options: Array.isArray(b.options) ? b.options.map(String) : undefined });
+      return null;
+    },
+  },
+  fieldRemove: { act: "settings", fn: async (c, b) => { await productsSrv.updateField(actor(c), id(b.id), { active: false }); return null; } },
+  fieldsAll: { act: "settings", fn: async (c) => (await getFields(c.shop.id)).map((f) => ({ id: f.id, key: f.key, label: f.label, type: f.type, options: f.options ?? [] })) },
+
+  // ---------- খাতার ছবি: মালিকের মেলানো মনে রাখা ----------
+  saveAliases: {
+    act: "sell",
+    fn: async (c, b) => {
+      const pairs = (Array.isArray(b.pairs) ? b.pairs : []).map((x) => ({ text: String((x as B)?.text ?? "").slice(0, 120), productId: String((x as B)?.productId ?? "") })).filter((x) => x.text && isUuid(x.productId));
+      await saveAliases(actor(c), pairs);
+      return null;
+    },
+  },
 };
 
 async function handlePOST(req: Request, op: string) {

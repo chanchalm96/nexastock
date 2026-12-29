@@ -15,8 +15,8 @@ import { t } from "./i18n";
 export { ActionError };
 
 const COOKIE = "nx_session";
-// সেশন ৬০ দিন টিকে থাকে, আর প্রতিবার ব্যবহারে আবার ৬০ দিন বাড়ে। তাই হঠাৎ লগআউট হবে না।
-const SESSION_DAYS = 60;
+// সেশন এক বছর টিকে থাকে, আর ব্যবহারে আবার বাড়ে। নিজে লগআউট না করলে ফোনে খোলাই থাকে।
+const SESSION_DAYS = 365;
 const DAY = 86400000;
 
 export async function hashPassword(pw: string) {

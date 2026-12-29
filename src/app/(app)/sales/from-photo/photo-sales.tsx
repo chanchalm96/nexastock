@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { getJson, postJson, uuid } from "@/lib/api-client";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { cachedProduct } from "@/lib/product-cache";
 import { QuickProduct } from "@/components/quick-product";
 import type { Candidate, PhotoLine } from "@/server/photo-sales";
 import { saveAliasesAction } from "./actions";
@@ -70,7 +71,8 @@ function fromCandidate(c: Candidate | PickedProduct): Candidate {
   return { id: c.id, name: c.name, code: c.code, unit: c.unit, salePrice: c.salePrice, wholesalePrice: c.wholesalePrice ?? null, stock: c.stock, isService: c.isService };
 }
 
-export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { saleKey: string; canAddProduct: boolean; canBackdate: boolean; units: string[] }) {
+export function PhotoSales({ saleKey, canAddProduct, canBackdate, units, kind = "sale" }: { saleKey: string; canAddProduct: boolean; canBackdate: boolean; units: string[]; kind?: "sale" | "purchase" }) {
+  const buy = kind === "purchase";
   const router = useRouter();
   const [previews, setPreviews] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -88,7 +90,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
     setPreviews((p) => [...p, s.url]);
     const prev = existing.slice(-6).map((r) => ({ text: r.text, amount: parseMoney(r.amount) }));
     // পড়া সার্ভারের পেছনে চলে: আগে কাজের নম্বর, তারপর কয়েক সেকেন্ড পর পর খোঁজ (সব মিলিয়ে ৩ মিনিট পর্যন্ত)
-    const start = await postJson<{ job: string }>("/api/photo-sales", { image: s.data, mime: s.mime, prev }, 60_000);
+    const start = await postJson<{ job: string }>("/api/photo-sales", { image: s.data, mime: s.mime, prev, kind }, 60_000);
     if (!start.ok) {
       setError(t(start.error));
       return null;
@@ -187,8 +189,8 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
     }
     try {
       const old = localStorage.getItem(saleKey);
-      if (old && JSON.parse(old)?.lines?.length && !window.confirm(t("বিক্রির পাতায় একটা অসম্পূর্ণ বিক্রি আছে। সেটা মুছে এগুলো বসাবেন?"))) return;
-      // একই প্রোডাক্ট কয়েকবার থাকলে আলাদা লাইনই থাকে না, তাই এক লাইনে যোগ করি
+      if (old && JSON.parse(old)?.lines?.length && !window.confirm(buy ? t("কেনার পাতায় একটা অসম্পূর্ণ কেনা আছে। সেটা মুছে এগুলো বসাবেন?") : t("বিক্রির পাতায় একটা অসম্পূর্ণ বিক্রি আছে। সেটা মুছে এগুলো বসাবেন?"))) return;
+      // একই প্রোডাক্ট কয়েকবার থাকলে এক লাইনে যোগ করি
       const byId = new Map<string, { c: Candidate; qty: number; amount: number }>();
       for (const r of chosen) {
         const q = parseQty(r.qty);
@@ -199,43 +201,67 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
           cur.amount += a;
         } else byId.set(r.product!.id, { c: r.product!, qty: q, amount: a });
       }
-      localStorage.setItem(
-        saleKey,
-        JSON.stringify({
-          v: 1,
-          clientKey: uuid(),
-          date: canBackdate ? date : todayDhaka(),
-          lines: [...byId.values()].map(({ c, qty, amount }) => {
-            const unit = Math.round(amount / qty);
-            return {
+      const draft = buy
+        ? {
+            // কেনার পাতার ড্রাফট: ছবির টাকা = কেনা দামের মোট, বিক্রি দাম প্রোডাক্টের এখনকারটা
+            v: 1,
+            clientKey: uuid(),
+            date,
+            dateTouched: date !== todayDhaka(),
+            party: null,
+            supplierBillNo: "",
+            lines: [...byId.values()].map(({ c, qty, amount }) => ({
+              uid: uuid().slice(0, 8),
               productId: c.id,
               name: c.name,
               code: c.code,
               unit: c.unit,
               stock: c.stock,
-              isService: c.isService,
               qty: qtyText(qty, false),
-              price: moneyInput(unit),
-              discount: amount - Math.round(unit * qty) < 0 ? moneyInput(Math.round(unit * qty) - amount) : "",
-              retail: c.salePrice,
-              wholesale: c.wholesalePrice,
-            };
-          }),
-          party: null,
-          customerName: "",
-          discount: "",
-          discountPct: false,
-          delivery: "",
-          payments: [{ method: "cash", amount: "" }],
-          paidTouched: false,
-          note: t("খাতার ছবি থেকে"),
-          updatedAt: Date.now(),
-        }),
-      );
+              price: moneyInput(amount > 0 ? Math.round(amount / qty) : cachedProduct(c.id)?.purchasePrice ?? 0),
+              salePrice: moneyInput(c.salePrice),
+              oldSale: c.salePrice,
+            })),
+            discount: "",
+            payments: [{ method: "cash", amount: "" }],
+            credit: false,
+            note: t("খাতার ছবি থেকে"),
+          }
+        : {
+            v: 1,
+            clientKey: uuid(),
+            date: canBackdate ? date : todayDhaka(),
+            lines: [...byId.values()].map(({ c, qty, amount }) => {
+              const unit = Math.round(amount / qty);
+              return {
+                productId: c.id,
+                name: c.name,
+                code: c.code,
+                unit: c.unit,
+                stock: c.stock,
+                isService: c.isService,
+                qty: qtyText(qty, false),
+                price: moneyInput(unit),
+                discount: amount - Math.round(unit * qty) < 0 ? moneyInput(Math.round(unit * qty) - amount) : "",
+                retail: c.salePrice,
+                wholesale: c.wholesalePrice,
+              };
+            }),
+            party: null,
+            customerName: "",
+            discount: "",
+            discountPct: false,
+            delivery: "",
+            payments: [{ method: "cash", amount: "" }],
+            paidTouched: false,
+            note: t("খাতার ছবি থেকে"),
+            updatedAt: Date.now(),
+          };
+      localStorage.setItem(saleKey, JSON.stringify(draft));
     } catch {
       return setError(t("এই ব্রাউজারে ড্রাফট রাখা গেল না"));
     }
-    router.push("/sales/new");
+    router.push(buy ? "/purchases/new" : "/sales/new");
   }
 
   return (
@@ -272,7 +298,7 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
             {t("সব মুছে নতুন পাতা শুরু করুন")}
           </button>
         )}
-        <p className="text-xs text-slate-500">{t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
+        <p className="text-xs text-slate-500">{buy ? t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই কেনায় নিন।") : t("ছবিটা পড়তে Google-এর Gemini AI-তে যায়। হাতের লেখা ভুল পড়তে পারে, তাই নিচে মিলিয়ে নিয়ে তবেই বিক্রিতে নিন।")}</p>
         <p className="text-xs text-slate-500">{t("আপনি কোনো লাইনে প্রোডাক্ট বাছলে সেটা মনে থাকে: পরের ছবিতে একই লেখা নিজে মিলবে, আর AI-কেও আপনার লেখার ধরন জানানো হয়।")}</p>
         <p className="text-xs text-slate-500">{t("লাইনে \"২টা\" বা \"2 pcs\" লেখা থাকলে পরিমাণ ২ ধরা হয়, কিছু লেখা না থাকলে ১। ডানের টাকা পুরো লাইনের মোট, তাই প্রতিটার দাম = মোট ÷ পরিমাণ।")}</p>
         {busy && (
@@ -384,8 +410,8 @@ export function PhotoSales({ saleKey, canAddProduct, canBackdate, units }: { sal
               <div className="flex justify-between"><span className="text-slate-600">{t("নেওয়া লাইন")}</span><span>{toBn(chosen.length)}</span></div>
               <div className="flex justify-between text-lg font-bold"><span>{t("মোট")}</span><span>{tk(total)}</span></div>
               {missing > 0 && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">{t("{0}টা লাইনে প্রোডাক্ট বাছা হয়নি, সেগুলো বাদ যাবে।", toBn(missing))}</p>}
-              <button className="btn-primary w-full py-3" disabled={!chosen.length} onClick={toSale}>{t("বিক্রির পাতায় নিন")}</button>
-              <p className="text-xs text-slate-500">{t("বিক্রির পাতায় সব আবার দেখে সেভ করবেন। সেভ না করা পর্যন্ত স্টক বা হিসাবে কিছু বদলাবে না।")}</p>
+              <button className="btn-primary w-full py-3" disabled={!chosen.length} onClick={toSale}>{buy ? t("কেনার পাতায় নিন") : t("বিক্রির পাতায় নিন")}</button>
+              <p className="text-xs text-slate-500">{buy ? t("কেনার পাতায় সাপ্লায়ার বেছে সব আবার দেখে সেভ করবেন। সেভ না করা পর্যন্ত স্টক বা হিসাবে কিছু বদলাবে না।") : t("বিক্রির পাতায় সব আবার দেখে সেভ করবেন। সেভ না করা পর্যন্ত স্টক বা হিসাবে কিছু বদলাবে না।")}</p>
             </div>
           </div>
         </div>

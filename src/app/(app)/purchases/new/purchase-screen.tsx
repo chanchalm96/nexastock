@@ -3,15 +3,18 @@
 import { t } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
-import { syncCatalog } from "@/lib/product-cache";
+import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
-import { moneyInput, parseMoney, parseQty, tk, toBn, todayDhaka } from "@/lib/format";
+import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { postJson, uuid } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { DateInput } from "@/components/date-input";
+import { QuickProduct } from "@/components/quick-product";
 
-type Line = { productId: string; name: string; unit: string; qty: string; price: string; salePrice: string; oldSale: number };
+type Line = { uid?: string; productId: string; name: string; code?: string | null; unit: string; stock?: number; qty: string; price: string; salePrice: string; oldSale: number };
+type Pay = { method: string; amount: string };
 type Draft = {
   v: 1;
   clientKey: string;
@@ -20,28 +23,49 @@ type Draft = {
   party: PickedParty | null;
   supplierBillNo: string;
   lines: Line[];
-  discount: string;
-  method: string;
-  paid: string;
+  discount: string; // টাকায় (৳)
+  discPct?: string; // শতাংশে লেখা হলে; থাকলে মোট বদলালে টাকা আবার হিসাব হয়
+  credit?: boolean; // বাকিতে কেনা (না হলে পুরো টাকা দেওয়া ধরা হয়)
+  payments: Pay[];
+  paidTouched?: boolean; // টাকার ঘর হাতে বদলানো হলে
   note: string;
   purchaseOrderId?: string; // পারচেজ অর্ডার থেকে কেনায় আনা হলে
   orderNo?: number;
   advanceAvail?: number; // সাপ্লায়ারকে দেওয়া অগ্রিম যা কাটা যাবে (পয়সা)
   dueDate?: string; // শুধু অর্ডারে: মাল আসার তারিখ
+  // পুরোনো ড্রাফট/অর্ডার থেকে আসা: এক মাধ্যমে এক টাকা
+  method?: string;
+  paid?: string;
 };
-const empty = (): Draft => ({ v: 1, clientKey: uuid(), date: todayDhaka(), party: null, supplierBillNo: "", lines: [], discount: "", method: "cash", paid: "", note: "" });
+const empty = (): Draft => ({ v: 1, clientKey: uuid(), date: todayDhaka(), party: null, supplierBillNo: "", lines: [], discount: "", payments: [{ method: "cash", amount: "" }], note: "" });
+const newUid = () => Math.random().toString(36).slice(2, 10);
 
-export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: string; mode?: "purchase" | "order" }) {
+// পুরোনো ড্রাফট (method/paid) নতুন আকারে
+function upgrade(s: Draft): Draft {
+  const payments = s.payments?.length ? s.payments : [{ method: s.method || "cash", amount: s.paid ?? "" }];
+  const paidTouched = s.paidTouched ?? !!(s.paid && parseMoney(s.paid) > 0);
+  const credit = s.credit ?? (s.payments ? false : !paidTouched);
+  return { ...s, payments, paidTouched, credit, lines: s.lines.map((l) => ({ ...l, uid: l.uid ?? newUid() })) };
+}
+
+const pctText = (n: number) => (n ? String(Math.round(n * 100) / 100) : "");
+
+export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = false, units = [] }: { storageKey: string; mode?: "purchase" | "order"; canAddProduct?: boolean; units?: string[] }) {
   const order = mode === "order";
   const [d, setD] = useState<Draft>(empty);
   const [loaded, setLoaded] = useState(false);
+  const [quickName, setQuickName] = useState<string | null>(null);
+  const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [state, setState] = useState<{ kind: "idle" | "saving" } | { kind: "error"; msg: string; network?: boolean } | { kind: "done"; id: string; billNo: number; total: number; due: number }>({ kind: "idle" });
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
       const s = raw ? (JSON.parse(raw) as Draft) : null;
-      if (s?.v === 1 && s.lines?.length) setD(s.dateTouched ? s : { ...s, date: todayDhaka() });
+      if (s?.v === 1 && s.lines?.length) {
+        const u = upgrade(s);
+        setD(u.dateTouched ? u : { ...u, date: todayDhaka() });
+      }
     } catch {}
     setLoaded(true);
   }, [storageKey]);
@@ -53,27 +77,69 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
     } catch {}
   }, [d, loaded, storageKey, state.kind]);
 
+  // লাইনের স্টক এখনকার সংখ্যায় (ব্রাউজারের তালিকা থেকে)
+  useEffect(() => {
+    if (!loaded) return;
+    const refresh = () =>
+      setD((x) => {
+        let changed = false;
+        const lines = x.lines.map((l) => {
+          const p = cachedProduct(l.productId);
+          if (p && p.stock !== l.stock) {
+            changed = true;
+            return { ...l, stock: p.stock, code: l.code ?? p.code };
+          }
+          return l;
+        });
+        return changed ? { ...x, lines } : x;
+      });
+    refresh();
+    const off = onCatalogChange(refresh);
+    syncCatalog();
+    return () => {
+      off();
+    };
+  }, [loaded]);
+
   const up = (p: Partial<Draft>) => {
     if (state.kind === "error") setState({ kind: "idle" });
     setD((x) => ({ ...x, ...p }));
   };
-  const subtotal = d.lines.reduce((s, l) => s + Math.round(parseQty(l.qty) * parseMoney(l.price)), 0);
-  const total = Math.max(0, subtotal - parseMoney(d.discount));
-  const paid = parseMoney(d.paid);
+  const lineTotal = (l: Line) => Math.round(parseQty(l.qty) * parseMoney(l.price));
+  const subtotal = d.lines.reduce((s, l) => s + lineTotal(l), 0);
+  const totalQty = d.lines.reduce((s, l) => s + parseQty(l.qty), 0);
+  // ছাড়: শতাংশে লিখলে মোট বদলালে টাকা আবার হিসাব হয়
+  const discount = Math.min(subtotal, d.discPct !== undefined ? Math.round((subtotal * (Number(d.discPct.replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c)))) || 0)) / 100) : parseMoney(d.discount));
+  const total = Math.max(0, subtotal - discount);
   // অর্ডার থেকে আনা কেনায় অগ্রিম নিজে থেকে কাটে
-  const adv = !order && d.purchaseOrderId ? Math.min(d.advanceAvail ?? 0, Math.max(0, total - paid)) : 0;
+  const advFull = !order && d.purchaseOrderId ? Math.min(d.advanceAvail ?? 0, total) : 0;
+  // নগদে কেনা: হাতে না বদলালে পুরো টাকা দেওয়া; বাকিতে: শূন্য
+  const pays: { method: string; amount: number }[] = d.paidTouched
+    ? d.payments.map((p) => ({ method: p.method, amount: parseMoney(p.amount) })).filter((p) => p.amount > 0)
+    : d.credit || order
+      ? []
+      : [{ method: d.payments[0]?.method || "cash", amount: total - advFull }].filter((p) => p.amount > 0);
+  const paid = pays.reduce((s, p) => s + p.amount, 0);
+  const adv = Math.min(advFull, Math.max(0, total - paid));
   const due = total - paid - adv;
 
   function add(p: PickedProduct) {
-    if (d.lines.some((l) => l.productId === p.id)) return;
-    up({ lines: [...d.lines, { productId: p.id, name: p.name, unit: p.unit, qty: "1", price: moneyInput(p.purchasePrice ?? 0), salePrice: moneyInput(p.salePrice), oldSale: p.salePrice }] });
+    up({
+      lines: [...d.lines, { uid: newUid(), productId: p.id, name: p.name, code: p.code, unit: p.unit, stock: p.stock, qty: "1", price: moneyInput(p.purchasePrice ?? 0), salePrice: moneyInput(p.salePrice), oldSale: p.salePrice }],
+    });
+  }
+  function swap(i: number, p: PickedProduct) {
+    up({ lines: d.lines.map((l, j) => (j === i ? { ...l, productId: p.id, name: p.name, code: p.code, unit: p.unit, stock: p.stock, price: moneyInput(p.purchasePrice ?? 0), salePrice: moneyInput(p.salePrice), oldSale: p.salePrice } : l)) });
+    setSwapIdx(null);
   }
   const setLine = (i: number, p: Partial<Line>) => up({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) });
+  const shownPays: Pay[] = d.paidTouched ? d.payments : [{ method: d.payments[0]?.method || "cash", amount: d.credit || order ? "" : moneyInput(Math.max(0, total - advFull)) }];
+  const setPay = (i: number, p: Partial<Pay>) => up({ paidTouched: true, payments: shownPays.map((x, j) => (j === i ? { ...x, ...p } : x)) });
 
   async function save() {
     if (!d.party) return setState({ kind: "error", msg: t("সাপ্লায়ার বেছে নিন") });
     if (!d.lines.length) return setState({ kind: "error", msg: t("অন্তত একটা প্রোডাক্ট যোগ করুন") });
-    if (paid > total) return setState({ kind: "error", msg: t("বিলের চেয়ে বেশি টাকা লেখা হয়েছে") });
+    if (paid + adv > total) return setState({ kind: "error", msg: t("বিলের চেয়ে বেশি টাকা লেখা হয়েছে") });
     setState({ kind: "saving" });
     const items = d.lines.map((l) => ({ productId: l.productId, qty: parseQty(l.qty), price: parseMoney(l.price), salePrice: parseMoney(l.salePrice) }));
     const r = order
@@ -84,9 +150,9 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
           dueDate: d.dueDate || null,
           partyId: d.party.id,
           items,
-          discount: parseMoney(d.discount),
+          discount,
           advance: paid,
-          advanceMethod: d.method,
+          advanceMethod: pays[0]?.method ?? "cash",
           note: d.note,
         })
       : await postJson<{ id: string; billNo: number; total: number; due: number }>("/api/purchases", {
@@ -95,8 +161,8 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
           partyId: d.party.id,
           supplierBillNo: d.supplierBillNo,
           items,
-          discount: parseMoney(d.discount),
-          payments: [...(paid ? [{ method: d.method, amount: paid }] : []), ...(adv ? [{ method: "advance", amount: adv }] : [])],
+          discount,
+          payments: [...pays, ...(adv ? [{ method: "advance", amount: adv }] : [])],
           note: d.note,
           purchaseOrderId: d.purchaseOrderId ?? null,
         });
@@ -122,83 +188,259 @@ export function PurchaseScreen({ storageKey, mode = "purchase" }: { storageKey: 
     );
   }
 
+  const cols = "md:grid-cols-[2rem_minmax(0,1fr)_6.5rem_8rem_8rem_8rem_2rem]";
+  const entryRow = (
+    <div className={`flex items-center gap-2 p-3 ${d.lines.length ? "border-t border-slate-200" : ""}`}>
+      <span className="hidden w-8 shrink-0 text-center text-slate-400 md:block">{d.lines.length ? toBn(d.lines.length + 1) : "#"}</span>
+      <div className="min-w-0 flex-1">
+        <ProductPicker
+          onPick={add}
+          showCost
+          onCreate={canAddProduct ? (name) => setQuickName(name) : undefined}
+          placeholder={order ? t("কোন প্রোডাক্ট অর্ডার দেবেন? নাম বা কোড লিখুন") : t("কোন প্রোডাক্ট কিনলেন? নাম বা কোড লিখুন")}
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="grid gap-4 p-4 lg:grid-cols-[1fr_360px] lg:p-6">
-      <div className="space-y-3">
-        {d.purchaseOrderId && d.orderNo && (
-          <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t("পারচেজ অর্ডার #{0}-এর বাকি মাল আনা হয়েছে। যা এসেছে সেটুকু রেখে সেভ করুন।", toBn(d.orderNo))}</div>
-        )}
-        {d.lines.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
-            {t("প্রোডাক্ট খুঁজে যোগ করুন। নতুন প্রোডাক্ট হলে আগে")} <Link href="/products/new" className="text-brand-700 underline">{t("প্রোডাক্ট যোগ")}</Link> {t("করুন।")}
-          </div>
-        ) : (
-          <div className="card divide-y divide-slate-100">
-            <div className="hidden grid-cols-[1fr_80px_110px_110px_100px_24px] gap-2 px-3 py-2 text-xs text-slate-500 sm:grid">
-              <span>{t("প্রোডাক্ট")}</span><span>{t("পরিমাণ")}</span><span>{t("কেনা দাম")}</span><span>{t("নতুন বিক্রি দাম")}</span><span className="text-right">{t("মোট")}</span><span />
+    <div className="space-y-4 p-4 lg:p-6">
+      {quickName !== null && (
+        <QuickProduct
+          name={quickName}
+          units={units}
+          showCost
+          onClose={() => setQuickName(null)}
+          onDone={(p) => {
+            setQuickName(null);
+            add(p);
+          }}
+        />
+      )}
+      {d.purchaseOrderId && d.orderNo && (
+        <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t("পারচেজ অর্ডার #{0}-এর বাকি মাল আনা হয়েছে। যা এসেছে সেটুকু রেখে সেভ করুন।", toBn(d.orderNo))}</div>
+      )}
+
+      {/* উপরে সাপ্লায়ার, মেমো, তারিখ, নগদ/বাকি */}
+      <div className="card grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+        <div className="min-w-0">
+          <div className="label">{t("সাপ্লায়ার *")}</div>
+          <PartyPicker type="supplier" value={d.party} onChange={(party) => up({ party })} />
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          {order ? (
+            <div>
+              <div className="label">{t("মাল আসার তারিখ")}</div>
+              <DateInput className="w-auto" value={d.dueDate ?? ""} min={d.date} onChange={(v) => up({ dueDate: v })} />
             </div>
+          ) : (
+            <div>
+              <div className="label">{t("সাপ্লায়ারের মেমো নং")}</div>
+              <input className="input w-40" value={d.supplierBillNo} onChange={(e) => up({ supplierBillNo: e.target.value })} />
+            </div>
+          )}
+          <div>
+            <div className="label">{order ? t("অর্ডারের তারিখ") : t("তারিখ")}</div>
+            <DateInput className="w-auto" value={d.date} max={todayDhaka()} onChange={(v) => up({ date: v, dateTouched: true })} />
+          </div>
+          {!order && (
+            <div>
+              <div className="label">{t("কেনার ধরন")}</div>
+              <Seg
+                options={[
+                  [t("নগদ"), !d.credit, () => up({ credit: false, paidTouched: false })],
+                  [t("বাকি"), !!d.credit, () => up({ credit: true, paidTouched: false })],
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* আইটেমের টেবিল, পুরো চওড়া */}
+      <div className="card">
+        <div className={`hidden gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-500 md:grid ${cols}`}>
+          <span className="text-center">{t("ক্রম")}</span>
+          <span>{t("আইটেম")}</span>
+          <span>{t("পরিমাণ")}</span>
+          <span>{t("কেনা দাম")}</span>
+          <span>{t("বিক্রি দাম")}</span>
+          <span>{t("মোট দাম")}</span>
+          <span />
+        </div>
+        {d.lines.length === 0 ? (
+          <>
+            {entryRow}
+            <div className="p-8 pt-4 text-center text-slate-500">
+              {t("প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
+              {canAddProduct ? (
+                <div className="mt-1 text-sm">{t("তালিকায় না থাকলে \"+ নতুন প্রোডাক্ট\" থেকে এখনই বানানো যায়।")}</div>
+              ) : (
+                <div className="mt-1 text-sm">{t("নতুন প্রোডাক্ট হলে আগে")} <Link href="/products/new" className="text-brand-700 underline">{t("প্রোডাক্ট যোগ")}</Link> {t("করুন।")}</div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="divide-y divide-slate-100">
             {d.lines.map((l, i) => (
-              <div key={l.productId} className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-[1fr_80px_110px_110px_100px_24px] sm:items-center">
-                <div className="col-span-2 font-medium sm:col-span-1">{l.name}</div>
-                <input className="input h-9" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={t("পরিমাণ")} placeholder={t("পরিমাণ")} />
-                <input className="input h-9" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={t("কেনা দাম")} placeholder={t("কেনা দাম")} />
-                <input className="input h-9" inputMode="decimal" value={l.salePrice} onChange={(e) => setLine(i, { salePrice: e.target.value })} aria-label={t("বিক্রি দাম")} placeholder={t("বিক্রি দাম")} />
-                <div className="text-right font-semibold">{tk(Math.round(parseQty(l.qty) * parseMoney(l.price)))}</div>
-                <button className="text-slate-400" onClick={() => up({ lines: d.lines.filter((_, j) => j !== i) })}>✕</button>
+              <div key={l.uid ?? `${l.productId}:${i}`} className={`grid grid-cols-2 gap-2 p-3 md:items-start md:py-2 ${cols}`}>
+                <span className="hidden h-10 items-center justify-center text-sm text-slate-500 md:flex">{toBn(i + 1)}</span>
+                <div className="col-span-2 flex min-w-0 items-start gap-2 md:col-span-1">
+                  <span className="pt-2.5 text-sm text-slate-400 md:hidden">{toBn(i + 1)}.</span>
+                  <div className="min-w-0 flex-1">
+                    {swapIdx === i ? (
+                      <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <ProductPicker autoFocus showCost className="input h-10" placeholder={t("অন্য প্রোডাক্ট খুঁজুন...")} onPick={(p) => swap(i, p)} />
+                        </div>
+                        <button type="button" className="btn-secondary h-10 px-2 text-sm" onClick={() => setSwapIdx(null)}>{t("বাতিল")}</button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="flex h-10 w-full items-center truncate rounded-xl border border-slate-200 bg-(--nx-surface) px-3 text-left text-[15px] font-medium hover:border-brand-500"
+                        title={t("চাপ দিয়ে অন্য প্রোডাক্ট বাছুন")}
+                        onClick={() => setSwapIdx(i)}
+                      >
+                        <span className="truncate">{l.name}</span>
+                      </button>
+                    )}
+                    <div className="mt-0.5 px-1 text-xs text-slate-500">
+                      {l.code && <>{l.code} · </>}
+                      {l.stock !== undefined && <>{t("এখন স্টক")} {qtyText(l.stock)} {t(l.unit ?? "")}</>}
+                    </div>
+                  </div>
+                  <button className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-400 hover:text-red-600 md:hidden" onClick={() => up({ lines: d.lines.filter((_, j) => j !== i) })} title={t("বাদ দিন")} aria-label={t("বাদ দিন")}>
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <label className="block text-xs text-slate-500">
+                  <span className="mb-0.5 block md:hidden">{t("পরিমাণ")}</span>
+                  <input className="input h-10 text-right" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} onFocus={(e) => e.target.select()} aria-label={t("পরিমাণ")} />
+                </label>
+                <label className="block text-xs text-slate-500">
+                  <span className="mb-0.5 block md:hidden">{t("কেনা দাম")}</span>
+                  <input className="input h-10 text-right" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} onFocus={(e) => e.target.select()} aria-label={t("কেনা দাম")} />
+                </label>
+                <label className="block text-xs text-slate-500">
+                  <span className="mb-0.5 block md:hidden">{t("বিক্রি দাম")}</span>
+                  <input className="input h-10 text-right" inputMode="decimal" value={l.salePrice} onChange={(e) => setLine(i, { salePrice: e.target.value })} onFocus={(e) => e.target.select()} aria-label={t("বিক্রি দাম")} />
+                  {parseMoney(l.salePrice) !== l.oldSale && parseMoney(l.salePrice) > 0 && <span className="mt-0.5 block text-[11px] leading-tight text-brand-700">{t("আগে {0}", tk(l.oldSale))}</span>}
+                </label>
+                <div className="block text-xs text-slate-500">
+                  <span className="mb-0.5 block md:hidden">{t("মোট দাম")}</span>
+                  <div className="input flex h-10 items-center justify-end bg-slate-50 font-semibold text-slate-900">{tk(lineTotal(l))}</div>
+                </div>
+                <button className="hidden h-10 items-center justify-center text-slate-400 hover:text-red-600 md:flex" onClick={() => up({ lines: d.lines.filter((_, j) => j !== i) })} title={t("বাদ দিন")} aria-label={t("বাদ দিন")}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             ))}
+            {entryRow}
+            <div className={`grid grid-cols-2 gap-2 border-t border-slate-200 px-3 py-2 text-sm font-semibold md:grid ${cols}`}>
+              <span className="hidden md:block" />
+              <span className="text-slate-500 md:text-right">{t("মোট")}</span>
+              <span className="text-right">{qtyText(totalQty)}</span>
+              <span className="hidden md:block" />
+              <span className="hidden md:block" />
+              <span className="col-span-2 text-right md:col-span-1">{tk(subtotal)}</span>
+              <span className="hidden md:block" />
+            </div>
           </div>
         )}
-        {/* লেখার ঘর তালিকার নিচে, একটা মাল বাছলে নিচে আবার খালি ঘর */}
-        <ProductPicker onPick={add} showCost placeholder={order ? t("কোন প্রোডাক্ট অর্ডার দেবেন? নাম বা কোড লিখুন") : t("কোন প্রোডাক্ট কিনলেন? নাম বা কোড লিখুন")} />
       </div>
-      <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        <div className="card space-y-3 p-4">
-          <div className="label mb-0">{t("সাপ্লায়ার *")}</div>
-          <PartyPicker type="supplier" value={d.party} onChange={(party) => up({ party })} />
-          <div className="grid grid-cols-2 gap-2">
-            {order ? (
-              <label className="text-xs text-slate-500">
-                {t("মাল আসার তারিখ")}
-                <DateInput className="mt-1" value={d.dueDate ?? ""} min={d.date} onChange={(v) => up({ dueDate: v })} />
-              </label>
-            ) : (
-              <input className="input" placeholder={t("সাপ্লায়ারের মেমো নং")} value={d.supplierBillNo} onChange={(e) => up({ supplierBillNo: e.target.value })} />
-            )}
-            <label className={order ? "text-xs text-slate-500" : ""}>
-              {order && t("অর্ডারের তারিখ")}
-              <DateInput className={order ? "mt-1" : ""} value={d.date} max={todayDhaka()} onChange={(v) => up({ date: v, dateTouched: true })} />
-            </label>
-          </div>
-        </div>
+
+      {/* নিচে বাঁয়ে টাকা দেওয়া (কয়েক মাধ্যমে), ডানে হিসাব */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <div className="card space-y-2 p-4">
-          <div className="flex justify-between"><span className="text-slate-600">{t("মোট")}</span><span>{tk(subtotal)}</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-600">{t("ছাড়")}</span><input className="input h-9 w-28 text-right" inputMode="decimal" placeholder={t("০")} value={d.discount} onChange={(e) => up({ discount: e.target.value })} /></div>
-          <div className="flex justify-between border-t border-slate-200 pt-2 text-xl font-bold"><span>{t("সর্বমোট")}</span><span>{tk(total)}</span></div>
-          {adv > 0 && <div className="flex justify-between text-sm"><span className="text-slate-600">{t("অর্ডারের অগ্রিম থেকে")}</span><span>{tk(adv)}</span></div>}
-          {order && <div className="text-sm text-slate-600">{t("অগ্রিম দিলে (ঐচ্ছিক)")}</div>}
-          <div className="flex gap-2">
-            <select className="input h-10 w-28" value={d.method} onChange={(e) => up({ method: e.target.value })}>
-              {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
-            <input className="input h-10 text-right" inputMode="decimal" placeholder={order ? t("অগ্রিম কত দিলেন") : t("কত টাকা দিলেন")} value={d.paid} onChange={(e) => up({ paid: e.target.value })} />
-            <button className="btn-secondary h-10 px-2 text-sm whitespace-nowrap" onClick={() => up({ paid: moneyInput(total - adv) })}>{t("পুরোটা")}</button>
+          <div className="label mb-0">{order ? t("অগ্রিম দিলে (ঐচ্ছিক)") : t("টাকা দেওয়া")}</div>
+          {shownPays.map((p, i) => (
+            <div key={i} className="flex gap-2">
+              <select className="input h-10 w-32" value={p.method} onChange={(e) => setPay(i, { method: e.target.value })}>
+                {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+              <input className="input h-10 text-right" inputMode="decimal" placeholder={order ? t("অগ্রিম কত দিলেন") : t("কত টাকা দিলেন")} value={p.amount} onChange={(e) => setPay(i, { amount: e.target.value })} onFocus={(e) => e.target.select()} />
+              {shownPays.length > 1 && (
+                <button className="flex h-10 w-8 shrink-0 items-center justify-center text-slate-400 hover:text-red-600" onClick={() => up({ paidTouched: true, payments: shownPays.filter((_, j) => j !== i) })} aria-label={t("বাদ দিন")}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-secondary h-9 px-3 text-sm" onClick={() => up({ paidTouched: true, payments: [...shownPays, { method: shownPays.some((p) => p.method === "cash") ? "bkash" : "cash", amount: "" }] })}>{t("+ আরেক মাধ্যমে")}</button>
+            {!order && (
+              <button className="btn-secondary h-9 px-3 text-sm" onClick={() => up({ paidTouched: false, credit: false })}>{t("পুরোটা দিয়েছি")}</button>
+            )}
           </div>
-          {!order && due > 0 && <div className="flex justify-between rounded-lg bg-red-50 p-2 font-semibold text-red-700"><span>{t("দেনা থাকবে")}</span><span>{tk(due)}</span></div>}
-          {order && <div className="flex justify-between text-sm"><span className="text-slate-600">{t("মাল এলে দিতে হবে")}</span><span>{tk(due)}</span></div>}
-          {!order && d.party && due > 0 && <p className="text-xs text-slate-500">{t("সেভের পর")} {d.party.name}{t("-এর")} {balanceText(d.party.balance - due)}</p>}
+          <input className="input mt-2" placeholder={t("নোট (ঐচ্ছিক)")} value={d.note} onChange={(e) => up({ note: e.target.value })} />
         </div>
-        <input className="input" placeholder={t("নোট (ঐচ্ছিক)")} value={d.note} onChange={(e) => up({ note: e.target.value })} />
-        {state.kind === "error" && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {state.msg}
-            {state.network && <div>{t("ড্রাফট রাখা আছে, আবার চেষ্টা করুন; দুইবার সেভ হবে না।")}</div>}
+
+        <div className="card space-y-2 p-4">
+          <Row label={t("মোট")}>{tk(subtotal)}</Row>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-600">{t("ছাড়")}</span>
+            <div className="flex h-10 w-56 overflow-hidden rounded-xl border border-slate-300 bg-(--nx-surface) focus-within:border-brand-600">
+              <input
+                className="w-0 min-w-0 flex-1 bg-transparent px-2 text-right text-sm text-slate-900 outline-none"
+                inputMode="decimal"
+                placeholder="0"
+                value={d.discPct ?? pctText(subtotal ? (discount * 100) / subtotal : 0)}
+                onChange={(e) => up({ discPct: e.target.value })}
+                onFocus={(e) => e.target.select()}
+                aria-label={t("ছাড় শতাংশে")}
+              />
+              <span className="flex items-center bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">%</span>
+              <span className="flex items-center border-l border-slate-200 bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">৳</span>
+              <input
+                className="w-0 min-w-0 flex-1 bg-transparent px-2 text-right text-sm text-slate-900 outline-none"
+                inputMode="decimal"
+                placeholder="0"
+                value={d.discPct !== undefined ? moneyInput(discount) : d.discount}
+                onChange={(e) => up({ discount: e.target.value, discPct: undefined })}
+                onFocus={(e) => e.target.select()}
+                aria-label={t("ছাড় টাকায়")}
+              />
+            </div>
           </div>
-        )}
-        <button className="btn-primary w-full py-3" disabled={state.kind === "saving"} onClick={save}>
-          {state.kind === "saving" ? t("সেভ হচ্ছে...") : state.kind === "error" ? t("আবার চেষ্টা") : order ? t("অর্ডার সেভ করুন") : t("কেনা সেভ করুন")}
-        </button>
+          <div className="flex justify-between border-t border-slate-200 pt-2 text-xl font-bold"><span>{t("সর্বমোট")}</span><span>{tk(total)}</span></div>
+          {adv > 0 && <Row label={t("অর্ডারের অগ্রিম থেকে")}>{tk(adv)}</Row>}
+          <Row label={order ? t("অগ্রিম") : t("দেওয়া হলো")}>{tk(paid)}</Row>
+          {!order && due > 0 && <div className="flex justify-between rounded-lg bg-red-50 p-2 font-semibold text-red-700"><span>{t("দেনা থাকবে")}</span><span>{tk(due)}</span></div>}
+          {order && <Row label={t("মাল এলে দিতে হবে")}>{tk(due)}</Row>}
+          {!order && d.party && due > 0 && <p className="text-xs text-slate-500">{t("সেভের পর")} {d.party.name}{t("-এর")} {balanceText(d.party.balance - due)}</p>}
+          {state.kind === "error" && (
+            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {state.msg}
+              {state.network && <div>{t("ড্রাফট রাখা আছে, আবার চেষ্টা করুন; দুইবার সেভ হবে না।")}</div>}
+            </div>
+          )}
+          <button className="btn-primary w-full py-3" disabled={state.kind === "saving"} onClick={save}>
+            {state.kind === "saving" ? t("সেভ হচ্ছে...") : state.kind === "error" ? t("আবার চেষ্টা") : order ? t("অর্ডার সেভ করুন") : t("কেনা সেভ করুন")}
+          </button>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function Seg({ options }: { options: [string, boolean, () => void][] }) {
+  return (
+    <div className="flex h-[42px] overflow-hidden rounded-xl border border-slate-300 text-sm">
+      {options.map(([label, on, fn]) => (
+        <button key={label} type="button" className={`px-4 ${on ? "bg-brand-600 font-medium text-ink-900" : "bg-(--nx-surface) text-slate-600"}`} onClick={fn}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between">
+      <span className="text-slate-600">{label}</span>
+      <span>{children}</span>
     </div>
   );
 }

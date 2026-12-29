@@ -151,7 +151,14 @@ export function dropOverlap(prev: PrevLine[], lines: ReadLine[]): ReadLine[] {
   return lines;
 }
 
-export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = [], prev: PrevLine[] = [], budgetMs = 42_000): Promise<{ date: string | null; lines: ReadLine[] }> {
+// কেনার খাতা বা সাপ্লায়ারের মেমো: একই নিয়ম, শুধু লাইন মানে কেনা মাল আর ডানের টাকা কেনা দামের মোট
+function promptFor(kind: "sale" | "purchase") {
+  if (kind === "sale") return PROMPT;
+  return PROMPT.replace("handwritten daily sales notebook", "handwritten purchase notebook or a supplier's memo/challan (items the shop bought)")
+    .replace("Each line is one item sold, with its total price (taka) at the right. Read every sold-item line, top to bottom.", "Each line is one item bought, often with quantity, and its total cost (taka) at the right. If a line shows quantity x rate = amount, use the amount as the line total. Read every item line, top to bottom; skip the grand total and payment lines.");
+}
+
+export async function readNotebookPhoto(image: string, mime: string, hints: { text: string; name: string }[] = [], prev: PrevLine[] = [], budgetMs = 42_000, kind: "sale" | "purchase" = "sale"): Promise<{ date: string | null; lines: ReadLine[] }> {
   if (!process.env.GEMINI_API_KEY) throw new ActionError(tr("ছবি পড়ার AI এখনো চালু হয়নি"));
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new ActionError(tr("শুধু ছবি (JPG/PNG) দেওয়া যায়"));
   if (!image || image.length > 7_000_000) throw new ActionError(tr("ছবিটা অনেক বড়, আবার তুলে দিন"));
@@ -166,7 +173,7 @@ export async function readNotebookPhoto(image: string, mime: string, hints: { te
     const cont = prev.length
       ? `\n\nThis photo continues the same notebook page from an earlier photo. The last lines already read from the earlier photo were, in order:\n${prev.map((l) => `"${l.text.replace(/"/g, "'")}" ${Math.round(l.amount / 100)}`).join("\n")}\nThe top of this photo may show some of these same lines again: do not return those again; start from the first line after them. For ditto marks on the first new line, "the line above" is the last of these lines.`
       : "";
-    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: PROMPT + learned + cont }], budgetMs, READ_SCHEMA);
+    text = await gemini([{ inline_data: { mime_type: mime, data: image } }, { text: promptFor(kind) + learned + cont }], budgetMs, READ_SCHEMA);
   } catch (e) {
     throw new ActionError(geminiMessage(e));
   }
@@ -182,7 +189,7 @@ export async function readNotebookPhoto(image: string, mime: string, hints: { te
   if (!r.lines.length) {
     // কেন লাইন পাওয়া গেল না বোঝার জন্য উত্তরের শুরুটা লগে (key বা ছবি নয়)
     console.error("gemini read: no lines", text.replace(/\s+/g, " ").slice(0, 400));
-    throw new ActionError(tr("ছবিতে কোনো বিক্রির লাইন পাওয়া যায়নি"));
+    throw new ActionError(tr("ছবিতে কোনো মালের লাইন পাওয়া যায়নি"));
   }
   return r;
 }

@@ -29,6 +29,14 @@ import type { Role } from "@/db/schema";
 import { PLANS, TRIAL_DAYS, planById, subscriptionState } from "@/lib/plans";
 import { updateShop } from "@/server/settings";
 import { PAYMENT_METHODS } from "@/lib/business-types";
+import { recordCashCount, recentCashCounts } from "@/server/cash";
+import { setPromiseDate } from "@/server/parties";
+import { listActivity } from "@/server/activity";
+import { expiringProducts, restockList, topProductIds } from "@/server/restock";
+import { getQr, setQr } from "@/server/qr";
+import { setupSteps } from "@/server/onboarding";
+import { dailyShareText, dueShareText, saleShareText, shareUrl } from "@/server/share";
+import { waLink } from "@/lib/wa";
 
 // Android অ্যাপের বাকি সব কাজ এক জায়গায়: POST /api/app/op/<নাম>, শরীরে JSON।
 // প্রতিটা কাজ ওয়েবের সার্ভার অ্যাকশনের একই অনুমতি আর একই সার্ভার ফাংশন ব্যবহার করে।
@@ -384,6 +392,69 @@ const OPS: Record<string, Op> = {
   fieldRemove: { act: "settings", fn: async (c, b) => { await productsSrv.updateField(actor(c), id(b.id), { active: false }); return null; } },
   fieldsAll: { act: "settings", fn: async (c) => (await getFields(c.shop.id)).map((f) => ({ id: f.id, key: f.key, label: f.label, type: f.type, options: f.options ?? [] })) },
 
+  // ---------- গ্রাহকের কাছে পাঠানো (WhatsApp) ----------
+  // বিক্রির রসিদ: বার্তার লেখা, লগইন ছাড়া খোলা রসিদের লিংক আর wa.me লিংক
+  saleShare: {
+    act: "sell",
+    fn: async (c, b) => {
+      const s = await getSale(c.shop.id, id(b.id, "বিক্রি পাওয়া যায়নি"));
+      if (!s) throw new ActionError(t("বিক্রি পাওয়া যায়নি"));
+      const url = await shareUrl("r", s.sale.id);
+      const text = saleShareText({
+        shop: c.shop,
+        invoiceNo: s.sale.invoiceNo,
+        date: s.sale.date,
+        partyName: s.party?.name ?? s.sale.customerName,
+        items: s.items.map((i) => ({ name: i.name, qty: i.qty, total: i.total })),
+        total: s.sale.total,
+        paid: s.payments.filter((p) => p.direction === "in").reduce((a, p) => a + p.amount, 0) + s.sale.advanceUsed,
+        due: s.sale.due,
+        balance: s.party?.balance,
+        url,
+      });
+      return { text, url, phone: s.party?.phone ?? null, whatsapp: waLink(s.party?.phone, text) };
+    },
+  },
+  // পার্টির খাতার হিসাব / বাকির তাগাদা
+  partyShare: {
+    act: "editParties",
+    fn: async (c, b) => {
+      const p = await getParty(c.shop.id, id(b.id));
+      if (!p) throw new ActionError(t("পাওয়া যায়নি"));
+      const url = await shareUrl("s", p.id);
+      const text = dueShareText({ shop: c.shop, partyName: p.name, balance: p.balance, type: p.type, url });
+      return { text, url, phone: p.phone, whatsapp: waLink(p.phone, text), promiseDate: p.promiseDate };
+    },
+  },
+  promiseSet: { act: "collectDue", fn: async (c, b) => { await setPromiseDate(actor(c), id(b.partyId), isDate(b.date) ? (b.date as string) : null); return null; } },
+  // ---------- দিনশেষে নগদ মেলানো আর দিনের হিসাব ----------
+  cashCounts: { act: "reports", fn: async (c) => recentCashCounts(c.shop.id, 20) },
+  cashCount: {
+    act: "reports",
+    write: true,
+    fn: async (c, b) => {
+      const r = await recordCashCount(actor(c), { counted: Number(b.counted), note: str(b.note), adjust: !!b.adjust });
+      return { expected: r.expected, counted: r.counted, diff: r.diff, adjusted: r.adjusted };
+    },
+  },
+  dailySummary: {
+    act: "reports",
+    fn: async (c) => {
+      const today = todayDhaka();
+      const [day, bal, counts] = await Promise.all([periodSummary(c.shop.id, today, today), balances(c.shop.id), recentCashCounts(c.shop.id, 5)]);
+      const last = counts.find((x) => x.date === today && x.method === "cash");
+      const text = dailyShareText({ shop: c.shop, date: today, sales: day.sales, collected: day.collected, expenses: day.expenses, profit: day.profit, cashIn: day.cashIn, cashOut: day.cashOut, handCash: bal.cash ?? 0, count: last ? { counted: last.counted, diff: last.diff } : null });
+      return { text, whatsapp: waLink(null, text) };
+    },
+  },
+  // ---------- মালিকের খাতা, কেনার তালিকা, মেয়াদ ----------
+  activity: { act: "users", fn: async (c, b) => listActivity(c.shop.id, { action: str(b.action), before: str(b.before) ? new Date(String(b.before)) : undefined, limit: 100 }) },
+  restock: { act: "reports", fn: async (c) => restockList(c.shop.id) },
+  expiring: { act: "viewProducts", fn: async (c, b) => expiringProducts(c.shop.id, Number(b.days) > 0 ? Math.min(365, Number(b.days)) : 30) },
+  topProducts: { act: "sell", fn: async (c) => topProductIds(c.shop.id) },
+  setup: { fn: async (c) => (c.role === "owner" ? setupSteps(c.shop.id, c.user.id) : []) },
+  qrGet: { fn: async (c) => getQr(c.shop.id) },
+  qrSave: { act: "settings", fn: async (c, b) => { await setQr(actor(c), typeof b.data === "string" ? b.data : null, str(b.label)); return null; } },
   // ---------- খাতার ছবি: মালিকের মেলানো মনে রাখা ----------
   saveAliases: {
     act: "sell",

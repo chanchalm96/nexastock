@@ -69,12 +69,14 @@ export default async function SalePage({ params, searchParams }: { params: Promi
         // নতুন বিক্রির পাতা থেকে সেভ হয়ে এলে: সেভ হওয়ার খবর আর পরের বিক্রি শুরুর বোতাম
         <div className="no-print flex flex-wrap items-center gap-3 rounded-2xl bg-brand-50 p-4">
           <span className="text-2xl text-brand-700">✓</span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[12rem] flex-1">
             <div className="font-semibold text-brand-700">{sp.saved === "edit" ? t("বিক্রি #{0} এডিট হয়েছে", toBn(sale.invoiceNo)) : t("বিক্রি #{0} সেভ হয়েছে", toBn(sale.invoiceNo))}</div>
             {Number(sp.change) > 0 && <div className="text-lg font-bold text-amber-700">{t("কাস্টমারকে ফেরত দিন")} {tk(Number(sp.change))}</div>}
           </div>
-          <div className="flex flex-wrap gap-2">{share}</div>
-          <Link href="/sales/new" className="btn-primary" autoFocus>{t("+ নতুন বিক্রি")}</Link>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {share}
+            <Link href="/sales/new" className="btn-primary" autoFocus>{t("+ নতুন বিক্রি")}</Link>
+          </div>
           {sp.late && (
             <p className="w-full rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("নেট সমস্যার সময় এই বিক্রিটা আগেই সেভ হয়ে গিয়েছিল, তাই পরে করা বদলগুলো এতে নেই। বিস্তারিত দেখে দরকার হলে বাকিটা নতুন বিক্রি হিসেবে লিখুন।")}</p>
           )}

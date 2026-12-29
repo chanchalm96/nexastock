@@ -37,7 +37,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
-              <thead><tr><th>{t("নাম")}</th><th>{t("ফোন")}</th><th className="text-right">{t("বাকি")}</th><th></th></tr></thead>
+              <thead><tr><th>{t("নাম")}</th><th className="hidden sm:table-cell">{t("ফোন")}</th><th className="text-right">{t("বাকি")}</th><th></th></tr></thead>
               <tbody>
                 {list.rows.map((p) => (
                   <tr key={p.id}>
@@ -52,10 +52,10 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
                         )}
                       </div>
                     </td>
-                    <td>{p.phone ? <a href={`tel:${p.phone}`} className="text-slate-600">{toBn(p.phone)}</a> : ""}</td>
+                    <td className="hidden sm:table-cell">{p.phone ? <a href={`tel:${p.phone}`} className="text-slate-600">{toBn(p.phone)}</a> : ""}</td>
                     <td className={`text-right font-semibold ${p.balance > 0 ? "text-amber-700" : "text-red-600"}`}>{p.balance > 0 ? t("পাওনা") : t("দেনা")} {tk(Math.abs(p.balance))}</td>
                     <td className="text-right">
-                      <div className="flex justify-end gap-1.5">
+                      <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:justify-end">
                         {p.type === "customer" && p.balance > 0 && (
                           <ShareButtons compact phone={p.phone} label={t("তাগাদা")} text={dueShareText({ shop: ctx.shop, partyName: p.name, balance: p.balance, type: p.type, url: `${origin}/s/${linkToken("s", p.id)}` })} />
                         )}

@@ -73,7 +73,7 @@ export default async function CashPage() {
             )}
           </div>
         </div>
-        <div className="space-y-4">
+        <div className="space-y-4 max-lg:order-first">
           <CountForm expected={bal.cash ?? 0} />
           <AdjustForm />
         </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
+import { toBn } from "@/lib/format";
 import type { SetupStep } from "@/server/onboarding";
 
 const STEPS: Record<SetupStep["key"], { label: string; href: string; hint: string }> = {
@@ -25,7 +26,7 @@ export function SetupChecklist({ steps, shopId }: { steps: SetupStep[]; shopId: 
     <div className="card p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="font-semibold text-slate-900">{t("দোকান সাজানো: {0}টার মধ্যে {1}টা হয়েছে", steps.length, done)}</div>
+          <div className="font-semibold text-slate-900">{t("দোকান সাজানো: {0}টার মধ্যে {1}টা হয়েছে", toBn(steps.length), toBn(done))}</div>
           <div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
         </div>
         <button type="button" className="text-xs text-slate-500 hover:underline" onClick={() => { localStorage.setItem(key, "1"); setHidden(true); }}>{t("আর দেখাবেন না")}</button>

@@ -5,7 +5,7 @@ import { PAYMENT_METHODS } from "@/lib/business-types";
 import { todayDhaka } from "@/lib/format";
 import { appJson } from "@/server/app-api";
 
-const ACTIONS: Action[] = ["sell", "collectDue", "viewProducts", "editProducts", "viewCost", "purchase", "expense", "reports", "editParties", "deleteRecords", "settings", "users"];
+const ACTIONS: Action[] = ["sell", "collectDue", "viewProducts", "editProducts", "viewCost", "purchase", "expense", "reports", "editParties", "deleteRecords", "settings", "users", "subscription"];
 
 // অ্যাপ চালু হলে আর সিঙ্কে: কে, কোন দোকান, কী করতে পারে, দোকানের নিয়ম
 export const GET = () =>

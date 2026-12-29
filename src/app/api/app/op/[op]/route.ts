@@ -20,12 +20,13 @@ import { getProduct, stockHistory, createProduct, updateProduct, adjustStock, se
 import { getParty, updateParty, createParty, type PartyInput } from "@/server/parties";
 import { listQuotations, getQuotation, cancelQuotation } from "@/server/quotations";
 import { listOrders, getOrder, cancelOrder } from "@/server/orders";
-import { listMembers, addMember, updateMember, resetMemberPassword, changeOwnPassword } from "@/server/users";
+import { subscriptionPayments, listMembers, addMember, updateMember, resetMemberPassword, changeOwnPassword } from "@/server/users";
 import { createRecoveryCode, hasRecoveryCode } from "@/server/recovery";
 import { setLogo, logoVersion } from "@/server/logo";
 import { saveAliases } from "@/server/product-match";
 import * as productsSrv from "@/server/products";
 import type { Role } from "@/db/schema";
+import { PLANS, TRIAL_DAYS, planById, subscriptionState } from "@/lib/plans";
 import { updateShop } from "@/server/settings";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 
@@ -345,6 +346,22 @@ const OPS: Record<string, Op> = {
     },
   },
   memberPassword: { act: "users", fn: async (c, b) => { await resetMemberPassword(actor(c), id(b.userId), String(b.password ?? "")); return null; } },
+
+  // ---------- সাবস্ক্রিপশন (দেখা) ----------
+  subscription: {
+    act: "subscription",
+    fn: async (c) => {
+      const [pays, members] = await Promise.all([subscriptionPayments(c.shop.id), listMembers(c.shop.id)]);
+      const sub = subscriptionState(c.shop);
+      return {
+        status: sub.status, endsAt: sub.endsAt ? todayDhaka(sub.endsAt) : null, daysLeft: sub.daysLeft,
+        plan: planById(c.shop.plan)?.label ?? null, users: members.filter((m) => m.active).length,
+        plans: PLANS.map((p) => ({ id: p.id, label: p.label, monthly: p.monthly, maxUsers: p.maxUsers })),
+        trialDays: TRIAL_DAYS, support: process.env.SUPPORT_PHONE ?? null,
+        payments: pays.map((p) => ({ id: p.id, plan: planById(p.plan)?.label ?? p.plan, months: p.months, amount: p.amount, paidUntil: todayDhaka(p.paidUntil), method: p.method ?? null })),
+      };
+    },
+  },
 
   // ---------- নিজের অ্যাকাউন্ট ----------
   account: { fn: async (c) => ({ hasRecovery: await hasRecoveryCode(c.user.id) }) },

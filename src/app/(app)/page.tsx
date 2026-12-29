@@ -338,7 +338,7 @@ function PStat({ label, value, tone, href }: { label: string; value: string; ton
 }
 
 // Android অ্যাপ নামানোর ঘর (APK ফাইল public/download-এ)
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 function AppDownload() {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-3 sm:p-4">

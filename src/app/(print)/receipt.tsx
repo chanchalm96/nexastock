@@ -18,6 +18,7 @@ export type ReceiptData = {
   size?: PrintSize; // এই প্রিন্টে সেটিংসের মাপের বদলে
   validUntil?: string | null; // কোটেশনে
   quote?: boolean; // কোটেশনে "ধন্যবাদ, আবার আসবেন" না দিয়ে অন্য লেখা
+  qr?: { data: string; label: string | null } | null; // দোকানের পেমেন্ট QR
 };
 
 export type PrintSize = "58mm" | "80mm" | "a5" | "a4";
@@ -100,6 +101,13 @@ export function Receipt({ r }: { r: ReceiptData }) {
           <div className="mt-8 flex justify-between gap-4" style={{ fontSize: thermal ? "10px" : "12px" }}>
             <div className="flex-1 border-t border-black pt-0.5 text-center">{t("কাস্টমারের স্বাক্ষর")}</div>
             <div className="flex-1 border-t border-black pt-0.5 text-center">{t("দোকানের স্বাক্ষর")}</div>
+          </div>
+        )}
+        {r.qr && (
+          <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
+            <div className="font-semibold">{t("স্ক্যান করে পেমেন্ট করুন")}</div>
+            <img src={r.qr.data} alt="QR" className="mx-auto mt-1" style={{ width: thermal ? "30mm" : "32mm", imageRendering: "pixelated" }} />
+            {r.qr.label && <div>{r.qr.label}</div>}
           </div>
         )}
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">

@@ -8,6 +8,7 @@ import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import { newAvgCost } from "./purchases";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
 const R = schema.saleReturns;
 
@@ -22,7 +23,7 @@ export type ReturnInput = {
   note?: string | null;
 };
 
-export async function createSaleReturn(actor: Actor, input: ReturnInput) {
+async function createSaleReturnInner(actor: Actor, input: ReturnInput) {
   if (!isUuid(input.clientKey)) throw new ActionError(t("ফর্মটা আবার খুলুন"));
   const items = (input.items ?? []).filter((i) => i && i.qty > 0);
   if (!items.length) throw new ActionError(t("কোন মাল ফেরত হচ্ছে সেটা দিন"));
@@ -186,4 +187,10 @@ export async function getReturn(shopId: string, id: string) {
   if (!row) return null;
   const items = await db.select().from(schema.saleReturnItems).where(eq(schema.saleReturnItems.returnId, id));
   return { ...row, items };
+}
+
+export async function createSaleReturn(actor: Actor, input: ReturnInput) {
+  const ret = await createSaleReturnInner(actor, input);
+  await logActivity(actor, "sale_return", `মাল ফেরত #${ret.returnNo} (${(ret.total / 100).toFixed(2)} টাকা)`, ret.id);
+  return ret;
 }

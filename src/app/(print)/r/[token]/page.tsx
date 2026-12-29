@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { initLang } from "@/lib/i18n-server";
 import { getSale } from "@/server/sales";
 import { getLogo } from "@/server/logo";
+import { getQr } from "@/server/qr";
 import { readToken } from "@/server/share";
 import { PrintButton } from "@/components/print-button";
 import { Receipt } from "../../receipt";
@@ -23,7 +24,7 @@ export default async function PublicReceipt({ params }: { params: Promise<{ toke
   if (!row) notFound();
   const [shop] = await db.select().from(schema.shops).where(eq(schema.shops.id, row.shopId));
   if (!shop || shop.suspendedAt) notFound();
-  const [s, logo] = await Promise.all([getSale(shop.id, id), getLogo(shop.id)]);
+  const [s, logo, qr] = await Promise.all([getSale(shop.id, id), getLogo(shop.id), getQr(shop.id)]);
   if (!s) notFound();
   return (
     <main className="min-h-dvh bg-slate-100 py-6 print:bg-white print:py-0">
@@ -32,7 +33,7 @@ export default async function PublicReceipt({ params }: { params: Promise<{ toke
       </div>
       {s.sale.voidedAt && <p className="no-print mb-4 text-center text-red-600">{t("এই বিক্রি বাতিল করা হয়েছে")}</p>}
       <div className="mx-auto w-fit rounded-lg bg-white p-3 shadow-sm print:p-0 print:shadow-none">
-        <Receipt r={saleReceiptData(shop, s, logo, "80mm")} />
+        <Receipt r={saleReceiptData(shop, s, logo, "80mm", qr)} />
       </div>
       <p className="no-print mt-6 text-center text-xs text-slate-500">{t("NexaStock দিয়ে তৈরি রসিদ")} · nexastock.com</p>
     </main>

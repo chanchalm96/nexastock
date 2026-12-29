@@ -7,7 +7,7 @@ import { safe } from "@/lib/api-client";
 import { useState, useTransition } from "react";
 import type { LogoCrop, ShopSettings } from "@/db/schema";
 import { ASPECTS, ImageCropper, cropStyle, cropToDataUrl } from "@/components/image-cropper";
-import { addCategoryAction, addFieldAction, deleteCategoryAction, saveLogoAction, saveLogoCropAction, saveShopAction, updateFieldAction } from "./actions";
+import { addCategoryAction, addFieldAction, deleteCategoryAction, saveLogoAction, saveLogoCropAction, saveShopAction, updateFieldAction, saveQrAction } from "./actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -326,4 +326,67 @@ export function LogoForm({ logo, crop }: { logo: string | null; crop: LogoCrop |
       )}
     </div>
   );
+}
+
+// রসিদে পেমেন্টের QR (দোকানের নিজের বিকাশ/নগদ/Bangla QR-এর ছবি)
+export function QrForm({ qr }: { qr: { data: string; label: string | null } | null }) {
+  const { pending, go, note } = useAction();
+  const [preview, setPreview] = useState<string | null>(qr?.data ?? null);
+  const [label, setLabel] = useState(qr?.label ?? "");
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="font-semibold">{t("রসিদে পেমেন্টের QR")}</div>
+      <p className="text-sm text-slate-500">{t("আপনার বিকাশ/নগদ মার্চেন্ট বা Bangla QR-এর ছবি দিন। রসিদের নিচে ছাপা হবে, কাস্টমার স্ক্যান করে টাকা দিতে পারবে। আলাদা কোনো সার্ভিস বা খরচ লাগে না।")}</p>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex h-28 w-28 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white">
+          {preview ? <img src={preview} alt="QR" className="max-h-24 max-w-24 object-contain" /> : <span className="text-xs text-slate-400">{t("QR নেই")}</span>}
+        </div>
+        <div className="min-w-60 flex-1 space-y-2">
+          <FileDrop
+            compact
+            accept="image/png,image/jpeg,image/webp"
+            title={t("QR-এর ছবি এখানে টেনে আনুন")}
+            hint={t("স্ক্রিনশট বা ছবি, শুধু QR অংশটুকু থাকলে ভালো")}
+            onFile={async (f) => {
+              if (!f.type.startsWith("image/")) return go(async () => ({ ok: false, error: t("ছবিটা পড়া যায়নি, PNG বা JPG দিন") }));
+              const data = await qrDataUrl(f);
+              setPreview(data);
+              go(() => saveQrAction(data, label), t("QR সেভ হয়েছে"));
+            }}
+          />
+          <div className="flex gap-2">
+            <input className="input" placeholder={t("QR-এর নিচে লেখা (যেমন: বিকাশ মার্চেন্ট 01XXXXXXXXX)")} value={label} onChange={(e) => setLabel(e.target.value)} />
+            {preview && <button type="button" className="btn-secondary shrink-0" disabled={pending} onClick={() => go(() => saveQrAction(preview, label), t("সেভ হয়েছে"))}>{t("সেভ")}</button>}
+          </div>
+          {preview && (
+            <button type="button" className="text-sm text-red-600 underline" disabled={pending} onClick={() => { setPreview(null); go(() => saveQrAction(null), t("QR সরানো হয়েছে")); }}>
+              {t("QR সরান")}
+            </button>
+          )}
+        </div>
+      </div>
+      {pending ? <p className="text-sm text-slate-500">{t("সেভ হচ্ছে...")}</p> : note}
+    </div>
+  );
+}
+
+// QR ঝাপসা না হয় তাই PNG, ৪০০px পর্যন্ত
+async function qrDataUrl(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const scale = Math.min(1, 400 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * scale));
+    c.height = Math.max(1, Math.round(img.height * scale));
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const png = c.toDataURL("image/png");
+    return png.length < 280_000 ? png : c.toDataURL("image/jpeg", 0.9);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

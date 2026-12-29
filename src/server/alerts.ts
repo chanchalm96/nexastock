@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { addDays, todayDhaka } from "@/lib/format";
 import { isLowSql } from "./products";
 
-export type Alert = { key: string; sig: string; kind: "out" | "low" | "olddue" | "sub" | "code" | "expiry"; count?: number; amount?: number; days?: number; href: string };
+export type Alert = { key: string; sig: string; kind: "out" | "low" | "olddue" | "sub" | "code" | "expiry" | "promise"; count?: number; amount?: number; days?: number; href: string };
 
 const P = schema.products;
 const T = schema.parties;
@@ -55,6 +55,14 @@ export async function shopAlerts(shopId: string, o: { stock: boolean; dues: bool
       .from(P)
       .where(and(eq(P.shopId, shopId), eq(P.active, true), sql`${P.stock} > 0`, sql`${P.attributes}->>'expiry' ~ '^\\d{4}-\\d{2}-\\d{2}$'`, sql`${P.attributes}->>'expiry' <= ${addDays(today, 30)}`));
     if (e && (e.expired || e.soon)) out.push({ key: "expiry", sig: `expiry:${e.expired}:${e.soon}:${today}`, kind: "expiry", count: e.soon, amount: e.expired, href: "/reports?tab=expiry" });
+  }
+  if (o.dues) {
+    // আজ বা আগে বাকি দেওয়ার কথা ছিল এমন কাস্টমার
+    const [pr] = await db
+      .select({ count: sql<number>`count(*)::int`, amount: sql<number>`coalesce(sum(${T.balance}), 0)::float8` })
+      .from(T)
+      .where(and(eq(T.shopId, shopId), eq(T.type, "customer"), sql`${T.balance} > 0`, sql`${T.promiseDate} <= ${today}`));
+    if (pr?.count) out.push({ key: "promise", sig: `promise:${pr.count}:${pr.amount}:${today}`, kind: "promise", count: pr.count, amount: pr.amount, href: "/dues?side=receivable" });
   }
   const d = dues[0];
   if (d?.count) out.push({ key: "olddue", sig: `olddue:${d.count}:${d.amount}`, kind: "olddue", count: d.count, amount: d.amount, href: "/dues?side=receivable" });

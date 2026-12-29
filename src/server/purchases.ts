@@ -8,6 +8,7 @@ import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import { changeStock } from "./products";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 import { checkOrderForEntry, refreshOrder } from "./orders";
 
 const PU = schema.purchases;
@@ -152,7 +153,7 @@ export function avgCostAfterRemoving(stock: number, avg: number, qty: number, un
   return Math.max(0, Math.round((stock * avg - qty * unitCost) / left));
 }
 
-export async function voidPurchase(actor: Actor, purchaseId: string) {
+async function voidPurchaseInner(actor: Actor, purchaseId: string) {
   return db.transaction(async (tx) => {
     const [pur] = await tx
       .select()
@@ -242,4 +243,11 @@ export async function getPurchase(shopId: string, id: string) {
     .from(schema.cashEntries)
     .where(and(eq(schema.cashEntries.shopId, shopId), eq(schema.cashEntries.refId, id), eq(schema.cashEntries.kind, "purchase")));
   return { ...row, items, payments };
+}
+
+// বাতিলের পর কার্যকলাপের লগে লেখা
+export async function voidPurchase(actor: Actor, purchaseId: string) {
+  await voidPurchaseInner(actor, purchaseId);
+  const [p] = await db.select({ no: PU.billNo, total: PU.total }).from(PU).where(and(eq(PU.id, purchaseId), eq(PU.shopId, actor.shopId)));
+  if (p) await logActivity(actor, "purchase_void", `কেনা #${p.no} বাতিল (${(p.total / 100).toFixed(2)} টাকা)`, purchaseId);
 }

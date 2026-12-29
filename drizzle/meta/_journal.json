@@ -92,6 +92,13 @@
       "when": 1798013686335,
       "tag": "0012_product_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798570319821,
+      "tag": "0013_activity_cash_count_qr",
+      "breakpoints": true
     }
   ]
 }

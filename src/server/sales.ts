@@ -14,6 +14,7 @@ import { changeStock } from "./products";
 import { markConverted } from "./quotations";
 import { checkOrderForEntry, refreshOrder } from "./orders";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 
 const S = schema.sales;
@@ -161,7 +162,7 @@ export async function createSale(actor: Actor, input: SaleInput) {
 
 // বিক্রি বাতিল: স্টক, টাকা আর বাকি উল্টো এন্ট্রি দিয়ে ফেরত
 export async function voidSale(actor: Actor, saleId: string) {
-  return db.transaction(async (tx) => {
+  const done = await db.transaction(async (tx) => {
     const [sale] = await tx
       .select()
       .from(S)
@@ -198,7 +199,9 @@ export async function voidSale(actor: Actor, saleId: string) {
     }
     await tx.update(S).set({ voidedAt: new Date(), voidedBy: actor.userId }).where(eq(S.id, sale.id));
     if (sale.salesOrderId) await refreshOrder(tx, actor.shopId, sale.salesOrderId);
+    return sale;
   });
+  await logActivity(actor, "sale_void", `বিক্রি #${done.invoiceNo} বাতিল (${(done.total / 100).toFixed(2)} টাকা)`, done.id);
 }
 
 // কোন বিক্রি এডিট করা যায় (মাল ফেরত, অর্ডারের অগ্রিম বা বাতিল হলে নয়)
@@ -220,7 +223,7 @@ export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInp
   const t = computeSale(input);
   if ((input.discount ?? 0) > t.subtotal + (input.deliveryFee ?? 0)) throw new ActionError(tr("ছাড় বিলের চেয়ে বেশি হতে পারে না"));
 
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const [sale] = await tx.select().from(S).where(and(eq(S.id, saleId), eq(S.shopId, actor.shopId))).for("update");
     if (!sale) throw new ActionError(tr("বিক্রি পাওয়া যায়নি"));
     if (sale.voidedAt) throw new ActionError(tr("বাতিল করা বিক্রি এডিট করা যায় না"));
@@ -339,8 +342,10 @@ export async function editSale(actor: Actor, saleId: string, input: Omit<SaleInp
       })
       .where(and(eq(S.id, sale.id), eq(S.shopId, actor.shopId)))
       .returning();
-    return { sale: updated, change: t.change };
+    return { sale: updated, change: t.change, oldTotal: sale.total };
   });
+  await logActivity(actor, "sale_edit", `বিক্রি #${res.sale.invoiceNo} এডিট: আগে ${(res.oldTotal / 100).toFixed(2)}, এখন ${(res.sale.total / 100).toFixed(2)} টাকা`, res.sale.id);
+  return { sale: res.sale, change: res.change };
 }
 
 // এডিটের আগের বিলের প্রতিটা মালের কেনা দাম (একই মাল কয়েক লাইনে থাকলে পরিমাণ ধরে গড়)

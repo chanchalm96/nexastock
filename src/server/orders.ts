@@ -10,6 +10,7 @@ import { ActionError, onceMoreIfClash } from "./errors";
 import { checkBelowCost } from "./below-cost";
 import { entryDate, isDate, isUuid, postCash, postLedger } from "./ledger";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
 const O = schema.orders;
 const OI = schema.orderItems;
@@ -181,7 +182,7 @@ export async function listOrders(shopId: string, kind: OrderKind, o: { q?: strin
 
 // বাতিল: বাকি মাল আর দেওয়া/পাওয়া হবে না। না-কাটা অগ্রিম ফেরত দিলে টাকা আর খাতায় উল্টো এন্ট্রি;
 // ফেরত না দিলে অগ্রিম পার্টির খাতায় জমা থাকে।
-export async function cancelOrder(actor: Actor, id: string, refund?: { method: string } | null) {
+async function cancelOrderInner(actor: Actor, id: string, refund?: { method: string } | null) {
   return db.transaction(async (tx) => {
     const [o] = await tx.select().from(O).where(and(eq(O.id, id), eq(O.shopId, actor.shopId))).for("update");
     if (!o) throw new ActionError(tr("অর্ডার পাওয়া যায়নি"));
@@ -279,4 +280,11 @@ export async function pendingOrderQty(shopId: string, productIds?: string[]) {
     map.set(r.productId, m);
   }
   return map;
+}
+
+export async function cancelOrder(actor: Actor, id: string, refund?: { method: string } | null) {
+  const r = await cancelOrderInner(actor, id, refund);
+  const [o] = await db.select({ no: O.orderNo, kind: O.kind }).from(O).where(and(eq(O.id, id), eq(O.shopId, actor.shopId)));
+  if (o) await logActivity(actor, "order_cancel", `${o.kind === "sale" ? "সেলস" : "পারচেজ"} অর্ডার #${o.no} বাতিল${r.refunded ? `, অগ্রিম ফেরত ${(r.refunded / 100).toFixed(2)} টাকা` : ""}`, id);
+  return r;
 }

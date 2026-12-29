@@ -99,3 +99,32 @@ export function dueShareText(o: { shop: ShopLite; partyName: string; balance: nu
   lines.push(t("ধন্যবাদ।"));
   return lines.join("\n");
 }
+
+// দিনের হিসাব মালিককে WhatsApp-এ (দোকান কর্মচারী চালালে মালিক দূর থেকে দেখতে পান)
+export function dailyShareText(o: {
+  shop: ShopLite;
+  date: string;
+  sales: { total: number; count: number; due: number };
+  collected: number;
+  expenses: number;
+  profit?: number | null;
+  cashIn: number;
+  cashOut: number;
+  handCash: number;
+  count?: { counted: number; diff: number } | null;
+}): string {
+  const lines = [
+    t("{0}: {1}-এর হিসাব", o.shop.name, dateText(o.date)),
+    "",
+    t("বিক্রি: {0} ({1}টা বিল)", tk(o.sales.total), toBn(o.sales.count)),
+    t("বাকিতে বিক্রি: {0}", tk(o.sales.due)),
+    t("বাকি আদায়: {0}", tk(o.collected)),
+    t("খরচ: {0}", tk(o.expenses)),
+  ];
+  if (o.profit !== undefined && o.profit !== null) lines.push(t("লাভ (খরচ বাদে): {0}", tk(o.profit)));
+  lines.push(t("টাকা ঢুকল: {0}, বের হলো: {1}", tk(o.cashIn), tk(o.cashOut)));
+  lines.push(t("হাতে নগদ (হিসাবে): {0}", tk(o.handCash)));
+  if (o.count) lines.push(o.count.diff === 0 ? t("গুনে মিলেছে: {0}", tk(o.count.counted)) : t("গুনে {0}, পার্থক্য {1}{2}", tk(o.count.counted), o.count.diff > 0 ? "+" : "-", tk(Math.abs(o.count.diff))));
+  lines.push("", t("NexaStock থেকে পাঠানো"));
+  return lines.join("\n");
+}

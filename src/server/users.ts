@@ -7,6 +7,7 @@ import { normalizePhone } from "@/lib/format";
 import { maxUsersFor, planById } from "@/lib/plans";
 import { ActionError } from "./errors";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
 const M = schema.shopMembers;
 const ROLES: Role[] = ["owner", "manager", "staff"];
@@ -25,7 +26,7 @@ async function activeCount(shopId: string) {
   return r.n;
 }
 
-export async function addMember(actor: Actor, input: { name: string; phone: string; password?: string; role: Role }) {
+async function addMemberInner(actor: Actor, input: { name: string; phone: string; password?: string; role: Role }) {
   const phone = normalizePhone(input.phone);
   if (!phone) throw new ActionError(t("সঠিক মোবাইল নম্বর দিন"));
   if (!ROLES.includes(input.role)) throw new ActionError(t("রোল বেছে নিন"));
@@ -62,7 +63,7 @@ async function ownerCount(shopId: string, exceptUserId?: string) {
   return r.n;
 }
 
-export async function updateMember(actor: Actor, userId: string, input: { role?: Role; active?: boolean }) {
+async function updateMemberInner(actor: Actor, userId: string, input: { role?: Role; active?: boolean }) {
   if (userId === actor.userId) throw new ActionError(t("নিজের রোল বা অ্যাকাউন্ট এখান থেকে বদলানো যায় না"));
   const [m] = await db.select().from(M).where(and(eq(M.shopId, actor.shopId), eq(M.userId, userId)));
   if (!m) throw new ActionError(t("ইউজার পাওয়া যায়নি"));
@@ -84,7 +85,7 @@ export async function updateMember(actor: Actor, userId: string, input: { role?:
 }
 
 // মালিক কর্মচারীর পাসওয়ার্ড বদলাতে পারে, যদি সে শুধু এই দোকানেরই ইউজার হয়
-export async function resetMemberPassword(actor: Actor, userId: string, password: string) {
+async function resetMemberPasswordInner(actor: Actor, userId: string, password: string) {
   if (password.length < 6) throw new ActionError(t("পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে"));
   const memberships = await db.select().from(M).where(eq(M.userId, userId));
   if (!memberships.some((m) => m.shopId === actor.shopId)) throw new ActionError(t("ইউজার পাওয়া যায়নি"));
@@ -145,4 +146,28 @@ export async function subscriptionPayments(shopId: string) {
     .from(schema.subscriptionPayments)
     .where(eq(schema.subscriptionPayments.shopId, shopId))
     .orderBy(desc(schema.subscriptionPayments.createdAt));
+}
+
+const ROLE_BN: Record<string, string> = { owner: "মালিক", manager: "ম্যানেজার", staff: "কর্মচারী" };
+async function memberName(userId: string) {
+  const [u] = await db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId));
+  return u?.name ?? "";
+}
+
+export async function addMember(actor: Actor, input: { name: string; phone: string; password?: string; role: Role }) {
+  const r = await addMemberInner(actor, input);
+  await logActivity(actor, "member", `${r.user.name}-কে ${ROLE_BN[input.role] ?? input.role} হিসেবে যোগ`, r.user.id);
+  return r;
+}
+
+export async function updateMember(actor: Actor, userId: string, input: { role?: Role; active?: boolean }) {
+  await updateMemberInner(actor, userId, input);
+  const name = await memberName(userId);
+  const what = [input.role ? `রোল ${ROLE_BN[input.role] ?? input.role}` : "", input.active === false ? "বন্ধ" : input.active === true ? "চালু" : ""].filter(Boolean).join(", ");
+  await logActivity(actor, "member", `${name}: ${what}`, userId);
+}
+
+export async function resetMemberPassword(actor: Actor, userId: string, password: string) {
+  await resetMemberPasswordInner(actor, userId, password);
+  await logActivity(actor, "member", `${await memberName(userId)}-এর পাসওয়ার্ড বদলানো হয়েছে`, userId);
 }

@@ -6,8 +6,9 @@ import { normalizePhone, tk, todayDhaka } from "@/lib/format";
 import { partySearchText, searchWhere } from "@/lib/search";
 import { nextNumber } from "@/lib/counters";
 import { ActionError, onceMoreIfClash } from "./errors";
-import { isDate, postCash, postLedger, entryDate } from "./ledger";
+import { isDate, isUuid, postCash, postLedger, entryDate } from "./ledger";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 import { partyCategoryDefaults } from "@/lib/business-types";
 
 const T = schema.parties;
@@ -327,4 +328,17 @@ export async function previewPartyImport(shopId: string, rows: { type: PartyType
     if (ph ? phones.has(`${r.type}:${ph}`) : names.has(`${r.type}:${key(r.name)}`)) n++;
   }
   return { existing: n };
+}
+
+// কাস্টমার কবে বাকি দেবে বলেছে; সেদিন (আর পরে) খবরের ঘণ্টায় মনে করায়। null দিলে মুছে যায়।
+export async function setPromiseDate(actor: Actor, partyId: string, date: string | null) {
+  if (!isUuid(partyId)) throw new ActionError(t("পার্টি পাওয়া যায়নি"));
+  if (date !== null && !isDate(date)) throw new ActionError(t("সঠিক তারিখ দিন"));
+  const [p] = await db
+    .update(schema.parties)
+    .set({ promiseDate: date })
+    .where(and(eq(schema.parties.id, partyId), eq(schema.parties.shopId, actor.shopId)))
+    .returning({ name: schema.parties.name });
+  if (!p) throw new ActionError(t("পার্টি পাওয়া যায়নি"));
+  await logActivity(actor, "promise", date ? `${p.name}: বাকি দেওয়ার তারিখ ${date}` : `${p.name}: বাকি দেওয়ার তারিখ মোছা`, partyId);
 }

@@ -259,6 +259,7 @@ export const parties = pgTable(
     address: text("address"),
     email: text("email"),
     category: text("category"), // দোকানের নিজের ভাগ: খুচরা, পাইকারি, মেকানিক...
+    promiseDate: date("promise_date"), // কাস্টমার কবে বাকি দেবে বলেছে (সেদিন খবরের ঘণ্টায় মনে করায়)
     // + মানে আমরা পার্টির কাছে পাব (পাওনা/Receivable); - মানে আমরা দেব (দেনা/Payable)
     balance: bigint("balance", { mode: "number" }).notNull().default(0),
     searchText: text("search_text").notNull().default(""),
@@ -679,3 +680,45 @@ export const orderItems = pgTable(
   },
   (t) => [index("order_items_order_idx").on(t.orderId), index("order_items_shop_product").on(t.shopId, t.productId)],
 );
+
+// ---------- কে কখন কী বদলাল (মালিক দেখে) ----------
+export const activityLog = pgTable(
+  "activity_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(), // sale_void, sale_edit, stock_adjust, price_change ...
+    refId: uuid("ref_id"),
+    summary: text("summary").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("activity_log_shop_idx").on(t.shopId, t.createdAt)],
+);
+
+// ---------- দিনশেষে নগদ গুনে মেলানো ----------
+export const cashCounts = pgTable(
+  "cash_counts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    method: text("method").notNull().default("cash"),
+    expected: money("expected"), // হিসাবে যত থাকার কথা
+    counted: money("counted"), // গুনে যত পাওয়া গেল
+    diff: bigint("diff", { mode: "number" }).notNull().default(0), // counted - expected
+    adjusted: boolean("adjusted").notNull().default(false), // পার্থক্য হিসাবে বসানো হয়েছে কিনা
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("cash_counts_shop_idx").on(t.shopId, t.date)],
+);
+
+// রসিদে দেখানোর জন্য দোকানের বিকাশ/নগদ/Bangla QR-এর ছবি (দোকান নিজে দেয়)
+export const shopQr = pgTable("shop_qr", {
+  shopId: uuid("shop_id").primaryKey().references(() => shops.id, { onDelete: "cascade" }),
+  data: text("data").notNull(), // data:image/... (ছোট করা)
+  label: text("label"), // যেমন "বিকাশ মার্চেন্ট 01XXXXXXXXX"
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

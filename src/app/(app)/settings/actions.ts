@@ -1,5 +1,7 @@
 "use server";
 
+import { setQr } from "@/server/qr";
+
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as products from "@/server/products";
@@ -66,5 +68,12 @@ export async function saveLogoCropAction(crop: { x: number; y: number; w: number
   return run(async () => {
     await setLogoCrop(await actor(), crop);
     revalidatePath("/", "layout");
+  });
+}
+
+export async function saveQrAction(data: string | null, label?: string | null) {
+  return run(async () => {
+    await setQr(await actor(), data, label);
+    revalidatePath("/settings");
   });
 }

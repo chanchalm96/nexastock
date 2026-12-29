@@ -1,7 +1,6 @@
 import { FileText, ClipboardList,
   BarChart3, BookOpen, CalendarDays, CreditCard, KeyRound, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt,
-  ReceiptText, Settings, Headset, ShieldCheck, ShoppingCart, Star, Store, Undo2, UserCircle, Users, Wallet, Banknote,
-} from "lucide-react";
+  ReceiptText, Settings, Headset, ShieldCheck, ShoppingCart, Star, Store, Undo2, UserCircle, Users, Wallet, Banknote, History } from "lucide-react";
 import type { SVGProps } from "react";
 
 // "SALE" লেখা ট্যাগ (নিজের আঁকা, অন্য আইকনের মতো একই দাগ, রং লেখার রং ধরে)
@@ -44,6 +43,7 @@ export const ICONS = {
   shop: Store,
   payment: CreditCard,
   support: Headset,
+  activity: History,
   logout: LogOut,
   menu: Menu,
   plus: Plus,

@@ -6,7 +6,7 @@ import type { ReceiptData, PrintSize } from "./receipt";
 type SaleFull = NonNullable<Awaited<ReturnType<typeof getSale>>>;
 
 // বিক্রির রসিদের তথ্য: প্রিন্টের পাতা আর গ্রাহকের লিংকের পাতা একই জিনিস দেখায়
-export function saleReceiptData(shop: ReceiptData["shop"], s: SaleFull, logo: string | null, size: PrintSize): ReceiptData {
+export function saleReceiptData(shop: ReceiptData["shop"], s: SaleFull, logo: string | null, size: PrintSize, qr?: ReceiptData["qr"]): ReceiptData {
   const sale = s.sale;
   const rows: ReceiptData["rows"] = [[t("মোট"), sale.subtotal]];
   if (sale.discount) rows.push([t("ছাড়"), -sale.discount]);
@@ -29,5 +29,7 @@ export function saleReceiptData(shop: ReceiptData["shop"], s: SaleFull, logo: st
     note: sale.note,
     logo,
     size,
+    // বাকি থাকলে বা টাকা নেওয়ার জন্য QR; পুরো পরিশোধ হলেও রাখা থাকে, পরের বার কাজে লাগে
+    qr: qr ?? null,
   };
 }

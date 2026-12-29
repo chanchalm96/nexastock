@@ -5,6 +5,7 @@ import { todayDhaka } from "@/lib/format";
 import { ActionError, onceMoreIfClash } from "./errors";
 import { isDate, isUuid, postCash, entryDate } from "./ledger";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
 const E = schema.expenses;
 
@@ -59,7 +60,7 @@ export async function createExpense(
 }
 
 // খরচ বাতিল: টাকা আবার ক্যাশে ফেরত আসে (উল্টো এন্ট্রি), খরচটা তালিকায় কাটা দাগে থাকে
-export async function voidExpense(actor: Actor, expenseId: string) {
+async function voidExpenseInner(actor: Actor, expenseId: string) {
   return db.transaction(async (tx) => {
     const [e] = await tx
       .select()
@@ -100,4 +101,10 @@ export async function listExpenses(shopId: string, o: { from?: string; to?: stri
     .groupBy(schema.expenseCategories.name)
     .orderBy(desc(sql`sum(${E.amount})`));
   return { rows, byCategory, total: byCategory.reduce((s, c) => s + c.total, 0) };
+}
+
+export async function voidExpense(actor: Actor, expenseId: string) {
+  await voidExpenseInner(actor, expenseId);
+  const [e] = await db.select({ amount: E.amount, note: E.note }).from(E).where(and(eq(E.id, expenseId), eq(E.shopId, actor.shopId)));
+  if (e) await logActivity(actor, "expense_void", `খরচ বাতিল (${(e.amount / 100).toFixed(2)} টাকা${e.note ? `, ${e.note}` : ""})`, expenseId);
 }

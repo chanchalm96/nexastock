@@ -5,6 +5,7 @@ import { productSearchText } from "@/lib/search";
 import { broadSearch } from "@/lib/search-text";
 import { ActionError } from "./errors";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
 const P = schema.products;
 
@@ -132,7 +133,7 @@ export async function createProduct(actor: Actor, input: ProductInput) {
   });
 }
 
-export async function updateProduct(actor: Actor, id: string, input: ProductInput) {
+async function updateProductInner(actor: Actor, id: string, input: ProductInput) {
   const { name, code } = validate(input);
   return db.transaction(async (tx) => {
     const [old] = await tx.select().from(P).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
@@ -182,7 +183,7 @@ export async function setProductActive(actor: Actor, id: string, active: boolean
 }
 
 // স্টক গুনে নতুন সংখ্যা বসানো (হারানো, নষ্ট, গণনার পার্থক্য)
-export async function adjustStock(actor: Actor, id: string, newStock: number, note: string) {
+async function adjustStockInner(actor: Actor, id: string, newStock: number, note: string) {
   if (!Number.isFinite(newStock)) throw new ActionError(t("সঠিক সংখ্যা দিন"));
   return db.transaction(async (tx) => {
     const [p] = await tx
@@ -602,4 +603,24 @@ export async function previewProductImport(shopId: string, rows: { name?: string
       : [],
   ]);
   return { existing: new Set(byCode.map((r) => r.code)).size + new Set(byName.map((r) => r.name)).size };
+}
+
+// স্টক হাতে বদলানো আর দাম বদল কার্যকলাপের লগে
+export async function adjustStock(actor: Actor, id: string, newStock: number, note: string) {
+  const [before] = await db.select({ stock: P.stock, name: P.name }).from(P).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
+  const r = await adjustStockInner(actor, id, newStock, note);
+  if (before && before.stock !== newStock) await logActivity(actor, "stock_adjust", `${before.name}: স্টক ${before.stock} থেকে ${newStock}${note ? ` (${note})` : ""}`, id);
+  return r;
+}
+
+export async function updateProduct(actor: Actor, id: string, input: ProductInput) {
+  const [old] = await db.select({ name: P.name, salePrice: P.salePrice, purchasePrice: P.purchasePrice }).from(P).where(and(eq(P.id, id), eq(P.shopId, actor.shopId)));
+  const p = await updateProductInner(actor, id, input);
+  if (old) {
+    const parts: string[] = [];
+    if (p.salePrice !== old.salePrice) parts.push(`বিক্রি দাম ${(old.salePrice / 100).toFixed(2)} থেকে ${(p.salePrice / 100).toFixed(2)}`);
+    if (p.purchasePrice !== old.purchasePrice) parts.push(`কেনা দাম ${(old.purchasePrice / 100).toFixed(2)} থেকে ${(p.purchasePrice / 100).toFixed(2)}`);
+    if (parts.length) await logActivity(actor, "price_change", `${p.name}: ${parts.join(", ")}`, id);
+  }
+  return p;
 }

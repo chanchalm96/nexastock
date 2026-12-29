@@ -10,6 +10,7 @@ import { dateText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Stat } from "@/components/page";
 import { PartyForm } from "../party-form";
 import { PaymentForm } from "./payment-form";
+import { PromiseForm } from "./promise-form";
 import { ShareButtons } from "@/components/share-buttons";
 import { dueShareText, shareUrl } from "@/server/share";
 
@@ -104,6 +105,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
           </div>
           <div className="space-y-6">
             <PaymentForm partyId={p.id} type={p.type} balance={p.balance} canBackdate={can(ctx.role, "viewCost")} />
+            {isCust && (p.balance > 0 || p.promiseDate) && <PromiseForm partyId={p.id} current={p.promiseDate} />}
             <PartyForm initial={{ id: p.id, type: p.type, name: p.name, phone: p.phone, address: p.address, email: p.email, category: p.category }} allowSupplier categories={categories} />
           </div>
         </div>

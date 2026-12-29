@@ -55,3 +55,12 @@ export async function importPartiesAction(rows: svc.PartyImportRow[]) {
     return r;
   });
 }
+
+export async function setPromiseDateAction(partyId: string, date: string | null) {
+  return run(async () => {
+    const c = await actionCtx("collectDue");
+    await svc.setPromiseDate(actor(c), partyId, date);
+    revalidatePath("/dues");
+    revalidatePath(`/parties/${partyId}`);
+  });
+}

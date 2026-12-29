@@ -4,8 +4,9 @@ import { db, schema } from "@/db";
 import type { ShopSettings } from "@/db/schema";
 import { ActionError } from "./errors";
 import type { Actor } from "./types";
+import { logActivity } from "./activity";
 
-export async function updateShop(
+async function updateShopInner(
   actor: Actor,
   input: { name: string; phone?: string; address?: string; settings: ShopSettings },
 ) {
@@ -44,4 +45,9 @@ export async function updateShop(
       },
     })
     .where(eq(schema.shops.id, actor.shopId));
+}
+
+export async function updateShop(actor: Actor, input: { name: string; phone?: string; address?: string; settings: ShopSettings }) {
+  await updateShopInner(actor, input);
+  await logActivity(actor, "settings", "দোকানের তথ্য/সেটিংস বদলানো হয়েছে");
 }

@@ -4,6 +4,7 @@ import { t as tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { money, tk } from "@/lib/format";
 import { createPartyAction } from "@/app/(app)/parties/actions";
+import { searchCachedParties } from "@/lib/party-cache";
 
 export type PickedParty = { id: string; name: string; phone: string | null; balance: number; type: string };
 
@@ -35,8 +36,15 @@ export function PartyPicker({ type, value, onChange, placeholder, emptyChip, att
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(async () => {
-      const r = await fetch(`/api/parties/search?type=${type}&q=${encodeURIComponent(q)}`);
-      if (r.ok) setItems(await r.json());
+      // নেট না থাকলে ফোনে রাখা তালিকা থেকে
+      if (!navigator.onLine) return setItems(searchCachedParties(type, q));
+      try {
+        const r = await fetch(`/api/parties/search?type=${type}&q=${encodeURIComponent(q)}`);
+        if (r.ok) setItems(await r.json());
+        else setItems(searchCachedParties(type, q));
+      } catch {
+        setItems(searchCachedParties(type, q));
+      }
     }, 150);
     return () => clearTimeout(t);
   }, [q, open, type]);

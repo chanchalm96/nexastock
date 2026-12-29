@@ -8,6 +8,7 @@ import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { QuickProduct } from "@/components/quick-product";
 import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
+import { addToOutbox, onOutboxChange, outboxQty } from "@/lib/outbox";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { computeSale, lineTotal } from "@/lib/sale-math";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
@@ -136,6 +137,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [lastSaved, setLastSaved] = useState<Saved | null>(null);
+  // নেট ছাড়া ফোনে জমা হওয়া শেষ বিক্রি (বিল নম্বর নেট এলে বসবে)
+  const [lastQueued, setLastQueued] = useState<{ total: number; due: number; change: number } | null>(null);
+  // জমা থাকা বিক্রিতে যে মাল গেছে, স্টক থেকে বাদ দিয়ে দেখাতে
+  const [pendingQty, setPendingQty] = useState<Map<string, number>>(() => new Map());
   const [no, setNo] = useState(edit?.invoiceNo ?? nextNo ?? 0);
   const printWin = useRef<Window | null>(null);
 
@@ -195,6 +200,13 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     };
   }, [loaded]);
 
+  useEffect(() => {
+    if (edit || quote || order) return;
+    const load = () => setPendingQty(outboxQty());
+    load();
+    return onOutboxChange(load);
+  }, [edit, quote, order]);
+
   const update = (patch: Partial<Draft>) => {
     if (status.kind === "failed") setStatus({ kind: "idle" });
     setD((x) => ({ ...x, ...patch, updatedAt: Date.now() }));
@@ -229,7 +241,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   // একই মাল কয়েক লাইনে থাকলে স্টকের সাথে সব লাইনের মোট পরিমাণ মেলানো হয়
   const qtyOf = new Map<string, number>();
   d.lines.forEach((l, i) => qtyOf.set(l.productId, (qtyOf.get(l.productId) ?? 0) + items[i].qty));
-  const overStock = (l: Line) => !l.isService && (qtyOf.get(l.productId) ?? 0) > l.stock + oldQty(l.productId);
+  const overStock = (l: Line) => !l.isService && (qtyOf.get(l.productId) ?? 0) > l.stock + oldQty(l.productId) - (pendingQty.get(l.productId) ?? 0);
   const stockWarn = d.lines.some((l) => overStock(l));
 
   // একই মাল আবার বাছলে আলাদা লাইন হয় (আগের লাইনে যোগ হয় না), চানচলের চাওয়া ২৭ ডিসেম্বর
@@ -333,6 +345,37 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     setRestored(false);
   }
 
+  function saleBody() {
+    return {
+      clientKey: d.clientKey,
+      date: edit || d.dateTouched ? d.date : todayDhaka(),
+      partyId: d.party?.id ?? null,
+      customerName: d.customerName,
+      items: d.lines.map((l, i) => ({ productId: l.productId, qty: items[i].qty, price: items[i].price, discount: items[i].discount })),
+      discount: billDiscount,
+      deliveryFee: delivery,
+      note: d.note,
+    };
+  }
+
+  // নেট নেই: বিক্রি ফোনে জমা রেখে নতুন বিক্রি শুরু
+  function queueOffline() {
+    const ok = addToOutbox({
+      clientKey: d.clientKey,
+      body: { ...saleBody(), payments, quotationId: d.quotationId ?? null, salesOrderId: d.salesOrderId ?? null, offlineAt: new Date().toISOString() },
+      createdAt: new Date().toISOString(),
+      total: t.total,
+      due: t.due,
+      partyName: d.party?.name ?? null,
+      names: d.lines.map((l) => l.name),
+      draft: d,
+    });
+    if (!ok) return setStatus({ kind: "failed", error: tr("নেট নেই, আর ফোনে জমা রাখা গেল না। ড্রাফট রাখা আছে, নেট এলে আবার সেভ চাপুন।"), network: true });
+    setLastSaved(null);
+    setLastQueued({ total: t.total, due: t.due, change: t.change });
+    startNew();
+  }
+
   async function save(print: boolean, andNew = false) {
     if (!d.lines.length) return setStatus({ kind: "failed", error: tr("অন্তত একটা প্রোডাক্ট যোগ করুন") });
     // কোটেশনে শুধু সতর্কতা; বিক্রি আর সেলস অর্ডারে দোকান অনুমতি না দিলে আটকায় (সার্ভারও দেখে)
@@ -343,18 +386,12 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       return setStatus({ kind: "failed", error: tr("কিছু লাইনের দাম কেনা দামের চেয়ে কম। দাম ঠিক করুন; কম দিতে হলে ছাড়ের ঘরে দিন।") });
     if (order && t.paid > 0 && !d.party) return setStatus({ kind: "failed", error: tr("অগ্রিম নিতে কাস্টমার বেছে নিন") });
     if (!quote && !order && t.due > 0 && !d.party) return setStatus({ kind: "failed", error: tr("৳{0} বাকি থাকছে। বাকিতে বিক্রি করতে কাস্টমার বেছে নিন।", toBn(t.due / 100)) });
+    // নতুন বিক্রি নেট ছাড়া: ফোনে জমা, নেট এলে নিজে থেকে যাবে (একই clientKey, তাই দুইবার সেভ হয় না)
+    const offlineOk = !edit && !quote && !order;
+    if (offlineOk && typeof navigator !== "undefined" && !navigator.onLine) return queueOffline();
     if (print) printWin.current = window.open("", "_blank");
     setStatus({ kind: "saving" });
-    const body = {
-      clientKey: d.clientKey,
-      date: edit || d.dateTouched ? d.date : todayDhaka(),
-      partyId: d.party?.id ?? null,
-      customerName: d.customerName,
-      items: d.lines.map((l, i) => ({ productId: l.productId, qty: items[i].qty, price: items[i].price, discount: items[i].discount })),
-      discount: billDiscount,
-      deliveryFee: delivery,
-      note: d.note,
-    };
+    const body = saleBody();
     const r = edit
       ? await postJson<Saved>(`/api/sales/${edit.id}`, { ...body, payments }, 20000, "PUT")
       : quote
@@ -364,6 +401,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         : await postJson<Saved>("/api/sales", { ...body, payments, quotationId: d.quotationId ?? null, salesOrderId: d.salesOrderId ?? null });
     if (!r.ok) {
       printWin.current?.close();
+      if (offlineOk && r.network) return queueOffline();
       return setStatus({ kind: "failed", error: r.error, network: r.network });
     }
     // সার্ভার নিশ্চিত করেছে, এবার ড্রাফট মোছো
@@ -376,6 +414,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     if (andNew && !changedAfter) {
       // সেভ হলো, সাথে সাথে নতুন বিক্রি; উপরে সেভ হওয়ার খবর থাকে
       setLastSaved(r.data);
+      setLastQueued(null);
       setNo(r.data.invoiceNo + 1);
       startNew();
       return;
@@ -525,6 +564,17 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
             addProduct(p);
           }}
         />
+      )}
+
+      {lastQueued && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="font-semibold">✓ {tr("নেট নেই, বিক্রি ফোনে জমা হলো")}</span>
+          <span>{tr("মোট")} {tk(lastQueued.total)}{lastQueued.due > 0 && <> {tr("· বাকি")} {tk(lastQueued.due)}</>}</span>
+          {lastQueued.change > 0 && <span className="rounded-md bg-amber-100 px-2 py-0.5 font-semibold">{tr("ফেরত দিন")} {tk(lastQueued.change)}</span>}
+          <span>{tr("নেট এলে নিজে থেকে সার্ভারে যাবে, বিল নম্বর তখন বসবে।")}</span>
+          <a href="/sales/pending" className="underline">{tr("জমা থাকা বিক্রি")}</a>
+          <button className="ml-auto opacity-70 hover:opacity-100" onClick={() => setLastQueued(null)} aria-label={tr("বাদ দিন")}>✕</button>
+        </div>
       )}
 
       {lastSaved && (

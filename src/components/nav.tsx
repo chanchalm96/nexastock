@@ -136,7 +136,7 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
       </div>
       <div className="divide-y divide-slate-100 text-sm text-slate-700">
         <Link href="/account" onClick={done} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"><Icon name="account" className="h-[18px] w-[18px]" />{t("আমার অ্যাকাউন্ট")}</Link>
-        <form action={logout}>
+        <form action={logout} onSubmit={() => navigator.serviceWorker?.controller?.postMessage("nx:clear-pages")}>
           <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"><Icon name="logout" className="h-[18px] w-[18px]" />{t("লগআউট")}</button>
         </form>
       </div>

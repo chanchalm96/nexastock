@@ -12,8 +12,9 @@ const PICK_MS = 15_000; // কাছের প্রোডাক্ট থেক
 
 async function handlePOST(req: Request) {
   return json(async () => {
-    const ctx = await actionCtx("sell");
-    const body = (await req.json()) as { image?: string; mime?: string; prev?: unknown };
+    const body = (await req.json()) as { image?: string; mime?: string; prev?: unknown; kind?: unknown };
+    const kind = body.kind === "purchase" ? "purchase" : "sale";
+    const ctx = await actionCtx(kind === "purchase" ? "purchase" : "sell");
     // একই পাতার আগের ছবির শেষ কয়েকটা লাইন (দুবার না আসা আর "〃" খোলার জন্য)
     const prev = (Array.isArray(body.prev) ? body.prev : [])
       .slice(-6)
@@ -24,10 +25,10 @@ async function handlePOST(req: Request) {
     const job = startJob(ctx.shop.id, ctx.user.id, async () => {
       const started = Date.now();
       const matcher = await shopMatcher(ctx.shop.id);
-      const r = await readNotebookPhoto(image, mime, matcher.hints(40), prev, READ_MS);
+      const r = await readNotebookPhoto(image, mime, matcher.hints(40), prev, READ_MS, kind);
       const readMs = Date.now() - started;
       const lines = await matchLines(ctx.shop.id, dropOverlap(prev, r.lines), true, PICK_MS, matcher);
-      console.log("photo-sales", { lines: lines.length, readMs, totalMs: Date.now() - started, kb: Math.round(image.length / 1024) });
+      console.log("photo-sales", { kind, lines: lines.length, readMs, totalMs: Date.now() - started, kb: Math.round(image.length / 1024) });
       return { date: r.date, lines };
     });
     return { job };

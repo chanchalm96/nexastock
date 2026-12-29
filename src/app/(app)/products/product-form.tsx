@@ -1,5 +1,6 @@
 "use client";
 
+import { CodeInput } from "@/components/scan-voice";
 import { t } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
@@ -116,7 +117,7 @@ export function ProductForm({ fields, categories, units, initial, showCost }: {
         </div>
         <div>
           <label className="label">{t("কোড")}</label>
-          <input name="code" className="input" defaultValue={initial?.code ?? ""} placeholder={t("না দিলেও চলবে")} />
+          <CodeInput defaultValue={initial?.code ?? ""} placeholder={t("না দিলেও চলবে, বারকোডও দেওয়া যায়")} />
         </div>
         <div>
           <label className="label">{t("ক্যাটাগরি")}</label>

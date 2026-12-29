@@ -89,3 +89,17 @@ export async function expiringProducts(shopId: string, days = 30): Promise<Expir
   `);
   return rows.map((r) => ({ ...r, stock: Number(r.stock) }));
 }
+
+// বিক্রির পাতায় এক চাপে যোগ করার জন্য শেষ ৩০ দিনে বেশি বিক্রি হওয়া মাল
+export async function topProductIds(shopId: string, n = 8): Promise<string[]> {
+  const since = addDays(todayDhaka(), -30);
+  const rows = await db.execute<{ id: string }>(sql`
+    select si.product_id as id
+    from sale_items si join sales s on s.id = si.sale_id join products p on p.id = si.product_id
+    where si.shop_id = ${shopId} and s.shop_id = ${shopId} and s.voided_at is null and s.date >= ${since} and p.active
+    group by si.product_id
+    order by count(distinct si.sale_id) desc, sum(si.qty) desc
+    limit ${n}
+  `);
+  return rows.map((r) => r.id);
+}

@@ -194,6 +194,7 @@ export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = 
       <span className="hidden w-8 shrink-0 text-center text-slate-400 md:block">{d.lines.length ? toBn(d.lines.length + 1) : "#"}</span>
       <div className="min-w-0 flex-1">
         <ProductPicker
+          tools
           onPick={add}
           showCost
           onCreate={canAddProduct ? (name) => setQuickName(name) : undefined}

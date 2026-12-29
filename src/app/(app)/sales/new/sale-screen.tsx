@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
+import { TopPicks } from "@/components/top-picks";
 import { QuickProduct } from "@/components/quick-product";
 import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
 import { addToOutbox, onOutboxChange, outboxQty } from "@/lib/outbox";
@@ -113,8 +114,9 @@ function emptyDraft(): Draft {
   };
 }
 
-export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false, blockNoStock = false, edit }: {
+export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode = "sale", nextNo, allowBelowCost = false, blockNoStock = false, edit, topIds = [] }: {
   storageKey: string;
+  topIds?: string[]; // বেশি বিক্রি হওয়া মাল, এক চাপে যোগ
   edit?: { id: string; invoiceNo: number; draft: Draft }; // বিক্রি এডিট
   allowBelowCost?: boolean;
   blockNoStock?: boolean;
@@ -546,10 +548,11 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
     <div className={`flex items-center gap-2 p-3 ${d.lines.length ? "border-t border-slate-200" : ""}`}>
       <span className="hidden w-8 shrink-0 text-center text-slate-400 md:block">{d.lines.length ? toBn(d.lines.length + 1) : "#"}</span>
       <div className="min-w-0 flex-1">
-        <ProductPicker onPick={addProduct} onCreate={canAddProduct ? (name) => setQuickName(name) : undefined} />
+        <ProductPicker tools onPick={addProduct} onCreate={canAddProduct ? (name) => setQuickName(name) : undefined} />
       </div>
     </div>
   );
+  const picks = <TopPicks ids={topIds} onPick={addProduct} />;
 
   return (
     <div className="space-y-4 p-4 lg:p-6">
@@ -673,6 +676,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
         {d.lines.length === 0 ? (
           <>
             {entryRow}
+            {picks}
             <div className="p-8 pt-4 text-center text-slate-500">
             {tr("প্রোডাক্ট খুঁজে Enter চাপুন বা ক্লিক করুন।")}
             {canAddProduct && <div className="mt-1 text-sm">{tr("তালিকায় না থাকলে \"+ নতুন প্রোডাক্ট\" থেকে এখনই বানানো যায়।")}</div>}
@@ -768,6 +772,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
               );
             })}
             {entryRow}
+            {picks}
             <div className="flex items-center justify-between rounded-b-2xl bg-slate-50 px-3 py-2 text-sm">
               <span className="text-slate-500">{tr("{0}টা আইটেম", toBn(d.lines.length))}</span>
               <span className="font-semibold">{tk(subtotal)}</span>

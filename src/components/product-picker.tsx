@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { qtyText, tk, toBn } from "@/lib/format";
 import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
 import { SEARCH_LIMIT } from "@/lib/search-text";
+import { ScanButton, VoiceButton } from "./scan-voice";
 
 export type PickedProduct = {
   id: string;
@@ -23,7 +24,7 @@ export type PickedProduct = {
 };
 
 // নাম/কোড/বাড়তি ঘর লিখলে নিচে ফলাফল; ↑↓ দিয়ে বাছাই, Enter দিয়ে যোগ
-export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রোডাক্টের নাম, কোড বা মডেল লিখুন..."), showCost = false, autoFocus = true, className = "input py-3 text-lg" }: {
+export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রোডাক্টের নাম, কোড বা মডেল লিখুন..."), showCost = false, autoFocus = true, className = "input py-3 text-lg", tools = false }: {
   onPick: (p: PickedProduct) => void;
   // দিলে তালিকার মাথায় "+ নতুন প্রোডাক্ট" (লেখা নামটা সাথে যায়)
   onCreate?: (name: string) => void;
@@ -31,6 +32,7 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
   showCost?: boolean;
   autoFocus?: boolean;
   className?: string;
+  tools?: boolean; // বারকোড আর বলে খোঁজার বোতাম
 }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<PickedProduct[]>([]);
@@ -115,6 +117,17 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
     ref.current?.focus();
   }
 
+  // বারকোড পড়লে: কোড হুবহু মিললে সরাসরি যোগ, না হলে সার্চে বসে
+  function scanned(code: string) {
+    const norm = (v: string | null) => (v ?? "").replace(/\s+/g, "").toLowerCase();
+    const hit = catalogReady() ? (searchCatalog(code) ?? []).filter((p) => norm(p.code) === norm(code)) : [];
+    if (hit.length === 1) pick(hit[0]);
+    else {
+      setQ(code);
+      ref.current?.focus();
+    }
+  }
+
   // তালিকা যথেষ্ট চওড়া হলে (পর্দা নয়, তালিকার নিজের চওড়া দেখে) HishabPati-র মতো এক লাইনে কলাম: নাম | কেনা দাম (যারা দেখতে পারে) | বিক্রি দাম | স্টক
   const costCol = items.some((p) => p.purchasePrice !== undefined);
   const cols = costCol ? "@xl:grid-cols-[minmax(0,1fr)_7rem_7rem_5.5rem]" : "@xl:grid-cols-[minmax(0,1fr)_7rem_5.5rem]";
@@ -143,9 +156,16 @@ export function ProductPicker({ onPick, onCreate, placeholder = tr("প্রো
           }
         }}
         placeholder={placeholder}
-        className={className}
+        className={`${className} ${tools ? "pr-24" : ""}`}
       />
-      {loading && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
+      {tools && (
+        <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5">
+          {loading && <span className="mr-1 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
+          <VoiceButton onText={(text) => { setQ(text); ref.current?.focus(); }} />
+          <ScanButton onCode={scanned} />
+        </div>
+      )}
+      {loading && !tools && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">{tr("খুঁজছি...")}</span>}
       {open && q.trim() && (
         <div className="@container absolute z-20 mt-1 max-h-96 w-full min-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
           {(onCreate || items.length > 0) && (

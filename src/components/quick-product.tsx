@@ -1,5 +1,6 @@
 "use client";
 
+import { CodeInput } from "./scan-voice";
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { safe } from "@/lib/api-client";
@@ -126,7 +127,7 @@ export function QuickProduct({ name, units, showCost, onDone, onClose }: {
             </label>
             <label className="block">
               <span className="label">{t("কোড")}</span>
-              <input name="code" className="input" placeholder={t("ঐচ্ছিক, যেমন PS-101")} />
+              <CodeInput placeholder={t("ঐচ্ছিক, যেমন PS-101")} />
             </label>
             <div>
               <span className="label">{t("ক্যাটাগরি")}</span>

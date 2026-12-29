@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { methodLabel } from "@/lib/business-types";
 import { cashKindLabel, itemSales } from "./reports";
+import { expiringProducts, restockList } from "./restock";
 
 export type Cell = string | number;
 export type ColType = "text" | "money" | "qty" | "count" | "date";
@@ -34,6 +35,8 @@ export const TABLE_REPORTS = {
   expenses: "খাত অনুযায়ী খরচ",
   cashflow: "টাকা ঢোকা-বের হওয়া",
   stock: "স্টকের হিসাব",
+  reorder: "কী কিনতে হবে",
+  expiry: "মেয়াদ শেষ হচ্ছে",
 } as const;
 export type TableReport = keyof typeof TABLE_REPORTS;
 export const isTableReport = (k: string | undefined): k is TableReport => !!k && k in TABLE_REPORTS;
@@ -458,6 +461,30 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
         columns: [{ label: "প্রোডাক্ট", type: "text" }, { label: "স্টক", type: "qty" }, { label: "গড় কেনা দাম", type: "money" }, { label: "স্টকের দাম", type: "money" }, { label: "বিক্রি দামে", type: "money" }],
         rows,
         total: ["মোট", "", "", sum(rows, 3), sum(rows, 4)],
+      };
+    }
+    case "reorder": {
+      const data = await restockList(shopId);
+      const rows = data.map((p) => ({
+        cells: [p.code ? `${p.name} · ${p.code}` : p.name, p.stock, p.sold30, p.need, p.lastPrice ?? "", p.supplierName ?? ""],
+        href: `/products/${p.id}`,
+      }));
+      return {
+        title,
+        columns: [{ label: "প্রোডাক্ট", type: "text" }, { label: "স্টক", type: "qty" }, { label: "৩০ দিনে বিক্রি", type: "qty" }, { label: "আনতে হবে", type: "qty" }, { label: "শেষ কেনা দাম", type: "money" }, { label: "শেষ সাপ্লায়ার", type: "text" }],
+        rows,
+      };
+    }
+    case "expiry": {
+      const data = await expiringProducts(shopId, 60);
+      const rows = data.map((p) => ({
+        cells: [p.code ? `${p.name} · ${p.code}` : p.name, p.batch ?? "", p.expiry, p.stock],
+        href: `/products/${p.id}`,
+      }));
+      return {
+        title,
+        columns: [{ label: "প্রোডাক্ট", type: "text" }, { label: "ব্যাচ", type: "text" }, { label: "মেয়াদ শেষ", type: "date" }, { label: "স্টক", type: "qty" }],
+        rows,
       };
     }
   }

@@ -61,7 +61,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           <Stat label={t("বাকি")} value={tk(list.due)} tone={list.due ? "warn" : "default"} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>{t("এই সময়ে কোনো বিক্রি নেই")}</Empty>
+          <Empty actions={[{ href: "/sales/new", label: t("+ নতুন বিক্রি"), primary: true }]}>{t("এই সময়ে কোনো বিক্রি নেই")}</Empty>
         ) : (
           <>
             {/* বড় পর্দায় টেবিল */}

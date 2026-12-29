@@ -12,6 +12,8 @@ import { salesSummary } from "@/server/reports";
 import { periodSummary, shopDashboard } from "@/server/dashboard";
 import { DateInput } from "@/components/date-input";
 import { RecoveryHint } from "@/components/recovery-hint";
+import { SetupChecklist } from "@/components/setup-checklist";
+import { setupSteps } from "@/server/onboarding";
 import { addDays, dateText, monthStart, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
 import { methodLabel } from "@/lib/business-types";
 import { Kpi, Panel } from "@/components/kpi";
@@ -128,7 +130,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const methods = Object.entries(d.balances).filter(([, v]) => v).sort((a, b) => (a[0] === "cash" ? -1 : b[0] === "cash" ? 1 : b[1] - a[1]));
   const moneyTotal = methods.reduce((a, [, v]) => a + v, 0);
   const labels = d.series.map((x) => (days === 7 ? DAYS[new Date(`${x.date}T00:00:00Z`).getUTCDay()] : toBn(Number(x.date.slice(8, 10)))));
-  const empty = d.month.count === 0 && d.stock.products === 0;
+  const setup = ctx.role === "owner" ? await setupSteps(ctx.shop.id, ctx.user.id) : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
@@ -136,16 +138,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {notices}
       {quick}
 
-      {empty && (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">
-          <div className="mb-2 font-semibold text-slate-900">{tr("তিন ধাপে শুরু করুন")}</div>
-          <ol className="space-y-1.5">
-            <li>{tr("১.")} <Link href="/products/new" className="text-brand-700 underline">{tr("প্রোডাক্ট যোগ করুন")}</Link> {tr("বা")} <Link href="/products/import" className="text-brand-700 underline">{tr("Excel থেকে আনুন")}</Link></li>
-            <li>{tr("২.")} <Link href="/cash" className="text-brand-700 underline">{tr("হাতে কত নগদ আছে")}</Link> {tr("লিখুন")}</li>
-            <li>{tr("৩.")} <Link href="/sales/new" className="text-brand-700 underline">{tr("প্রথম বিক্রি")}</Link> {tr("করুন, এখানে সব হিসাব চলে আসবে")}</li>
-          </ol>
-        </div>
-      )}
+      {setup && <SetupChecklist steps={setup} shopId={ctx.shop.id} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label={tr("আজকের বিক্রি · {0}টা", toBn(d.today.count))} value={tk(d.today.total)} icon={TrendingUp} tone="brand" change={d.today.change} note={tr("গতকালের তুলনায়")} href="/sales" />

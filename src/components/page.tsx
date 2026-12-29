@@ -18,8 +18,18 @@ export function PageBody({ children, className = "" }: { children: React.ReactNo
   return <div className={`mx-auto max-w-7xl p-4 lg:p-6 ${className}`}>{children}</div>;
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-500">{children}</div>;
+// খালি পাতা: কী থাকবে এক লাইনে, আর পরের কাজের একটা-দুটো বোতাম
+export function Empty({ children, actions }: { children: React.ReactNode; actions?: { href: string; label: string; primary?: boolean }[] }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
+      <div>{children}</div>
+      {actions && actions.length > 0 && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {actions.map((a) => <Link key={a.href} href={a.href} className={a.primary ? "btn-primary" : "btn-secondary"}>{a.label}</Link>)}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Stat({ label, value, tone = "default", href, sub }: { label: string; value: React.ReactNode; tone?: "default" | "good" | "bad" | "warn"; href?: string; sub?: string }) {

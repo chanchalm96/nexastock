@@ -55,6 +55,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ? { sig: a.sig, href: a.href, tone: "red" as const, text: t("{0}টা মালের স্টক শেষ।", toBn(a.count ?? 0)) }
       : a.kind === "low"
         ? { sig: a.sig, href: a.href, tone: "amber" as const, text: t("{0}টা মালের স্টক কমে এসেছে।", toBn(a.count ?? 0)) }
+        : a.kind === "expiry"
+          ? { sig: a.sig, href: a.href, tone: (a.amount ? "red" : "amber") as "red" | "amber", text: a.amount ? t("{0}টা মালের মেয়াদ শেষ, {1}টা ৩০ দিনের মধ্যে শেষ হবে।", toBn(a.amount), toBn(a.count ?? 0)) : t("{0}টা মালের মেয়াদ ৩০ দিনের মধ্যে শেষ হবে।", toBn(a.count ?? 0)) }
         : { sig: a.sig, href: a.href, tone: "amber" as const, text: t("{0} জন কাস্টমারের কাছে {1} বাকি, ৩০ দিনে কোনো লেনদেন নেই।", toBn(a.count ?? 0), tk(a.amount ?? 0)) },
   );
   if (can(ctx.role, "subscription") && sub.daysLeft <= 7) {

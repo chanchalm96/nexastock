@@ -10,6 +10,8 @@ import { dateText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Stat } from "@/components/page";
 import { PartyForm } from "../party-form";
 import { PaymentForm } from "./payment-form";
+import { ShareButtons } from "@/components/share-buttons";
+import { dueShareText, shareUrl } from "@/server/share";
 
 const KIND: Record<string, string> = trMap({
   opening: "আগের বাকি",
@@ -37,10 +39,19 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
     partyCategorySuggestions(ctx.shop.id, ctx.shop.businessType),
   ]);
   const isCust = p.type === "customer";
+  const stUrl = await shareUrl("s", p.id);
+  const shareText = dueShareText({ shop: ctx.shop, partyName: p.name, balance: p.balance, type: p.type, url: stUrl });
 
   return (
     <>
-      <PageHeader title={p.name} sub={[isCust ? t("কাস্টমার") : t("সাপ্লায়ার"), p.category, p.phone ? toBn(p.phone) : null, p.email].filter(Boolean).join(" · ")} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"} />
+      <PageHeader title={p.name} sub={[isCust ? t("কাস্টমার") : t("সাপ্লায়ার"), p.category, p.phone ? toBn(p.phone) : null, p.email].filter(Boolean).join(" · ")} back={isCust ? "/parties?type=customer" : "/parties?type=supplier"}
+        actions={
+          <>
+            <a href={`/parties/${p.id}/statement`} target="_blank" className="btn-secondary">{t("স্টেটমেন্ট / PDF")}</a>
+            <ShareButtons phone={p.phone} text={shareText} url={stUrl} title={p.name} label={isCust && p.balance > 0 ? t("WhatsApp-এ তাগাদা") : t("WhatsApp-এ হিসাব")} />
+          </>
+        }
+      />
       <PageBody className="space-y-6">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           <Stat

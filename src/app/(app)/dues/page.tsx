@@ -6,6 +6,8 @@ import { listParties } from "@/server/parties";
 import { tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Empty, Stat } from "@/components/page";
 import { SearchBox } from "@/components/search-box";
+import { ShareButtons } from "@/components/share-buttons";
+import { dueShareText, linkToken, siteOrigin } from "@/server/share";
 
 export default async function DuesPage({ searchParams }: { searchParams: Promise<{ q?: string; side?: string }> }) {
   const ctx = await requireCtx("collectDue");
@@ -13,6 +15,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
   const seeSuppliers = can(ctx.role, "purchase");
   const side = sp.side === "payable" && seeSuppliers ? "payable" : sp.side === "receivable" || !seeSuppliers ? "receivable" : "any";
   const list = await listParties(ctx.shop.id, { q: sp.q, balance: side, type: seeSuppliers ? undefined : "customer", limit: 200 });
+  const origin = await siteOrigin();
   const tab = (s: string, label: string) => (
     <Link href={`/dues?side=${s}`} className={`rounded-lg px-3 py-1.5 text-sm ${side === s ? "bg-brand-600 text-ink-900" : "border border-slate-300 bg-white"}`}>{label}</Link>
   );
@@ -29,7 +32,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
           <SearchBox placeholder={t("নাম বা ফোন")} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>{t("কোনো বাকি নেই")}</Empty>
+          <Empty>{sp.q ? t("কিছু পাওয়া যায়নি") : t("কোনো বাকি নেই। বাকিতে বিক্রি করলে কাস্টমারের নাম এখানে আসবে, এখান থেকেই আদায় আর WhatsApp-এ তাগাদা দেওয়া যাবে।")}</Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">
@@ -43,7 +46,14 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
                     </td>
                     <td>{p.phone ? <a href={`tel:${p.phone}`} className="text-slate-600">{toBn(p.phone)}</a> : ""}</td>
                     <td className={`text-right font-semibold ${p.balance > 0 ? "text-amber-700" : "text-red-600"}`}>{p.balance > 0 ? t("পাওনা") : t("দেনা")} {tk(Math.abs(p.balance))}</td>
-                    <td className="text-right"><Link href={`/parties/${p.id}#pay`} className="btn-secondary px-3 py-1 text-sm">{p.balance > 0 ? t("আদায়") : t("টাকা দিন")}</Link></td>
+                    <td className="text-right">
+                      <div className="flex justify-end gap-1.5">
+                        {p.type === "customer" && p.balance > 0 && (
+                          <ShareButtons compact phone={p.phone} label={t("তাগাদা")} text={dueShareText({ shop: ctx.shop, partyName: p.name, balance: p.balance, type: p.type, url: `${origin}/s/${linkToken("s", p.id)}` })} />
+                        )}
+                        <Link href={`/parties/${p.id}#pay`} className="btn-secondary px-3 py-1 text-sm">{p.balance > 0 ? t("আদায়") : t("টাকা দিন")}</Link>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

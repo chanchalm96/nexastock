@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { addDays, todayDhaka } from "@/lib/format";
 import { isLowSql } from "./products";
 
-export type Alert = { key: string; sig: string; kind: "out" | "low" | "olddue" | "sub" | "code"; count?: number; amount?: number; days?: number; href: string };
+export type Alert = { key: string; sig: string; kind: "out" | "low" | "olddue" | "sub" | "code" | "expiry"; count?: number; amount?: number; days?: number; href: string };
 
 const P = schema.products;
 const T = schema.parties;
@@ -45,6 +45,17 @@ export async function shopAlerts(shopId: string, o: { stock: boolean; dues: bool
   const s = stock[0];
   if (s?.out) out.push({ key: "out", sig: `out:${s.out}`, kind: "out", count: s.out, href: "/products?low=1" });
   if (s?.low) out.push({ key: "low", sig: `low:${s.low}`, kind: "low", count: s.low, href: "/products?low=1" });
+  if (o.stock) {
+    // মেয়াদ: শুধু যেসব দোকানে মেয়াদের ঘর লেখা আছে
+    const [e] = await db
+      .select({
+        expired: sql<number>`count(*) filter (where ${P.attributes}->>'expiry' < ${today})::int`,
+        soon: sql<number>`count(*) filter (where ${P.attributes}->>'expiry' >= ${today})::int`,
+      })
+      .from(P)
+      .where(and(eq(P.shopId, shopId), eq(P.active, true), sql`${P.stock} > 0`, sql`${P.attributes}->>'expiry' ~ '^\\d{4}-\\d{2}-\\d{2}$'`, sql`${P.attributes}->>'expiry' <= ${addDays(today, 30)}`));
+    if (e && (e.expired || e.soon)) out.push({ key: "expiry", sig: `expiry:${e.expired}:${e.soon}:${today}`, kind: "expiry", count: e.soon, amount: e.expired, href: "/reports?tab=expiry" });
+  }
   const d = dues[0];
   if (d?.count) out.push({ key: "olddue", sig: `olddue:${d.count}:${d.amount}`, kind: "olddue", count: d.count, amount: d.amount, href: "/dues?side=receivable" });
   return out;

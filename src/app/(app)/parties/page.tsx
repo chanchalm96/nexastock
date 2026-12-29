@@ -44,7 +44,9 @@ export default async function PartiesPage({ searchParams }: { searchParams: Prom
           <SearchBox placeholder={tr("নাম, ফোন, ইমেইল বা ঠিকানা")} />
         </div>
         {list.rows.length === 0 ? (
-          <Empty>{tr("কেউ নেই")}</Empty>
+          <Empty actions={sp.q || cat ? undefined : [{ href: `/parties/new${type ? `?type=${type}` : ""}`, label: tr("+ নতুন যোগ করুন"), primary: true }, { href: "/parties/import", label: tr("Excel থেকে আনুন") }]}>
+            {sp.q || cat ? tr("কেউ নেই") : tr("কাস্টমার আর সাপ্লায়ার এখানে থাকবে, সাথে কার কাছে কত বাকি।")}
+          </Empty>
         ) : (
           <div className="card overflow-x-auto">
             <table className="table">

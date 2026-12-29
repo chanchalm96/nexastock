@@ -8,6 +8,8 @@ import { dateText, qtyText, tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Stat } from "@/components/page";
 import { DateFilter, readRange } from "@/components/date-filter";
 import { PrintButton } from "@/components/print-button";
+import { ShareButtons } from "@/components/share-buttons";
+import { restockList } from "@/server/restock";
 import {
   ArrowLeftRight, BadgePercent, ClipboardCheck, ClipboardList, Banknote, Boxes, CalendarDays, ChevronRight, Landmark, PieChart, Receipt, Scale,
   ShoppingCart, Smartphone, TrendingUp, UserRound, Users, Wallet, WalletCards, PackageSearch, type LucideIcon,
@@ -56,6 +58,8 @@ const GROUPS: { title: string; items: { key: string; icon: LucideIcon; desc: str
       { key: "suppliers", icon: WalletCards, desc: "কোন সাপ্লায়ার থেকে কত কেনা" },
       { key: "expenses", icon: Wallet, desc: "কোন খাতে কত খরচ" },
       { key: "stock", icon: Boxes, desc: "এখনকার স্টক আর তার দাম" },
+      { key: "reorder", icon: ShoppingCart, desc: "কম স্টক আর বিক্রির গতি দেখে কেনার তালিকা, সাপ্লায়ারকে WhatsApp" },
+      { key: "expiry", icon: CalendarDays, desc: "যেসব মালের মেয়াদ শেষ বা ৬০ দিনের মধ্যে শেষ হবে" },
     ],
   },
 ];
@@ -113,8 +117,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         }
       />
       <PageBody className="space-y-4">
-        {tab !== "stock" && tab !== "balance_sheet" && <DateFilter from={from} to={to} extra={{ tab }} />}
+        {tab !== "stock" && tab !== "balance_sheet" && tab !== "reorder" && tab !== "expiry" && <DateFilter from={from} to={to} extra={{ tab }} />}
         {tab === "balance_sheet" && <p className="text-sm text-slate-500">{tr("আজ পর্যন্ত হিসাব। স্টক আর পাওনা-দেনা এখনকার অবস্থা ধরে।")}</p>}
+        {tab === "reorder" && <ReorderSuppliers shop={ctx.shop} />}
         {tab === "profit" && <Profit shopId={ctx.shop.id} from={from} to={to} />}
         {isTableReport(tab) && <Table shopId={ctx.shop.id} tab={tab} from={from} to={to} />}
       </PageBody>
@@ -196,6 +201,40 @@ async function Table({ shopId, tab, from, to }: { shopId: string; tab: TableRepo
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+// কেনার তালিকা সাপ্লায়ার অনুযায়ী ভাগ করে, প্রতিটা সাপ্লায়ারকে WhatsApp-এ অর্ডারের লেখা
+async function ReorderSuppliers({ shop }: { shop: { id: string; name: string } }) {
+  const list = await restockList(shop.id);
+  if (list.length === 0) return <p className="text-sm text-slate-500">{tr("এখন কেনার মতো কিছু নেই। কম স্টকের সীমা সেটিংসে বা প্রোডাক্টে দেওয়া থাকলে সেই হিসাবেও দেখাবে।")}</p>;
+  const groups = new Map<string, { name: string; phone: string | null; items: typeof list }>();
+  for (const r of list) {
+    const k = r.supplierId ?? "";
+    if (!groups.has(k)) groups.set(k, { name: r.supplierName ?? tr("সাপ্লায়ার জানা নেই"), phone: r.supplierPhone, items: [] });
+    groups.get(k)!.items.push(r);
+  }
+  return (
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 no-print">
+      {[...groups.entries()].map(([k, g]) => {
+        const text = [tr("আসসালামু আলাইকুম, {0} থেকে অর্ডার:", shop.name), "", ...g.items.map((i, n) => `${toBn(n + 1)}. ${i.name}${i.code ? ` (${i.code})` : ""} – ${qtyText(i.need)} ${i.unit ?? ""}`.trim()), "", tr("দাম আর কবে দিতে পারবেন জানাবেন। ধন্যবাদ।")].join("\n");
+        return (
+          <div key={k || "none"} className="card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate font-semibold">{g.name}</div>
+                <div className="text-xs text-slate-500">{tr("{0}টা মাল", toBn(g.items.length))}</div>
+              </div>
+              {k && <div className="flex gap-1.5"><ShareButtons compact phone={g.phone} text={text} label={tr("অর্ডার পাঠান")} /></div>}
+            </div>
+            <ul className="mt-2 space-y-0.5 text-sm text-slate-600">
+              {g.items.slice(0, 6).map((i) => <li key={i.id} className="truncate">{i.name} · {qtyText(i.need)}</li>)}
+              {g.items.length > 6 && <li className="text-xs text-slate-400">{tr("…আরও {0}টা", toBn(g.items.length - 6))}</li>}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

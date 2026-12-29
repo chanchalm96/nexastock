@@ -4,6 +4,7 @@ package com.nexastock.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -389,7 +392,8 @@ fun SaleScreen(
                 d.partyId?.let { id -> parties.firstOrNull { it.e.id == id }?.let { p -> if (p.balance != 0L) Text("আগের বাকি ${tk(p.balance)}", style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 2.dp)) } }
             }
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isSale && draftKey == "draft:new") AssistChip(onClick = { nav.go("photo/sale") }, label = { Text("খাতার ছবি") }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp)) })
                     FilterChip(selected = !d.wholesale, onClick = { set(d.copy(wholesale = false)) }, label = { Text("খুচরা দাম") })
                     FilterChip(selected = d.wholesale, onClick = { set(d.copy(wholesale = true)) }, label = { Text("পাইকারি দাম") })
                 }
@@ -520,7 +524,7 @@ private fun LineRow(n: Int, l: DLine, stock: Double?, over: Boolean, below: Bool
 
 // প্রোডাক্ট বাছার তালিকার সারি (HishabPati-র মতো): নাম, বিক্রয় মূল্য, গড় ক্রয় মূল্য, স্টক
 @Composable
-private fun PickRow(p: Product, seeCost: Boolean, onClick: () -> Unit) {
+internal fun PickRow(p: Product, seeCost: Boolean, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val sub = listOfNotNull(p.e.code, p.e.info.takeIf { it.isNotBlank() }).joinToString(" · ")
@@ -543,7 +547,7 @@ private fun PickRow(p: Product, seeCost: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SumRow(label: String, strong: Boolean = false, value: @Composable () -> Unit) {
+internal fun SumRow(label: String, strong: Boolean = false, value: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontWeight = if (strong) FontWeight.Bold else null)
         value()
@@ -552,7 +556,7 @@ private fun SumRow(label: String, strong: Boolean = false, value: @Composable ()
 
 // % বা ৳ চিহ্নসহ ছোট ঘর (HishabPati-র মতো পাশাপাশি)
 @Composable
-private fun UnitField(unit: String, value: String, onChange: (String) -> Unit, modifier: Modifier, tint: Color, label: String? = null) {
+internal fun UnitField(unit: String, value: String, onChange: (String) -> Unit, modifier: Modifier, tint: Color, label: String? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it in "০১২৩৪৫৬৭৮৯" }) },

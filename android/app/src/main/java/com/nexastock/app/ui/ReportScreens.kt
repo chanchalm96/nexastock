@@ -465,7 +465,6 @@ fun SettingsScreen(repo: Repo, nav: NavHostController) {
     val me by repo.me.collectAsState()
     val scope = rememberCoroutineScope()
     val l = loadOp("shop") { repo.op("shop", buildJsonObject { }, ShopInfo.serializer()) }
-    val members = if (me?.can("users") == true) loadOp("members") { repo.op("members", buildJsonObject { }, ListSerializer(Member.serializer())) } else null
     var msg by remember { mutableStateOf<String?>(null) }
     val lang by repo.lang.collectAsState()
     val theme by repo.theme.collectAsState()
@@ -498,6 +497,11 @@ fun SettingsScreen(repo: Repo, nav: NavHostController) {
             var noStock by remember { mutableStateOf(b("blockNoStock", false)) }
             var staffCost by remember { mutableStateOf(b("staffSeeCost", true)) }
             var sig by remember { mutableStateOf(b("showSignature", false)) }
+            var terms by remember { mutableStateOf(str("invoiceTerms")) }
+            var methods by remember {
+                val saved = (s.settings["paymentMethods"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }?.toSet()
+                mutableStateOf((if (saved.isNullOrEmpty()) s.methods.map { it.id }.toSet() else saved) + "cash")
+            }
             var busy by remember { mutableStateOf(false) }
             val ed = s.canEdit
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -519,10 +523,22 @@ fun SettingsScreen(repo: Repo, nav: NavHostController) {
                 item { Toggle("কেনা দামের চেয়ে কমে বিক্রি চলবে", below, s.isOwner) { below = it } }
                 item { Toggle("স্টকের চেয়ে বেশি বিক্রি আটকাবে", noStock, s.isOwner) { noStock = it } }
                 item { Toggle("কর্মচারী কেনা দাম দেখতে পারবে", staffCost, s.isOwner) { staffCost = it } }
-                members?.let { m ->
-                    item { Text("ইউজার", style = MaterialTheme.typography.titleSmall) }
-                    item { LoadBox(m) { list -> Section { list.forEach { u -> KV(u.name + " · " + Fmt.bn(u.phone), when (u.role) { "owner" -> "মালিক"; "manager" -> "ম্যানেজার"; else -> "কর্মচারী" } + if (!u.active) " (বন্ধ)" else "") } } } }
-                    item { Text("নতুন ইউজার, লোগো, পেমেন্টের মাধ্যম আর বাকি সেটিংস nexastock.com-এ।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("পেমেন্টের মাধ্যম", style = MaterialTheme.typography.titleSmall) }
+                item {
+                    Text("বিক্রি-কেনায় কোন কোন মাধ্যম দেখাবে। ক্যাশ সবসময় থাকে।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        s.methods.forEach { mm -> FilterChip(mm.id in methods, { if (ed && mm.id != "cash") methods = if (mm.id in methods) methods - mm.id else methods + mm.id }, { Text(mm.label) }) }
+                    }
+                }
+                item { OutlinedTextField(terms, { terms = it.take(600) }, enabled = ed, label = { Text("রসিদের শর্ত (ইচ্ছা হলে)") }, modifier = Modifier.fillMaxWidth()) }
+                item { Text("আরও", style = MaterialTheme.typography.titleSmall) }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (ed) OutlinedButton(onClick = { nav.go("logo") }, modifier = Modifier.fillMaxWidth()) { Text("দোকানের লোগো") }
+                        if (ed) OutlinedButton(onClick = { nav.go("catalog-setup") }, modifier = Modifier.fillMaxWidth()) { Text("ক্যাটাগরি ও বাড়তি ঘর") }
+                        if (me?.can("users") == true) OutlinedButton(onClick = { nav.go("users") }, modifier = Modifier.fillMaxWidth()) { Text("ইউজার") }
+                        if (me?.can("subscription") == true) OutlinedButton(onClick = { nav.go("subscription") }, modifier = Modifier.fillMaxWidth()) { Text("সাবস্ক্রিপশন") }
+                    }
                 }
                 msg?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 item { Spacer(Modifier.height(16.dp)) }
@@ -533,7 +549,8 @@ fun SettingsScreen(repo: Repo, nav: NavHostController) {
                     val body = buildJsonObject {
                         put("name", name.trim()); put("phone", phone.trim()); put("address", address.trim())
                         put("settings", buildJsonObject {
-                            put("printSize", size); put("invoiceFooter", footer); put("showSignature", sig)
+                            put("printSize", size); put("invoiceFooter", footer); put("showSignature", sig); put("invoiceTerms", terms)
+                            put("paymentMethods", kotlinx.serialization.json.JsonArray(s.methods.map { it.id }.filter { it in methods }.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                             if (low.isBlank()) put("defaultLowStock", kotlinx.serialization.json.JsonNull) else put("defaultLowStock", Fmt.parseQty(low))
                             put("allowBelowCost", below); put("blockNoStock", noStock); put("staffSeeCost", staffCost)
                         })

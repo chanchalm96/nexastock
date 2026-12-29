@@ -54,9 +54,9 @@ fun MoreScreen(repo: Repo, nav: NavHostController) {
             }
             OutlinedButton(onClick = { repo.syncNow() }, modifier = Modifier.fillMaxWidth()) { Text("এখন সিঙ্ক করুন") }
             if (me?.can("expense") == true) OutlinedButton(onClick = { nav.go("expense") }, modifier = Modifier.fillMaxWidth()) { Text("খরচ") }
-            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL))) }, modifier = Modifier.fillMaxWidth()) {
-                Text("কেনা, রিপোর্ট, সেটিংস: ওয়েবে খুলুন")
-            }
+            OutlinedButton(onClick = { nav.go("account") }, modifier = Modifier.fillMaxWidth()) { Text("আমার অ্যাকাউন্ট") }
+            if (me?.can("users") == true) OutlinedButton(onClick = { nav.go("users") }, modifier = Modifier.fillMaxWidth()) { Text("ইউজার") }
+            if (me?.can("subscription") == true) OutlinedButton(onClick = { nav.go("subscription") }, modifier = Modifier.fillMaxWidth()) { Text("সাবস্ক্রিপশন") }
             OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:01719854500"))) }, modifier = Modifier.fillMaxWidth()) { Text("সাপোর্ট: ০১৭১৯৮৫৪৫০০") }
             TextButton(onClick = { scope.launch { ask = repo.openCount() } }, modifier = Modifier.fillMaxWidth()) { Text("লগআউট", color = Danger) }
             Text("অ্যাপ ভার্সন ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -111,6 +111,14 @@ data class ProductInput(
 @Serializable data class PartyFull(val id: String, val type: String, val name: String, val phone: String? = null, val address: String? = null, val email: String? = null, val category: String? = null, val balance: Long = 0)
 @Serializable data class PartyInput(val type: String, val name: String, val phone: String? = null, val address: String? = null, val email: String? = null, val category: String? = null, val opening: Long? = null)
 
-@Serializable data class ShopInfo(val name: String = "", val phone: String? = null, val address: String? = null, val settings: JsonObject = JsonObject(emptyMap()), val canEdit: Boolean = false, val isOwner: Boolean = false)
+@Serializable data class ShopInfo(val name: String = "", val phone: String? = null, val address: String? = null, val settings: JsonObject = JsonObject(emptyMap()), val canEdit: Boolean = false, val isOwner: Boolean = false, val methods: List<MethodJ> = emptyList())
 @Serializable data class Member(val userId: String, val name: String, val phone: String, val role: String, val active: Boolean = true)
 @Serializable data class IdOnly(val id: String = "")
+
+@Serializable data class PlanJ(val id: String, val label: String, val monthly: Long = 0, val maxUsers: Int = 1)
+@Serializable data class SubPayJ(val id: String, val plan: String = "", val months: Int = 0, val amount: Long = 0, val paidUntil: String = "", val method: String? = null)
+@Serializable data class SubInfo(val status: String = "", val endsAt: String? = null, val daysLeft: Int = 0, val plan: String? = null, val users: Int = 0, val plans: List<PlanJ> = emptyList(), val trialDays: Int = 30, val support: String? = null, val payments: List<SubPayJ> = emptyList())
+@Serializable data class FieldFull(val id: String, val key: String, val label: String, val type: String = "text", val options: List<String> = emptyList())
+@Serializable data class RecoveryJ(val code: String = "")
+@Serializable data class AccountJ(val hasRecovery: Boolean = false)
+@Serializable data class ExistingJ(val existing: Boolean = false)

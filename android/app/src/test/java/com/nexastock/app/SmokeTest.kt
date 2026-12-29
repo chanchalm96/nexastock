@@ -148,6 +148,38 @@ class SmokeTest {
         open("settings", "দোকানের নাম")
         open("expense", "খরচ")
         open("dues", "বাকির খাতা")
+        open("users", "নতুন ইউজার")
+        open("account", "রিকভারি কোড")
+        open("subscription", "পেমেন্টের ইতিহাস")
+        open("support", "ইমেইল: support@nexastock.com")
+        open("logo", "দোকানের লোগো")
+        open("catalog-setup", "প্রোডাক্টের বাড়তি ঘর")
+        open("photo/sale", "খাতার ছবি থেকে বিক্রি")
+        open("photo/purchase", "খাতার ছবি থেকে কেনা")
+    }
+
+    // অ্যাপের নতুন কাজ (ইউজার, অ্যাকাউন্ট, ক্যাটাগরি, ঘর, খাতার মেলানো) সার্ভার নেয় কিনা
+    @Test fun newOpsWork() {
+        assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
+        val repo = App.repo(rule.activity)
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
+        waitText("নতুন বিক্রি")
+        rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
+        val e = kotlinx.serialization.json.JsonElement.serializer()
+        fun ok(op: String, b: kotlinx.serialization.json.JsonObject) = runBlocking { repo.op(op, b, e) }.also { assertTrue("$op: $it", it is com.nexastock.app.data.Out.Ok) }
+        val o = kotlinx.serialization.json.buildJsonObject { }
+        ok("account", o); ok("subscription", o); ok("fieldsAll", o); ok("logoInfo", o)
+        val n = System.currentTimeMillis() % 100000
+        val phone = "0171" + (1000000 + n).toString().takeLast(7)
+        ok("memberAdd", kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive("টেস্ট কর্মচারী")); put("phone", kotlinx.serialization.json.JsonPrimitive(phone)); put("password", kotlinx.serialization.json.JsonPrimitive("test1234")); put("role", kotlinx.serialization.json.JsonPrimitive("staff")) })
+        val members = runBlocking { repo.op("members", o, kotlinx.serialization.builtins.ListSerializer(com.nexastock.app.data.Member.serializer())) } as com.nexastock.app.data.Out.Ok
+        val m = members.data.first { it.phone == phone }
+        ok("memberUpdate", kotlinx.serialization.json.buildJsonObject { put("userId", kotlinx.serialization.json.JsonPrimitive(m.userId)); put("active", kotlinx.serialization.json.JsonPrimitive(false)) })
+        ok("categoryAdd", kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive("টেস্ট ক্যাটাগরি $n")) })
+        val pid = runBlocking { repo.products.first().first().e.id }
+        ok("saveAliases", kotlinx.serialization.json.buildJsonObject { put("pairs", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.buildJsonObject { put("text", kotlinx.serialization.json.JsonPrimitive("টেস্ট লেখা $n")); put("productId", kotlinx.serialization.json.JsonPrimitive(pid)) }) }) })
     }
 
     // কেনা, কেনা ফেরত, বিক্রি ফেরত, কোটেশন, অর্ডার: ফোন থেকে পাঠানো লেখা সার্ভার নেয় কিনা, স্টক ঠিক বদলায় কিনা
@@ -237,12 +269,15 @@ class SmokeTest {
         repo.saveText("pdraft:new", com.nexastock.app.data.json.encodeToString(com.nexastock.app.ui.PDraft.serializer(), com.nexastock.app.ui.PDraft(partyId = sup.e.id, partyName = sup.e.name)))
         rule.runOnUiThread { nav.navigate("purchase/new") }
         waitText(sup.e.name)
-        rule.onNodeWithText("প্রোডাক্ট খুঁজে যোগ করুন").performTextInput(name)
-        waitText(name)
+        rule.onNodeWithText("আইটেম যোগ করুন", substring = true).performClick()
+        waitText("নতুন আইটেম লাইন")
+        rule.onNodeWithText("পণ্যের নাম").performTextInput(name)
+        rule.waitUntil(10000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().size >= 2 }
         rule.onAllNodesWithText(name)[1].performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithText("কেনা দাম ৳").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("সেভ করুন").performClick()
-        waitText("আগেরটা সেভ হয়েছে")
+        waitText("কেনা দাম ৳ (প্রতিটা)")
+        rule.onNodeWithText("ঠিক আছে").performClick()
+        waitText("সর্বমোট মূল্য")
+        rule.onNodeWithText("সেভ করুন", substring = true).performClick()
         rule.waitUntil(30000) { runBlocking { repo.outbox.first() }.any { it.kind == "purchase" && it.state == "done" } }
         rule.waitUntil(30000) { runBlocking { repo.products.first().first { it.e.name == name }.stock } == 1.0 }
     }

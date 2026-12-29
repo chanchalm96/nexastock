@@ -26,7 +26,7 @@ object I18n {
         private set
     private var dict: Map<String, String> = emptyMap()
     private val cache = ConcurrentHashMap<String, String>()
-    private val run = Regex("[\\u0980-\\u09FF][\\u0980-\\u09FF ,।?!:/\\-]*")
+    private val run = Regex("[\\u0980-\\u09E5\\u09F0-\\u09FF][\\u0980-\\u09E5\\u09F0-\\u09FF ,।?!:/\\-]*")
 
     fun init(ctx: Context, lang: String) {
         if (dict.isEmpty()) {
@@ -58,13 +58,13 @@ object I18n {
             val raw = m.value
             val core = raw.trimEnd()
             val tail = raw.substring(core.length)
-            (look(core) ?: words(core)) + tail
+            (look(core) ?: words(core) ?: core) + tail
         }
         return Fmt.enDigits(out)
     }
 
-    // শব্দ ধরে সবচেয়ে লম্বা মিল
-    private fun words(core: String): String {
+    // শব্দ ধরে সবচেয়ে লম্বা মিল; কোনো শব্দ না মিললে পুরো অংশ বাংলাই থাকে (আধা বাংলা আধা ইংরেজি বাক্য নয়)
+    private fun words(core: String): String? {
         val w = core.split(' ').filter { it.isNotEmpty() }
         val res = ArrayList<String>()
         var i = 0
@@ -76,7 +76,9 @@ object I18n {
                 if (hit != null) break
                 j--
             }
-            if (hit != null) { if (hit.isNotEmpty()) res.add(hit); i = j } else { res.add(w[i]); i++ }
+            if (hit == null) return null
+            if (hit.isNotEmpty()) res.add(hit)
+            i = j
         }
         return res.joinToString(" ")
     }

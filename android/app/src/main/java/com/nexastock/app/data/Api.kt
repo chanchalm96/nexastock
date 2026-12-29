@@ -59,6 +59,11 @@ class Api(private val token: () -> String?) {
     suspend fun <T> op(name: String, body: kotlinx.serialization.json.JsonObject, ser: KSerializer<T>): Out<T> =
         postJson("/api/app/op/$name", body.toString(), ser)
 
+    // ছবির মতো কাঁচা বাইট (দোকানের লোগো); না পেলে null
+    suspend fun bytes(path: String): ByteArray? = withContext(Dispatchers.IO) {
+        try { client.newCall(req(path).get().build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null } } catch (e: Exception) { null }
+    }
+
     private suspend fun <T> call(r: Request, ser: KSerializer<T>, wrapped: Boolean): Out<T> = withContext(Dispatchers.IO) {
         try {
             client.newCall(r).execute().use { resp ->

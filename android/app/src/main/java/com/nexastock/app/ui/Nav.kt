@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.RequestQuote
@@ -120,6 +121,7 @@ fun NexaApp(repo: Repo) {
         "বিক্রি" to listOf(
             MenuItem("নতুন বিক্রি", Icons.Outlined.PointOfSale, "sale"),
             MenuItem("বিক্রির তালিকা", Icons.AutoMirrored.Outlined.ListAlt, "sales"),
+            MenuItem("খাতার ছবি থেকে বিক্রি", Icons.Outlined.PhotoCamera, "photo/sale"),
             MenuItem("বিক্রি ফেরত", Icons.AutoMirrored.Outlined.AssignmentReturn, "returns"),
             MenuItem("কোটেশন", Icons.Outlined.RequestQuote, "quotes"),
             MenuItem("সেলস অর্ডার", Icons.Outlined.PendingActions, "orders/sale"),
@@ -127,6 +129,7 @@ fun NexaApp(repo: Repo) {
         "কেনা" to listOf(
             MenuItem("নতুন কেনা", Icons.Outlined.ShoppingCart, "purchase/new", can("purchase")),
             MenuItem("কেনার তালিকা", Icons.AutoMirrored.Filled.ReceiptLong, "purchases", can("purchase")),
+            MenuItem("খাতার ছবি থেকে কেনা", Icons.Outlined.PhotoCamera, "photo/purchase", can("purchase")),
             MenuItem("সাপ্লায়ারকে মাল ফেরত", Icons.Outlined.LocalShipping, "purchase/return", can("purchase")),
             MenuItem("পারচেজ অর্ডার", Icons.Outlined.PendingActions, "orders/purchase", can("purchase")),
         ),
@@ -141,8 +144,11 @@ fun NexaApp(repo: Repo) {
         "ম্যানেজমেন্ট" to listOf(
             MenuItem("প্রোডাক্ট", Icons.Outlined.Inventory2, "products"),
             MenuItem("কাস্টমার ও সাপ্লায়ার", Icons.Outlined.Groups, "parties"),
+            MenuItem("ইউজার", Icons.Outlined.Groups, "users", can("users")),
             MenuItem("সেটিংস", Icons.Outlined.Settings, "settings"),
-            MenuItem("সাপোর্ট ও অ্যাকাউন্ট", Icons.Outlined.SupportAgent, "more"),
+            MenuItem("আমার অ্যাকাউন্ট", Icons.Outlined.SupportAgent, "account"),
+            MenuItem("সাবস্ক্রিপশন", Icons.Outlined.Payments, "subscription", can("subscription")),
+            MenuItem("সাপোর্ট", Icons.Outlined.SupportAgent, "support"),
         ),
     )
     ModalNavigationDrawer(
@@ -260,6 +266,13 @@ fun NexaApp(repo: Repo) {
                     composable("doc/{kind}/{id}") { DocDetailScreen(repo, nav, it.arguments?.getString("kind") ?: "quote", it.arguments?.getString("id") ?: "") }
                     composable("settings") { SettingsScreen(repo, nav) }
                     composable("more") { MoreScreen(repo, nav) }
+                    composable("users") { UsersScreen(repo, nav) }
+                    composable("account") { AccountScreen(repo, nav) }
+                    composable("subscription") { SubscriptionScreen(repo, nav) }
+                    composable("support") { SupportScreen(nav) }
+                    composable("logo") { LogoScreen(repo, nav) }
+                    composable("catalog-setup") { CatalogSetupScreen(repo, nav) }
+                    composable("photo/{kind}") { PhotoScreen(repo, nav, it.arguments?.getString("kind") ?: "sale") }
                     composable("print/{kind}/{id}") { PrintScreen(repo, nav, it.arguments?.getString("kind") ?: "sales", it.arguments?.getString("id") ?: "") }
                 }
             }

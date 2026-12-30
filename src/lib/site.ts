@@ -67,7 +67,25 @@ export type Copy = {
   footer: string;
   footerAbout: string;
   mobileCta: string;
+  app: {
+    nav: string;
+    heroLink: string;
+    howTo: string;
+    kicker: string;
+    title: string;
+    text: string;
+    bullets: string[];
+    button: string;
+    meta: (version: string, mb: number, android: string) => string;
+    stepsTitle: string;
+    steps: string[];
+    note: string;
+    deviceLink: string;
+  };
 };
+
+// বাংলা পাতায় সংখ্যা সবসময় বাংলা অঙ্কে (কুকির ভাষা দেখে না)
+const bnNum = (x: string | number) => String(x).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[+d]);
 
 export const landingCopy: Record<LandingLang, Copy> = {
   bn: {
@@ -199,7 +217,7 @@ export const landingCopy: Record<LandingLang, Copy> = {
       { title: "প্রোডাক্ট বসান", text: "একটা একটা করে লিখুন বা Excel ফাইল থেকে সব একবারে আনুন।" },
       { title: "বিক্রি শুরু করুন", text: "প্রথম বিক্রি করুন, রসিদ দিন, আর ড্যাশবোর্ডে দিনের হিসাব দেখুন।" },
     ],
-    digits: ["১", "২", "৩"],
+    digits: ["১", "২", "৩", "৪"],
     devicesTitle: "যেখানে খুশি, সেখান থেকে",
     devicesLead: "দোকানে ফোনে বিক্রি করুন, বাসায় কম্পিউটারে রিপোর্ট দেখুন। সব জায়গায় একই হিসাব।",
     devices: [
@@ -214,7 +232,7 @@ export const landingCopy: Record<LandingLang, Copy> = {
       { q: "কত টাকা লাগে?", a: "প্রথম ৩০ দিন পুরো ফ্রি, কোনো কার্ড লাগে না। তারপর মাসিক সাবস্ক্রিপশন; দাম জানতে আমাদের ফোন করুন।" },
       { q: "হিসাবের জ্ঞান না থাকলে চালাতে পারব?", a: "পারবেন। খাতায় যেভাবে বিক্রি আর বাকি লেখেন সেভাবেই লিখবেন। লাভ, স্টক আর রিপোর্ট অ্যাপ নিজে হিসাব করে।" },
       { q: "নেট না থাকলে কি চলবে?", a: "হ্যাঁ। নেট না থাকলেও বিক্রি লেখা যায়। ফোনে জমা থাকে, নেট ফিরলে নিজে থেকে সার্ভারে সেভ হয়।" },
-      { q: "মোবাইলে চলবে?", a: "হ্যাঁ। ফোনের ব্রাউজারে চলে, হোম স্ক্রিনে রাখা যায়, আর Android অ্যাপও আছে।" },
+      { q: "মোবাইলে চলবে?", a: "হ্যাঁ। ফোনের ব্রাউজারে চলে, হোম স্ক্রিনে রাখা যায়। Android ফোনের জন্য অ্যাপও আছে, এই পাতার \"Android অ্যাপ\" অংশ থেকে নামানো যায়।" },
       { q: "আমার হিসাব কি নিরাপদ থাকবে?", a: "প্রতিটা দোকানের হিসাব আলাদা থাকে, শুধু আপনার দোকানের লোকেরাই দেখতে পারে। হিসাব অনলাইনে থাকে, তাই ফোন হারালেও হারায় না।" },
       { q: "কোন কোন দোকানে ব্যবহার করা যায়?", a: "বাইক পার্টস, কাপড়, ফার্মেসি, মুদি, মোবাইল, হার্ডওয়্যারসহ যেকোনো খুচরা বা পাইকারি দোকানে।" },
       { q: "আগের সফটওয়্যার থেকে হিসাব আনা যাবে?", a: "প্রোডাক্ট আর কাস্টমার-সাপ্লায়ারের তালিকা Excel ফাইল থেকে আনা যায়, আগের বাকিসহ।" },
@@ -229,6 +247,26 @@ export const landingCopy: Record<LandingLang, Copy> = {
     footer: "দোকানের হিসাব আর স্টক।",
     footerAbout: "বাংলাদেশের দোকানের জন্য বাংলায় POS, স্টক আর হিসাবের সফটওয়্যার।",
     mobileCta: "৩০ দিন ফ্রি শুরু করুন",
+    app: {
+      nav: "অ্যাপ",
+      heroLink: "Android অ্যাপ নামান",
+      howTo: "কীভাবে বসাবেন",
+      kicker: "Android অ্যাপ",
+      title: "দোকানের ফোনে NexaStock অ্যাপ",
+      text: "ফোন থেকে বিক্রি করতে অ্যাপটা নামিয়ে নিন। ওয়েবসাইটের একই অ্যাকাউন্ট আর একই হিসাব, যেখানেই লিখুন সব জায়গায় দেখা যায়।",
+      bullets: ["নেট ছাড়াও বিক্রি, নেট এলে নিজে সেভ", "একবার লগইন, অ্যাপ লক দিয়ে সুরক্ষিত", "Bluetooth থার্মাল প্রিন্টারে রসিদ"],
+      button: "অ্যাপ নামান",
+      meta: (v, mb, a) => `ভার্সন ${bnNum(v)} · প্রায় ${bnNum(mb)} MB · Android ${bnNum(a)} বা নতুন`,
+      stepsTitle: "কীভাবে বসাবেন",
+      steps: [
+        "\"অ্যাপ নামান\" চাপুন, nexastock.apk ফাইলটা ফোনে নামবে।",
+        "নামা শেষ হলে ফাইলটা খুলুন।",
+        "ফোন অনুমতি চাইলে সেটিংসে গিয়ে এই জায়গা থেকে অ্যাপ বসানোর অনুমতি চালু করুন, তারপর Install চাপুন।",
+        "অ্যাপ খুলে ওয়েবসাইটের মোবাইল নম্বর আর পাসওয়ার্ড দিয়ে লগইন করুন।",
+      ],
+      note: "অ্যাপটা এখনো Play Store-এ নেই, তাই ফোন সতর্কবার্তা দেখাতে পারে। ফাইলটা শুধু nexastock.com থেকে নামান। নতুন ভার্সন এলে একইভাবে নামিয়ে বসালে আগের অ্যাপের ওপরেই বসে। iPhone আর কম্পিউটারে অ্যাপ লাগে না, ব্রাউজারেই চলে।",
+      deviceLink: "অ্যাপ নামান",
+    },
   },
   en: {
     title: "NexaStock: POS, Inventory and Accounting Software for Shops in Bangladesh",
@@ -359,7 +397,7 @@ export const landingCopy: Record<LandingLang, Copy> = {
       { title: "Add products", text: "Type them in one by one or import them all at once from Excel." },
       { title: "Start selling", text: "Make your first sale, give a receipt and see the day's numbers on the dashboard." },
     ],
-    digits: ["1", "2", "3"],
+    digits: ["1", "2", "3", "4"],
     devicesTitle: "From wherever you are",
     devicesLead: "Sell on your phone at the shop and check reports on the computer at home. The same books everywhere.",
     devices: [
@@ -374,7 +412,7 @@ export const landingCopy: Record<LandingLang, Copy> = {
       { q: "How much does it cost?", a: "The first 30 days are completely free and no card is needed. After that it is a monthly subscription; call us for the current price." },
       { q: "Can I use it without accounting knowledge?", a: "Yes. Record sales and dues the way you would in your ledger. Profit, stock and reports are worked out by the app." },
       { q: "Does it work without internet?", a: "Yes. You can record sales offline. They are kept on the phone and saved to the server automatically when the internet is back." },
-      { q: "Does it work on mobile?", a: "Yes. It runs in the phone browser, can be added to the home screen, and there is an Android app." },
+      { q: "Does it work on mobile?", a: "Yes. It runs in the phone browser and can be added to the home screen. There is also an Android app, which you can download from the \"Android app\" section on this page." },
       { q: "Are my accounts safe?", a: "Each shop's books are kept separate and only your shop's own users can see them. Everything is kept online, so a lost phone doesn't mean lost accounts." },
       { q: "Which shops can use it?", a: "Any retail or wholesale shop, including bike parts, clothing, pharmacy, grocery, mobile and hardware shops." },
       { q: "Can I bring data from my old software?", a: "Yes, product lists and customer and supplier lists, with opening dues, can be imported from Excel files." },
@@ -389,5 +427,25 @@ export const landingCopy: Record<LandingLang, Copy> = {
     footer: "Shop accounts and stock.",
     footerAbout: "POS, inventory and accounting software for shops in Bangladesh, in Bangla and English.",
     mobileCta: "Start free for 30 days",
+    app: {
+      nav: "App",
+      heroLink: "Download the Android app",
+      howTo: "How to install",
+      kicker: "Android app",
+      title: "The NexaStock app for your shop phone",
+      text: "Download the app to sell from your phone. It uses the same account and the same books as the website, so whatever you enter shows up everywhere.",
+      bullets: ["Sell offline, saved automatically when back online", "Log in once, protected with app lock", "Receipts on Bluetooth thermal printers"],
+      button: "Download app",
+      meta: (v, mb, a) => `Version ${v} · about ${mb} MB · Android ${a} or newer`,
+      stepsTitle: "How to install",
+      steps: [
+        "Tap \"Download app\" and the file nexastock.apk downloads to your phone.",
+        "When the download finishes, open the file.",
+        "If your phone asks, allow installing apps from this source in Settings, then tap Install.",
+        "Open the app and log in with the same mobile number and password as the website.",
+      ],
+      note: "The app isn't on the Play Store yet, so your phone may show a warning. Only download the file from nexastock.com. When a new version comes out, download it the same way and it installs over the old app. iPhones and computers don't need the app; NexaStock runs in the browser.",
+      deviceLink: "Download app",
+    },
   },
 };

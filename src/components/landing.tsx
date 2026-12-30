@@ -5,9 +5,10 @@ import Link from "next/link";
 import {
   ShoppingCart, Package, BookOpen, Truck, ChartColumn, Users, Phone, ArrowRight, CircleCheck,
   Languages, Camera, KeyRound, MessageCircle, ShieldAlert, Calculator, MapPin, Cloud, GraduationCap,
-  Headphones, Smartphone, Monitor, Globe, Bike, Shirt, Pill as PillIcon, ShoppingBasket, Cpu, Wrench, Store,
+  Headphones, Smartphone, Monitor, Globe, Download, ShieldCheck, Bike, Shirt, Pill as PillIcon, ShoppingBasket, Cpu, Wrench, Store,
 } from "lucide-react";
 import { SITE_URL, SUPPORT_PHONE, landingCopy, type LandingLang } from "@/lib/site";
+import { APP_APK_URL, APP_MIN_ANDROID, APP_SIZE_MB, APP_VERSION } from "@/lib/app-release";
 import {
   PhoneMock, ReceiptMock, Pill, DuesMock, SearchMock, ReportsMock, PurchaseMock, RolesMock, SaleMock,
   NotebookMock, ImportMock, PrintMock,
@@ -49,6 +50,8 @@ export function Landing({ lang }: { lang: LandingLang }) {
       applicationCategory: "BusinessApplication",
       applicationSubCategory: "Point of Sale, Inventory and Accounting",
       operatingSystem: "Web, Android",
+      downloadUrl: `${SITE_URL}${APP_APK_URL}`,
+      softwareVersion: APP_VERSION,
       inLanguage: ["bn", "en"],
       description: c.metaDescription,
       image: `${SITE_URL}/og.png`,
@@ -100,6 +103,7 @@ export function Landing({ lang }: { lang: LandingLang }) {
             <a href="#features" className="hidden px-2 py-1 text-ink-300 hover:text-white lg:inline">{c.nav.features}</a>
             <a href="#why" className="hidden px-2 py-1 text-ink-300 hover:text-white lg:inline">{c.nav.why}</a>
             <a href="#faq" className="hidden px-2 py-1 text-ink-300 hover:text-white lg:inline">{c.nav.faq}</a>
+            <a href="#app" className="flex items-center gap-1 rounded-lg px-2 py-1 text-ink-300 hover:text-white" aria-label={c.app.heroLink}><Smartphone className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{c.app.nav}</span></a>
             <Link href={other.href} hrefLang={other.hl} className="px-2 py-1 text-ink-300 hover:text-white">{other.label}</Link>
             <Link href="/login" className="hidden px-2 py-1 font-medium text-white sm:inline">{c.nav.login}</Link>
             <Link href="/signup" className="btn-primary px-3 py-1.5 text-sm">{c.nav.signup}</Link>
@@ -127,7 +131,11 @@ export function Landing({ lang }: { lang: LandingLang }) {
                 </Link>
                 <Link href="/login" className="btn border border-white/25 px-6 py-3 text-lg text-white hover:bg-white/10">{c.hero.cta2}</Link>
               </div>
-              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-300">
+              <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <a href={APP_APK_URL} download="nexastock.apk" className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-brand-400/10 px-3 py-1.5 font-medium text-brand-400 hover:bg-brand-400/20"><Download className="h-4 w-4" aria-hidden />{c.app.heroLink}</a>
+                <a href="#app" className="text-ink-400 underline-offset-2 hover:text-white hover:underline">{c.app.howTo}</a>
+              </p>
+              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-300">
                 {c.hero.ticks.map((tk) => (
                   <li key={tk} className="flex items-center gap-1.5"><CircleCheck className="h-4 w-4 text-brand-400" aria-hidden />{tk}</li>
                 ))}
@@ -284,9 +292,42 @@ export function Landing({ lang }: { lang: LandingLang }) {
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50"><Icon className="h-6 w-6 text-brand-700" aria-hidden /></span>
                   <h3 className="mt-3 text-lg font-semibold">{d.title}</h3>
                   <p className="mt-1 text-slate-600">{d.text}</p>
+                  {i === 2 && <a href="#app" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline"><Download className="h-4 w-4" aria-hidden />{c.app.deviceLink}</a>}
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* Android অ্যাপ নামানো */}
+        <section id="app" className="scroll-mt-20 mx-auto max-w-6xl px-4 pb-16">
+          <div className="grid gap-8 overflow-hidden rounded-3xl bg-ink-900 p-6 text-white md:grid-cols-[1.1fr_1fr] md:p-10">
+            <div>
+              <Kicker dark>{c.app.kicker}</Kicker>
+              <h2 className="mt-2 text-2xl font-bold sm:text-3xl">{c.app.title}</h2>
+              <p className="mt-3 text-ink-300">{c.app.text}</p>
+              <ul className="mt-5 space-y-2">
+                {c.app.bullets.map((b) => (
+                  <li key={b} className="flex items-start gap-2 text-ink-300"><CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-400" aria-hidden />{b}</li>
+                ))}
+              </ul>
+              <a href={APP_APK_URL} download="nexastock.apk" className="btn-primary mt-7 px-6 py-3 text-lg">
+                <Download className="h-5 w-5" aria-hidden /> {c.app.button}
+              </a>
+              <p className="mt-3 text-sm text-ink-400">{c.app.meta(APP_VERSION, APP_SIZE_MB, APP_MIN_ANDROID)}</p>
+            </div>
+            <div className="rounded-2xl bg-white p-5 text-slate-900 sm:p-6">
+              <h3 className="font-semibold">{c.app.stepsTitle}</h3>
+              <ol className="mt-4 space-y-3">
+                {c.app.steps.map((st, i) => (
+                  <li key={st} className="flex gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-ink-900">{c.digits[i] ?? i + 1}</span>
+                    <span className="text-slate-700">{st}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-5 flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{c.app.note}</p>
+            </div>
           </div>
         </section>
 
@@ -339,6 +380,7 @@ export function Landing({ lang }: { lang: LandingLang }) {
           <nav className="flex flex-col gap-2" aria-label="footer">
             <Link href="/signup" className="hover:text-white">{c.nav.signup}</Link>
             <Link href="/login" className="hover:text-white">{c.nav.login}</Link>
+            <a href={APP_APK_URL} download="nexastock.apk" className="flex items-center gap-1.5 hover:text-white"><Download className="h-4 w-4" aria-hidden />{c.app.heroLink}</a>
             <Link href={other.href} hrefLang={other.hl} className="hover:text-white">{other.label}</Link>
           </nav>
           <div>

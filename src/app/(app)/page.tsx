@@ -1,5 +1,6 @@
 import { t as tr, trArr } from "@/lib/i18n";
 import { SaleTag } from "@/components/icons";
+import { APP_APK_URL } from "@/lib/app-release";
 import Link from "next/link";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, BookOpen, Boxes, CalendarRange, HandCoins, PackageX,
@@ -337,8 +338,7 @@ function PStat({ label, value, tone, href }: { label: string; value: string; ton
   );
 }
 
-// Android অ্যাপ নামানোর ঘর (APK ফাইল public/download-এ)
-const APP_VERSION = "0.5.3";
+// Android অ্যাপ নামানোর ঘর (APK ফাইল public/download-এ, ভার্সন `src/lib/app-release.ts`-এ)
 function AppDownload() {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-3 sm:p-4">
@@ -347,7 +347,7 @@ function AppDownload() {
         <div className="font-semibold text-slate-900">{tr("NexaStock Android অ্যাপ")}</div>
         <div className="text-xs text-slate-600">{tr("নেট ছাড়াও বিক্রি, একবার লগইন। নামিয়ে খুলুন, ফোন অনুমতি চাইলে দিন।")}</div>
       </div>
-      <a href={`/download/nexastock.apk?v=${APP_VERSION}`} download="nexastock.apk" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-medium text-ink-900 hover:bg-brand-400">
+      <a href={APP_APK_URL} download="nexastock.apk" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-medium text-ink-900 hover:bg-brand-400">
         <Download className="h-4 w-4" />{tr("অ্যাপ নামান")}
       </a>
     </div>

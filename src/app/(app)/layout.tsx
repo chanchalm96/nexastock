@@ -14,6 +14,7 @@ import { hasRecoveryCode } from "@/server/recovery";
 import { tk } from "@/lib/format";
 import type { BellItem } from "@/components/alerts-bell";
 import { OfflineAgent } from "@/components/offline-agent";
+import { APP_APK_URL } from "@/lib/app-release";
 
 const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/", label: "ড্যাশবোর্ড", icon: "home", group: "ব্যবসা" },
@@ -35,6 +36,7 @@ const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/activity", label: "কে কী বদলাল", icon: "activity", need: "users", group: "ম্যানেজমেন্ট" },
   { href: "/subscription", label: "সাবস্ক্রিপশন", icon: "subscription", need: "subscription", group: "ম্যানেজমেন্ট" },
   { href: "/support", label: "সাপোর্ট", icon: "support", group: "ম্যানেজমেন্ট" },
+  { href: APP_APK_URL, label: "Android অ্যাপ নামান", icon: "app", group: "ম্যানেজমেন্ট" },
 ]);
 
 

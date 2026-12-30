@@ -17,6 +17,7 @@ NexaStock is used by retail and wholesale shops of any kind: bike and car parts,
 - Offline sales: sales recorded without internet are saved automatically when the connection returns.
 - Login with mobile number and password; users stay logged in until they log out (no OTP).
 - Importing products and customers/suppliers from other software's Excel files.
+- Android app: downloaded as an APK file from the homepage (https://nexastock.com/#app), Android 7 or newer, same account as the website, with offline sales, app lock and Bluetooth thermal printing. Not on the Play Store yet.
 
 ## Pricing
 
@@ -32,3 +33,4 @@ NexaStock is used by retail and wholesale shops of any kind: bike and car parts,
 - [Home (English)](https://nexastock.com/en)
 - [Create a free account](https://nexastock.com/signup)
 - [Log in](https://nexastock.com/login)
+- [Android app section and install steps](https://nexastock.com/#app)

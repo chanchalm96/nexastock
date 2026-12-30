@@ -56,6 +56,13 @@ export function Sidebar({ items, shopName, shopLogo, shopCrop, userName, userPho
           <div className="space-y-0.5">
             {items.filter((i) => (i.group ?? "") === g).map((i) => {
               const active = isActive(path, i.href);
+              // ফাইল নামানো (Android অ্যাপ): পাতা নয়, তাই সাধারণ লিংক
+              if (i.href.startsWith("/download/")) return (
+                <a key={i.href} href={i.href} download="nexastock.apk" className="flex items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+                  <Icon name={i.icon} className="h-[18px] w-[18px] shrink-0" />
+                  <span className="flex-1">{i.label}</span>
+                </a>
+              );
               return (
                 <Link
                   key={i.href}

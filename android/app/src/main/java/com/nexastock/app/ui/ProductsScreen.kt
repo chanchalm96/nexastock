@@ -77,6 +77,7 @@ fun ProductsScreen(repo: Repo, nav: NavHostController) {
     val all by repo.products.collectAsState(initial = emptyList())
     var q by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    val hideMoney = remember { repo.loadText("hideMoney") == "1" }
     val base = remember(all, filter) { when (filter) { "low" -> all.filter { it.isLow && it.e.active }; "off" -> all.filter { !it.e.active }; else -> all.filter { it.e.active } } }
     // লিখতে লিখতেই ফল: পুরো তালিকা ফোনে আছে, নেট লাগে না
     val shown = remember(q, base) { if (q.isBlank()) base.take(300) else Search.search(base, q, 300) }
@@ -106,7 +107,7 @@ fun ProductsScreen(repo: Repo, nav: NavHostController) {
             else if (shown.isEmpty()) Empty("কিছু পাওয়া যায়নি")
             LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.e.id }) { p ->
-                    ProductRow(p, showCost = me?.seeCost == true) { nav.go("product/${p.e.id}") }
+                    ProductRow(p, showCost = me?.seeCost == true && !hideMoney) { nav.go("product/${p.e.id}") }
                     HorizontalDivider()
                 }
                 item { Spacer(Modifier.height(80.dp)) }
@@ -354,6 +355,8 @@ fun ProductRow(p: Product, showCost: Boolean, onClick: () -> Unit) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(tk(p.e.salePrice), fontWeight = FontWeight.SemiBold)
+            // গড় কেনা দাম: যে কেনা দাম দেখতে পারে (মালিক/ম্যানেজার, বা মালিক চালু রাখলে কর্মচারী), টাকা লুকানো না থাকলে
+            if (showCost && !p.e.isService) p.e.purchasePrice?.let { Text("কেনা দাম ${tk(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (!p.e.isService) Text("স্টক ${qty(p.stock)}", style = MaterialTheme.typography.bodySmall, color = if (p.isLow) Danger else MaterialTheme.colorScheme.onSurfaceVariant)
             else Text("সার্ভিস", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

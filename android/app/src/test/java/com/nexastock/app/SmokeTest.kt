@@ -126,6 +126,7 @@ class SmokeTest {
             rule.onAllNodesWithText("আবার লগইন করুন").fetchSemanticsNodes().let { assertTrue("$route লগইন চাইল", it.isEmpty()) }
         }
         open("products", "প্রোডাক্ট (")
+        waitText("কেনা দাম ৳") // মালিক প্রোডাক্টের তালিকায় গড় কেনা দাম দেখে
         val pid = runBlocking { repo.products.first().first { it.e.code == "CP-R15" }.e.id }
         open("product/$pid", "স্টকের ইতিহাস")
         open("product-form/new", "নতুন প্রোডাক্ট")

@@ -9,6 +9,7 @@ export type ActivityAction =
   | "sale_edit"
   | "sale_return"
   | "purchase_void"
+  | "purchase_edit"
   | "expense_void"
   | "order_cancel"
   | "stock_adjust"

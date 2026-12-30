@@ -3,6 +3,7 @@
 import { t } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
@@ -15,7 +16,7 @@ import { QuickProduct } from "@/components/quick-product";
 
 type Line = { uid?: string; productId: string; name: string; code?: string | null; unit: string; stock?: number; qty: string; price: string; salePrice: string; oldSale: number };
 type Pay = { method: string; amount: string };
-type Draft = {
+export type Draft = {
   v: 1;
   clientKey: string;
   date: string;
@@ -50,9 +51,24 @@ function upgrade(s: Draft): Draft {
 
 const pctText = (n: number) => (n ? String(Math.round(n * 100) / 100) : "");
 
-export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = false, units = [] }: { storageKey: string; mode?: "purchase" | "order"; canAddProduct?: boolean; units?: string[] }) {
+export type DraftLine = Line;
+
+export function PurchaseScreen({
+  storageKey,
+  mode = "purchase",
+  canAddProduct = false,
+  units = [],
+  edit,
+}: {
+  storageKey: string;
+  mode?: "purchase" | "order";
+  canAddProduct?: boolean;
+  units?: string[];
+  edit?: { id: string; billNo: number; draft: Draft }; // কেনা এডিট (মালিক): আগের লাইন বসানো, সেভ হয় একই নম্বরে
+}) {
   const order = mode === "order";
-  const [d, setD] = useState<Draft>(empty);
+  const router = useRouter();
+  const [d, setD] = useState<Draft>(() => edit?.draft ?? empty());
   const [loaded, setLoaded] = useState(false);
   const [quickName, setQuickName] = useState<string | null>(null);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
@@ -64,10 +80,11 @@ export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = 
       const s = raw ? (JSON.parse(raw) as Draft) : null;
       if (s?.v === 1 && s.lines?.length) {
         const u = upgrade(s);
-        setD(u.dateTouched ? u : { ...u, date: todayDhaka() });
+        setD(u.dateTouched || edit ? u : { ...u, date: todayDhaka() });
       }
     } catch {}
     setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   useEffect(() => {
     if (!loaded || state.kind === "done") return;
@@ -142,6 +159,21 @@ export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = 
     if (paid + adv > total) return setState({ kind: "error", msg: t("বিলের চেয়ে বেশি টাকা লেখা হয়েছে") });
     setState({ kind: "saving" });
     const items = d.lines.map((l) => ({ productId: l.productId, qty: parseQty(l.qty), price: parseMoney(l.price), salePrice: parseMoney(l.salePrice) }));
+    if (edit) {
+      const r = await postJson<{ id: string; billNo: number; total: number; due: number }>(
+        `/api/purchases/${edit.id}`,
+        { date: d.date, partyId: d.party.id, supplierBillNo: d.supplierBillNo, items, discount, payments: pays, note: d.note },
+        20000,
+        "PUT",
+      );
+      if (!r.ok) return setState({ kind: "error", msg: r.error, network: r.network });
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {}
+      syncCatalog(true);
+      router.push(`/purchases/${edit.id}?saved=edit`);
+      return;
+    }
     const r = order
       ? await postJson<{ id: string; billNo: number; total: number; due: number }>("/api/orders", {
           kind: "purchase",
@@ -417,7 +449,7 @@ export function PurchaseScreen({ storageKey, mode = "purchase", canAddProduct = 
             </div>
           )}
           <button className="btn-primary w-full py-3" disabled={state.kind === "saving"} onClick={save}>
-            {state.kind === "saving" ? t("সেভ হচ্ছে...") : state.kind === "error" ? t("আবার চেষ্টা") : order ? t("অর্ডার সেভ করুন") : t("কেনা সেভ করুন")}
+            {state.kind === "saving" ? t("সেভ হচ্ছে...") : state.kind === "error" ? t("আবার চেষ্টা") : order ? t("অর্ডার সেভ করুন") : edit ? t("এডিট সেভ করুন") : t("কেনা সেভ করুন")}
           </button>
         </div>
       </div>

@@ -10,6 +10,7 @@ const LABEL: Record<string, string> = trMap({
   sale_edit: "বিক্রি এডিট",
   sale_return: "মাল ফেরত",
   purchase_void: "কেনা বাতিল",
+  purchase_edit: "কেনা এডিট",
   expense_void: "খরচ বাতিল",
   order_cancel: "অর্ডার বাতিল",
   stock_adjust: "স্টক বদল",
@@ -24,6 +25,7 @@ const LABEL: Record<string, string> = trMap({
 const TONE: Record<string, string> = {
   sale_void: "bg-red-50 text-red-700",
   purchase_void: "bg-red-50 text-red-700",
+  purchase_edit: "bg-amber-50 text-amber-700",
   expense_void: "bg-red-50 text-red-700",
   sale_edit: "bg-amber-50 text-amber-700",
   price_change: "bg-amber-50 text-amber-700",
@@ -33,7 +35,7 @@ const TONE: Record<string, string> = {
 function link(action: string, ref: string | null) {
   if (!ref) return null;
   if (action.startsWith("sale_void") || action === "sale_edit") return `/sales/${ref}`;
-  if (action === "purchase_void") return `/purchases/${ref}`;
+  if (action === "purchase_void" || action === "purchase_edit") return `/purchases/${ref}`;
   if (action === "stock_adjust" || action === "price_change") return `/products/${ref}`;
   if (action === "promise") return `/parties/${ref}`;
   if (action === "order_cancel") return `/orders/${ref}`;

@@ -12,7 +12,7 @@ import { VoidButton } from "@/components/void-button";
 import { voidPurchaseAction } from "../actions";
 
 // কেনার বিস্তারিত (বিক্রির পাতার মতো): সেভ বা এডিটের পর সরাসরি এখানে আসে
-export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
+export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; late?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const ctx = await requireCtx("purchase");
@@ -50,6 +50,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               <div className="text-sm text-slate-600">{t("স্টক বেড়েছে আর কেনা দাম আপডেট হয়েছে।")}</div>
             </div>
             <Link href="/purchases/new" className="btn-primary" autoFocus>{t("+ নতুন কেনা")}</Link>
+            {sp.late && (
+              <p className="w-full rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("এই ফর্মটা আগেই সেভ হয়ে গিয়েছিল, তাই পরে করা বদলগুলো এতে নেই। দরকার হলে এডিট করুন বা বাকিটা নতুন কেনা হিসেবে লিখুন।")}</p>
+            )}
           </div>
         )}
         {pur.voidedAt && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("এই কেনা বাতিল করা হয়েছে। স্টক, টাকা আর সাপ্লায়ারের দেনা আগের অবস্থায় ফেরানো আছে।")}</p>}

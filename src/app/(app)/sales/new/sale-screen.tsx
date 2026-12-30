@@ -145,6 +145,8 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
   const [pendingQty, setPendingQty] = useState<Map<string, number>>(() => new Map());
   const [no, setNo] = useState(edit?.invoiceNo ?? nextNo ?? 0);
   const printWin = useRef<Window | null>(null);
+  // সেভ হয়ে বিস্তারিত পাতায় যাওয়ার সময়: এরপর কোনো বদলে (যেমন স্টক নতুন করে আসা) ড্রাফট আর লেখা হবে না
+  const leaving = useRef(false);
 
   // ব্রাউজারে রাখা আগের অসম্পূর্ণ বিক্রি ফিরিয়ে আনা
   useEffect(() => {
@@ -165,7 +167,7 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
 
   // প্রতিটা বদলে ড্রাফট সেভ (সার্ভারে সেভ হওয়ার আগ পর্যন্ত থাকে)
   useEffect(() => {
-    if (!loaded || status.kind === "saved") return;
+    if (!loaded || status.kind === "saved" || leaving.current) return;
     try {
       if (d.lines.length) localStorage.setItem(storageKey, JSON.stringify(d));
       else localStorage.removeItem(storageKey);
@@ -422,6 +424,10 @@ export function SaleScreen({ storageKey, canBackdate, canAddProduct, units, mode
       return;
     }
     if (!quote && !order) {
+      leaving.current = true;
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {}
       // বিক্রি সেভ হলে সরাসরি সেই বিক্রির বিস্তারিত পাতা (প্রিন্ট, মাল ফেরত, এডিট, বাতিল, লাভ সব সেখানে), মাথায় সেভ হওয়ার খবর
       if (print && printWin.current) printWin.current.location.href = `/${base}/${r.data.id}/print?auto=1`;
       const q = new URLSearchParams({ saved: edit ? "edit" : "1" });

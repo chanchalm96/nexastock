@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@/lib/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
@@ -9,7 +9,7 @@ import { ProductPicker, type PickedProduct } from "@/components/product-picker";
 import { cachedProduct, onCatalogChange, syncCatalog } from "@/lib/product-cache";
 import { PartyPicker, balanceText, type PickedParty } from "@/components/party-picker";
 import { moneyInput, parseMoney, parseQty, qtyText, tk, toBn, todayDhaka } from "@/lib/format";
-import { postJson, uuid } from "@/lib/api-client";
+import { getJson, postJson, uuid } from "@/lib/api-client";
 import { PAYMENT_METHODS } from "@/lib/business-types";
 import { DateInput } from "@/components/date-input";
 import { QuickProduct } from "@/components/quick-product";
@@ -69,9 +69,12 @@ export function PurchaseScreen({
   const order = mode === "order";
   const router = useRouter();
   const [d, setD] = useState<Draft>(() => edit?.draft ?? empty());
+  // সেভ হয়ে পাতা ছাড়ার সময়: এরপর কোনো বদলে (যেমন স্টক নতুন করে আসা) ড্রাফট আর লেখা হবে না
+  const leaving = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [quickName, setQuickName] = useState<string | null>(null);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
+  const [staleNo, setStaleNo] = useState<number | null>(null); // পুরোনো ড্রাফট আগেই সেভ হয়ে গিয়েছিল
   const [state, setState] = useState<{ kind: "idle" | "saving" } | { kind: "error"; msg: string; network?: boolean } | { kind: "done"; id: string; billNo: number; total: number; due: number }>({ kind: "idle" });
 
   useEffect(() => {
@@ -81,13 +84,25 @@ export function PurchaseScreen({
       if (s?.v === 1 && s.lines?.length) {
         const u = upgrade(s);
         setD(u.dateTouched || edit ? u : { ...u, date: todayDhaka() });
+        // নতুন কেনার ড্রাফট: এই ফর্মটা আগেই সেভ হয়ে গিয়ে থাকলে (একই clientKey) খালি ফর্ম দেখানো
+        if (!edit && mode === "purchase" && u.clientKey) {
+          getJson<{ id: string; billNo: number } | null>(`/api/purchases?clientKey=${u.clientKey}`).then((r) => {
+            if (r.ok && r.data) {
+              try {
+                localStorage.removeItem(storageKey);
+              } catch {}
+              setD((x) => (x.clientKey === u.clientKey ? empty() : x));
+              setStaleNo(r.data.billNo);
+            }
+          });
+        }
       }
     } catch {}
     setLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   useEffect(() => {
-    if (!loaded || state.kind === "done") return;
+    if (!loaded || state.kind === "done" || leaving.current) return;
     try {
       if (d.lines.length) localStorage.setItem(storageKey, JSON.stringify(d));
       else localStorage.removeItem(storageKey);
@@ -167,6 +182,7 @@ export function PurchaseScreen({
         "PUT",
       );
       if (!r.ok) return setState({ kind: "error", msg: r.error, network: r.network });
+      leaving.current = true;
       try {
         localStorage.removeItem(storageKey);
       } catch {}
@@ -199,13 +215,16 @@ export function PurchaseScreen({
           purchaseOrderId: d.purchaseOrderId ?? null,
         });
     if (!r.ok) return setState({ kind: "error", msg: r.error, network: r.network });
+    leaving.current = true;
     try {
       localStorage.removeItem(storageKey);
     } catch {}
     if (!order) {
       // বিক্রির মতো: সেভ হলে সরাসরি সেই কেনার বিস্তারিত পাতা
       syncCatalog(true); // স্টক ও দাম বদলেছে
-      router.push(`/purchases/${r.data.id}?saved=1`);
+      // একই ফর্ম আগেই সেভ হয়ে থাকলে সার্ভার আগেরটাই দেয়; পরে করা বদল তাতে নেই
+      const late = r.data.total !== total || r.data.due !== due;
+      router.push(`/purchases/${r.data.id}?saved=1${late ? "&late=1" : ""}`);
       return;
     }
     setState({ kind: "done", ...r.data });
@@ -219,7 +238,7 @@ export function PurchaseScreen({
         <p className="text-sm text-slate-500">{order ? t("স্টক বদলায়নি। মাল এলে অর্ডারের পাতা থেকে কেনায় নিন।") : t("স্টক বেড়েছে আর কেনা দাম আপডেট হয়েছে।")}</p>
         <div className="flex justify-center gap-2 pt-2">
           <Link href={order ? `/orders/${state.id}` : `/purchases/${state.id}`} className="btn-secondary">{t("বিস্তারিত")}</Link>
-          <button className="btn-primary" onClick={() => { setD(empty()); setState({ kind: "idle" }); }}>{order ? t("+ আরেকটা অর্ডার") : t("+ আরেকটা কেনা")}</button>
+          <button className="btn-primary" onClick={() => { leaving.current = false; setD(empty()); setState({ kind: "idle" }); }}>{order ? t("+ আরেকটা অর্ডার") : t("+ আরেকটা কেনা")}</button>
         </div>
       </div>
     );
@@ -243,6 +262,12 @@ export function PurchaseScreen({
 
   return (
     <div className="space-y-4 p-4 lg:p-6">
+      {staleNo !== null && (
+        <div className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">
+          {t("আগের ফর্মটা কেনা #{0} হিসেবে আগেই সেভ হয়ে গেছে, তাই নতুন খালি ফর্ম খোলা হলো।", toBn(staleNo))}{" "}
+          <Link href="/purchases" className="underline">{t("কেনার তালিকা")}</Link>
+        </div>
+      )}
       {quickName !== null && (
         <QuickProduct
           name={quickName}

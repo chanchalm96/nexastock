@@ -372,6 +372,12 @@ export async function listPurchases(shopId: string, o: { from?: string; to?: str
   return { rows, ...agg };
 }
 
+export async function findPurchaseByKey(shopId: string, clientKey: string) {
+  if (!isUuid(clientKey)) return null;
+  const [p] = await db.select({ id: PU.id, billNo: PU.billNo }).from(PU).where(and(eq(PU.shopId, shopId), eq(PU.clientKey, clientKey)));
+  return p ?? null;
+}
+
 export async function getPurchase(shopId: string, id: string) {
   const [row] = await db
     .select({ pur: PU, party: schema.parties, by: schema.users.name })

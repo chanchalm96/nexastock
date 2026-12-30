@@ -128,7 +128,7 @@ export function ProductList({
                   </td>
                   {cols.map((c) => <td key={c.key} className="text-slate-600">{p.attributes[c.key] ?? ""}</td>)}
                   <td className="text-slate-600">{p.category ? t(p.category) : ""}</td>
-                  {showCost && <td className="text-right">{p.cost !== null ? tk(p.cost) : ""}</td>}
+                  {showCost && <td className="text-right"><span className="money">{p.cost !== null ? tk(p.cost) : ""}</span></td>}
                   <td className="text-right font-medium">{tk(p.salePrice)}</td>
                   <td className="text-right">
                     {p.isService ? <span className="text-slate-400">{t("সার্ভিস")}</span> : (
@@ -156,6 +156,7 @@ export function ProductList({
                 </div>
                 <div className="text-right">
                   <div className="font-semibold">{tk(p.salePrice)}</div>
+                  {showCost && !p.isService && p.cost !== null && <div className="text-xs text-slate-500">{t("কেনা দাম")} <span className="money">{tk(p.cost)}</span></div>}
                   {!p.isService && <div className={`text-xs ${low || p.stock <= 0 ? "text-red-600" : "text-slate-500"}`}>{t("স্টক")} {qtyText(p.stock)} {t(p.unit ?? "")}</div>}
                 </div>
               </div>

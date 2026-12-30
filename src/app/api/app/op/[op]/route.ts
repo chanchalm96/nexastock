@@ -26,6 +26,12 @@ import { setLogo, logoVersion } from "@/server/logo";
 import { saveAliases } from "@/server/product-match";
 import * as productsSrv from "@/server/products";
 import type { Role } from "@/db/schema";
+import { readRowsFrom } from "@/lib/sheet-read";
+import { detectSource, isWalkIn } from "@/lib/import-sources";
+import { autoMapProducts, autoMapParties, productRows, productIssues, partyRows, partyIssues, PARTY_COLS, type ProductTarget, type PartyCol } from "@/lib/import-map";
+import { BASE_COLUMNS } from "@/lib/product-columns";
+import { previewProductImport, importProducts } from "@/server/products";
+import { previewPartyImport, importParties } from "@/server/parties";
 import { PLANS, TRIAL_DAYS, planById, subscriptionState } from "@/lib/plans";
 import { updateShop } from "@/server/settings";
 import { PAYMENT_METHODS } from "@/lib/business-types";
@@ -355,6 +361,11 @@ const OPS: Record<string, Op> = {
   },
   memberPassword: { act: "users", fn: async (c, b) => { await resetMemberPassword(actor(c), id(b.userId), String(b.password ?? "")); return null; } },
 
+  // ---------- Excel/CSV ইমপোর্ট (ওয়েবের একই কলাম মেলানো আর নিয়ম) ----------
+  // ফোন ফাইল পাঠায় (base64); প্রথমে preview: কলাম, নিজে মেলানো, সমস্যা, আগে থেকে থাকা; তারপর run ৫০০ সারি করে
+  importPreview: { fn: async (c, b) => importStep(c, b, false) },
+  importRun: { write: true, fn: async (c, b) => importStep(c, b, true) },
+
   // ---------- সাবস্ক্রিপশন (দেখা) ----------
   subscription: {
     act: "subscription",
@@ -465,6 +476,64 @@ const OPS: Record<string, Op> = {
     },
   },
 };
+
+const IMPORT_CHUNK = 500;
+async function importStep(c0: Ctx, b: B, run: boolean) {
+  const kind = b.kind === "parties" ? "parties" : "products";
+  const c = await actionCtx(kind === "parties" ? "purchase" : "editProducts", { write: run });
+  const data = typeof b.data === "string" ? b.data : "";
+  if (!data || data.length > 14_000_000) throw new ActionError(t("ফাইলটা অনেক বড়, ছোট ফাইল দিন"));
+  let all: unknown[][];
+  try {
+    const buf = Buffer.from(data, "base64");
+    all = await readRowsFrom(String(b.fileName ?? "file.xlsx"), buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+  } catch {
+    throw new ActionError(t("ফাইল পড়া যায়নি। Excel (.xlsx) বা CSV ফাইল দিন।"));
+  }
+  if (all.length < 2) throw new ActionError(t("ফাইলে হেডার আর অন্তত একটা সারি থাকতে হবে"));
+  const header = all[0].map((x) => String(x ?? "").trim());
+  const body = all.slice(1, 20001);
+  const given = Array.isArray(b.map) && b.map.length === header.length ? b.map.map(String) : null;
+  const offset = Math.max(0, Math.floor(Number(b.offset) || 0));
+  if (kind === "products") {
+    const fields = (await getFields(c.shop.id)).filter((f) => f.active);
+    const ok = new Set<string>(["", ...BASE_COLUMNS.map((x) => x.id), ...fields.map((f) => `attr:${f.key}`)]);
+    const map = (given ? given.map((x) => (ok.has(x) ? x : "")) : autoMapProducts(header, fields)) as ProductTarget[];
+    const rows = productRows(body, map);
+    if (run) {
+      if (!map.includes("name")) throw new ActionError(t("নামের কলাম বাছুন"));
+      const r = await importProducts(actor(c), rows.slice(offset, offset + IMPORT_CHUNK));
+      const next = offset + IMPORT_CHUNK;
+      return { ...r, next: next < rows.length ? next : null, total: rows.length };
+    }
+    const named = rows.filter((x) => x.name?.trim());
+    const existing = map.includes("name") ? (await previewProductImport(c.shop.id, named.map((x) => ({ name: x.name, code: x.code ?? null })))).existing : 0;
+    return {
+      kind, header, map, source: detectSource(header, "products"), total: rows.length, valid: named.length, existing,
+      issues: productIssues(rows, map),
+      targets: [{ id: "", label: t("— বাদ দিন —") }, ...BASE_COLUMNS.map((x) => ({ id: x.id, label: t(x.label) })), ...fields.map((f) => ({ id: `attr:${f.key}`, label: f.label }))],
+      sample: named.slice(0, 5).map((x) => [x.name, x.code ?? "", x.salePrice ?? null, x.stock ?? null]),
+    };
+  }
+  const defType = b.defType === "supplier" ? "supplier" : "customer";
+  const ok = new Set<string>(["", ...PARTY_COLS.map((x) => x.id)]);
+  const map = (given ? given.map((x) => (ok.has(x) ? x : "")) : autoMapParties(header)) as PartyCol[];
+  const rows = partyRows(body, map, defType);
+  if (run) {
+    if (!map.includes("name")) throw new ActionError(t("নামের কলাম বাছুন"));
+    const r = await importParties(actor(c), rows.slice(offset, offset + IMPORT_CHUNK));
+    const next = offset + IMPORT_CHUNK;
+    return { ...r, next: next < rows.length ? next : null, total: rows.length };
+  }
+  const live = rows.filter((x) => x.name && !isWalkIn(x.name));
+  const existing = map.includes("name") ? (await previewPartyImport(c.shop.id, live.map((x) => ({ type: x.type, name: x.name, phone: x.phone })))).existing : 0;
+  return {
+    kind, header, map, source: detectSource(header, "parties"), total: rows.length, valid: live.length, existing,
+    issues: partyIssues(rows),
+    targets: [{ id: "", label: t("— বাদ দিন —") }, ...PARTY_COLS.map((x) => ({ id: x.id, label: t(x.label) }))],
+    sample: live.slice(0, 5).map((x) => [x.name, x.phone ?? "", x.amount ?? 0, x.type]),
+  };
+}
 
 async function handlePOST(req: Request, op: string) {
   const body = ((await req.json().catch(() => ({}))) ?? {}) as B;

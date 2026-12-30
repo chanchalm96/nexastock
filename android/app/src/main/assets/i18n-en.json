@@ -1912,5 +1912,11 @@
 "ইমপোর্ট হচ্ছে…": "Importing…",
 "ইমপোর্ট করুন": "Import",
 "বিক্রি-কেনায় কোন কোন মাধ্যম দেখাবে। ক্যাশ সবসময় থাকে।": "Which payment methods show in sales and purchases. Cash is always on.",
-"রসিদের শর্ত (ইচ্ছা হলে)": "Receipt terms (optional)"
+"রসিদের শর্ত (ইচ্ছা হলে)": "Receipt terms (optional)",
+"এই কেনা এডিট করা যাবে না (বাতিল বা অর্ডার থেকে আসা কেনা)।": "This purchase can't be edited (cancelled, or from an order).",
+"সাপ্লায়ারের এখনকার দেনা": "Current payable to supplier",
+"সাপ্লায়ারের কাছে পাওনা": "Receivable from supplier",
+"দেনা থাকল": "Left payable",
+"কেনা এডিট": "Edit purchase",
+"মোট পরিমাণ": "Total quantity"
 }

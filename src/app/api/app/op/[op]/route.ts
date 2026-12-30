@@ -12,7 +12,9 @@ import { profitLoss, dayBook } from "@/server/reports";
 import { reportTable, isTableReport, TABLE_REPORTS } from "@/server/report-tables";
 import { balances, adjustCash, recentAdjustments } from "@/server/cash";
 import { getSale, editSale, voidSale, canEditSale, type SaleInput } from "@/server/sales";
-import { listPurchases, getPurchase, voidPurchase } from "@/server/purchases";
+import { listPurchases, getPurchase, voidPurchase, canEditPurchase } from "@/server/purchases";
+import { db, schema } from "@/db";
+import { and, eq, inArray } from "drizzle-orm";
 import { listReturns, getReturn } from "@/server/returns";
 import { listPurchaseReturns } from "@/server/purchase-returns";
 import { voidExpense, addExpenseCategory } from "@/server/expenses";
@@ -182,11 +184,15 @@ const OPS: Record<string, Op> = {
     fn: async (c, b) => {
       const p = await getPurchase(c.shop.id, id(b.id));
       if (!p) throw new ActionError(t("পাওয়া যায়নি"));
+      const ids = p.items.map((i) => i.productId).filter((x): x is string => !!x);
+      const units = new Map((ids.length ? await db.select({ id: schema.products.id, unit: schema.products.unit }).from(schema.products).where(and(eq(schema.products.shopId, c.shop.id), inArray(schema.products.id, ids))) : []).map((r) => [r.id, r.unit]));
       return {
-        id: p.pur.id, no: p.pur.billNo, date: p.pur.date, party: { id: p.party.id, name: p.party.name, phone: p.party.phone },
+        id: p.pur.id, no: p.pur.billNo, date: p.pur.date, party: { id: p.party.id, name: p.party.name, phone: p.party.phone, balance: p.party.balance },
         supplierBillNo: p.pur.supplierBillNo, subtotal: p.pur.subtotal, discount: p.pur.discount, total: p.pur.total, paid: p.pur.paid, due: p.pur.due,
         note: p.pur.note, voided: !!p.pur.voidedAt, canVoid: can(c.role, "deleteRecords") && !p.pur.voidedAt,
-        items: p.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, salePrice: i.salePrice, total: i.total })),
+        canEdit: can(c.role, "deleteRecords") && !p.pur.voidedAt && canEditPurchase(p.pur),
+        createdAt: p.pur.createdAt, by: p.by ?? null,
+        items: p.items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, price: i.price, salePrice: i.salePrice, total: i.total, unit: (i.productId && units.get(i.productId)) || null })),
         payments: p.payments.filter((x) => x.direction === "out").map((x) => ({ method: x.method, amount: x.amount })),
       };
     },

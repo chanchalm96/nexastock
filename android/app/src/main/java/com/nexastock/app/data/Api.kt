@@ -56,6 +56,9 @@ class Api(private val token: () -> String?) {
     suspend fun <T> postJson(path: String, body: String, ser: KSerializer<T>): Out<T> =
         call(req(path).post(body.toRequestBody(jsonType)).build(), ser, true)
 
+    suspend fun <T> putJson(path: String, body: String, ser: KSerializer<T>): Out<T> =
+        call(req(path).put(body.toRequestBody(jsonType)).build(), ser, true)
+
     suspend fun <T> op(name: String, body: kotlinx.serialization.json.JsonObject, ser: KSerializer<T>): Out<T> =
         postJson("/api/app/op/$name", body.toString(), ser)
 

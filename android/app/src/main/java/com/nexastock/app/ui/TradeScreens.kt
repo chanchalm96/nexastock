@@ -1,5 +1,19 @@
 package com.nexastock.app.ui
 
+import androidx.compose.material.icons.Icons
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.Icon
+
+import androidx.compose.material3.IconButton
+
+import androidx.compose.foundation.lazy.itemsIndexed
+
+import androidx.compose.material.icons.filled.Edit
+
+import androidx.compose.material.icons.filled.Print
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -194,46 +208,71 @@ fun PurchasesScreen(repo: Repo, nav: NavHostController) {
 }
 
 @Composable
-fun PurchaseDetailScreen(repo: Repo, nav: NavHostController, id: String) {
+fun PurchaseDetailScreen(repo: Repo, nav: NavHostController, id: String, saved: Boolean = false) {
     val me by repo.me.collectAsState()
     val scope = rememberCoroutineScope()
     val l = loadOp(id) { repo.op("purchaseGet", buildJsonObject { put("id", id) }, PurchaseDetail.serializer()) }
     var ask by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    val brand = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxSize()) {
-        Top(l.data?.let { "কেনা #${bn(it.no)}" } ?: "কেনা", nav)
+        Top(l.data?.let { "কেনা #${bn(it.no)}" } ?: "কেনা", nav) {
+            l.data?.let { p -> if (!p.voided) IconButton(onClick = { nav.go("print/purchases/${p.id}") }) { Icon(Icons.Filled.Print, "প্রিন্ট") } }
+        }
         LoadBox(l) { p ->
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Section {
-                        KV("সাপ্লায়ার", p.party.name)
-                        KV("তারিখ", Fmt.date(p.date))
-                        p.supplierBillNo?.let { KV("সাপ্লায়ারের বিল নং", it) }
-                        if (p.voided) Text("এই কেনা বাতিল করা হয়েছে", color = Danger, fontWeight = FontWeight.Bold)
+                if (saved && !p.voided) item {
+                    Surface(color = brand.copy(alpha = 0.14f), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("কেনা #${bn(p.no)} সেভ হয়েছে", color = brand, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Button(onClick = { nav.navigate("purchase/new") { popUpTo("purchase-saved/{id}") { inclusive = true }; launchSingleTop = true } }) { Text("+ নতুন কেনা") }
+                        }
                     }
                 }
-                items(p.items) { i ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                item {
+                    Section {
+                        Text(p.party.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val sub = listOfNotNull(Fmt.date(p.date), p.createdAt?.let { isoTime(it).substringAfter(", ") }, p.by, p.supplierBillNo?.takeIf { it.isNotBlank() }?.let { "মেমো $it" }).joinToString(" · ")
+                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        p.party.balance?.let { b -> if (b != 0L) Text(if (b < 0) "সাপ্লায়ারের এখনকার দেনা ${tk(-b)}" else "সাপ্লায়ারের কাছে পাওনা ${tk(b)}", color = if (b < 0) Danger else brand, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+                        if (p.voided) Text("এই কেনা বাতিল করা হয়েছে", color = Danger, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                itemsIndexed(p.items) { i, it2 ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                        Text("${bn(i + 1)}.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(i.name, fontWeight = FontWeight.Medium)
-                            Text("${qty(i.qty)} × ${tk(i.price)}" + if (i.salePrice > 0) " · বিক্রি দাম ${tk(i.salePrice)}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(it2.name, fontWeight = FontWeight.Medium)
+                            Text("${qty(it2.qty)} ${it2.unit ?: ""} × ${tk(it2.price)}".replace("  ", " ") + if (it2.salePrice > 0) " · বিক্রি দাম ${tk(it2.salePrice)}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(tk(i.total), fontWeight = FontWeight.SemiBold)
+                        Text(tk(it2.total), fontWeight = FontWeight.SemiBold)
                     }
                     HorizontalDivider()
                 }
                 item {
                     Section {
+                        KV("মোট পরিমাণ", qty(p.items.sumOf { it.qty }))
                         KV("মোট", tk(p.subtotal))
                         if (p.discount > 0) KV("ছাড়", "-" + tk(p.discount))
                         KV("সর্বমোট", tk(p.total), strong = true)
                         p.payments.forEach { KV("দেওয়া (${me?.methodLabel(it.method) ?: it.method})", tk(it.amount)) }
-                        if (p.due > 0) KV("বাকি", tk(p.due), color = Danger)
-                        p.note?.let { Text("নোট: $it", style = MaterialTheme.typography.bodySmall) }
+                        if (p.payments.isEmpty()) KV("দেওয়া", tk(0))
+                        if (p.due > 0) KV("দেনা থাকল", tk(p.due), color = Danger)
+                        p.note?.takeIf { it.isNotBlank() }?.let { Text("নোট: $it", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
-                if (p.canVoid && !p.voided) item { OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth()) { Text("কেনা বাতিল", color = Danger) } }
+                if (!p.voided) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { nav.go("print/purchases/${p.id}") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Print, null); Text(" প্রিন্ট") }
+                            if (p.canEdit) OutlinedButton(onClick = { nav.go("purchase-edit/${p.id}") }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Edit, null); Text(" এডিট") }
+                        }
+                        if (p.canVoid) OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth()) { Text("কেনা বাতিল", color = Danger) }
+                        if (!saved) TextButton(onClick = { nav.go("purchase/new") }, modifier = Modifier.fillMaxWidth()) { Text("+ নতুন কেনা") }
+                    }
+                }
                 msg?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+                item { Spacer(Modifier.height(16.dp)) }
             }
         }
     }

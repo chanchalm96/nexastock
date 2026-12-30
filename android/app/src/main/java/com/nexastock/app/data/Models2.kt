@@ -66,12 +66,18 @@ data class SaleEditable(
 
 @Serializable data class PurchaseRow(val id: String, val no: Int = 0, val date: String = "", val party: String = "", val total: Long = 0, val paid: Long = 0, val due: Long = 0, val voided: Boolean = false)
 @Serializable data class PurchaseList(val count: Int = 0, val total: Double = 0.0, val due: Double = 0.0, val items: List<PurchaseRow> = emptyList())
-@Serializable data class PurItem(val productId: String? = null, val name: String, val qty: Double = 0.0, val price: Long = 0, val salePrice: Long = 0, val total: Long = 0)
+@Serializable data class PurItem(val productId: String? = null, val name: String, val qty: Double = 0.0, val price: Long = 0, val salePrice: Long = 0, val total: Long = 0, val unit: String? = null)
 @Serializable
 data class PurchaseDetail(
     val id: String, val no: Int = 0, val date: String = "", val party: DetailParty, val supplierBillNo: String? = null, val subtotal: Long = 0, val discount: Long = 0,
     val total: Long = 0, val paid: Long = 0, val due: Long = 0, val note: String? = null, val voided: Boolean = false, val canVoid: Boolean = false,
     val items: List<PurItem> = emptyList(), val payments: List<PaymentReq> = emptyList(),
+    val canEdit: Boolean = false, val createdAt: String? = null, val by: String? = null,
+)
+// কেনা এডিটের জন্য /api/purchases/{id}
+@Serializable data class PurchaseEditable(
+    val id: String, val billNo: Int = 0, val date: String = "", val partyId: String = "", val supplierBillNo: String? = null, val discount: Long = 0, val note: String? = null,
+    val party: DetailParty? = null, val items: List<PurItem> = emptyList(), val payments: List<PaymentReq> = emptyList(), val canEdit: Boolean = false,
 )
 @Serializable data class PurchaseItemReq(val productId: String, val qty: Double, val price: Long, val salePrice: Long? = null)
 @Serializable data class PurchaseReq(val clientKey: String, val date: String? = null, val partyId: String, val supplierBillNo: String? = null, val items: List<PurchaseItemReq>, val discount: Long = 0, val payments: List<PaymentReq> = emptyList(), val note: String? = null, val purchaseOrderId: String? = null)

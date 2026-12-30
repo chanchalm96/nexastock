@@ -109,6 +109,7 @@ import com.nexastock.app.data.PReturnReq
 import com.nexastock.app.data.PurchaseItemReq
 import com.nexastock.app.data.PurchaseReq
 import androidx.compose.material.icons.filled.PhotoCamera
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -151,17 +152,39 @@ data class PDraft(
 }
 
 @Composable
-fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderId: String? = null) {
+fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderId: String? = null, editId: String? = null) {
     val me by repo.me.collectAsState()
     val products by repo.products.collectAsState(initial = emptyList())
     val parties by repo.parties.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val key = when { fromOrderId != null -> "pdraft:from:$fromOrderId"; mode == PurMode.Return -> "pdraft:return"; mode == PurMode.Order -> "pdraft:order"; else -> "pdraft:new" }
+    val key = when { editId != null -> "pdraft:edit:$editId"; fromOrderId != null -> "pdraft:from:$fromOrderId"; mode == PurMode.Return -> "pdraft:return"; mode == PurMode.Order -> "pdraft:order"; else -> "pdraft:new" }
     // খাতার ছবি থেকে আসা লাইন একই চাবিতে বসে, তাই প্রতিবার পাতা খুললে আবার পড়া
     val stored = remember(key) { repo.loadText(key)?.let { runCatching { json.decodeFromString(PDraft.serializer(), it) }.getOrNull() } }
     var d by remember { mutableStateOf(stored ?: PDraft()) }
-    var loaded by remember { mutableStateOf(stored != null || fromOrderId == null) }
+    var loaded by remember { mutableStateOf(stored != null || (fromOrderId == null && editId == null)) }
+    var loadErr by remember { mutableStateOf<String?>(null) }
     fun set(n: PDraft) { d = n; repo.saveText(key, json.encodeToString(PDraft.serializer(), n)) }
+    // সেভ হওয়া কেনা এডিট (মালিক, নেট লাগে): সার্ভার থেকে আগের লেখা
+    LaunchedEffect(editId, products.isNotEmpty()) {
+        if (loaded || editId == null || products.isEmpty()) return@LaunchedEffect
+        when (val r = repo.api.get("/api/purchases/$editId", com.nexastock.app.data.PurchaseEditable.serializer())) {
+            is Out.Ok -> {
+                val x = r.data
+                if (!x.canEdit) loadErr = "এই কেনা এডিট করা যাবে না (বাতিল বা অর্ডার থেকে আসা কেনা)।"
+                val units = products.associate { it.e.id to it.e.unit }
+                set(PDraft(
+                    clientKey = editId, date = x.date, partyId = x.party?.id ?: x.partyId, partyName = x.party?.name, billNo = x.supplierBillNo ?: "",
+                    lines = x.items.mapNotNull { i -> val pid = i.productId ?: return@mapNotNull null; PLine(productId = pid, name = i.name, unit = units[pid] ?: "", qty = Fmt.qty(i.qty, false), price = Fmt.moneyInput(i.price), salePrice = if (i.salePrice > 0) Fmt.moneyInput(i.salePrice) else "") },
+                    discount = if (x.discount > 0) Fmt.moneyInput(x.discount) else "",
+                    pays = x.payments.filter { it.method != "advance" }.map { DPay(it.method, Fmt.moneyInput(it.amount)) }.ifEmpty { listOf(DPay("cash", "0")) },
+                    paidTouched = true, credit = x.payments.none { it.amount > 0 }, note = x.note ?: "",
+                ))
+            }
+            is Out.Fail -> loadErr = r.message
+            else -> loadErr = "নেট নেই। এডিট করতে নেট লাগে।"
+        }
+        loaded = true
+    }
     LaunchedEffect(fromOrderId) {
         if (loaded || fromOrderId == null) return@LaunchedEffect
         val r = repo.op("orderGet", buildJsonObject { put("id", fromOrderId) }, DocDetail.serializer())
@@ -178,6 +201,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
     var confirmClear by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var lastKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val outbox by repo.outbox.collectAsState(initial = emptyList())
     val byId = remember(products) { products.associateBy { it.e.id } }
     val buy = mode == PurMode.Purchase
@@ -195,7 +219,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
     val canBackdate = me?.can("viewCost") == true
     val brand = MaterialTheme.colorScheme.primary
     val methods = me?.paymentMethods ?: emptyList()
-    val title = when (mode) { PurMode.Purchase -> if (d.orderId != null) "অর্ডারের মাল নিন" else "নতুন কেনা"; PurMode.Return -> "সাপ্লায়ারকে মাল ফেরত"; PurMode.Order -> "নতুন পারচেজ অর্ডার" }
+    val title = if (editId != null) "কেনা এডিট" else when (mode) { PurMode.Purchase -> if (d.orderId != null) "অর্ডারের মাল নিন" else "নতুন কেনা"; PurMode.Return -> "সাপ্লায়ারকে মাল ফেরত"; PurMode.Order -> "নতুন পারচেজ অর্ডার" }
 
     fun save() {
         err = null
@@ -211,6 +235,29 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
         val date = if (canBackdate && d.date != null) d.date else todayDhaka()
         val note = d.note.trim().ifEmpty { null }
         val snap = d
+        if (editId != null) {
+            val body = buildJsonObject {
+                put("date", date); put("partyId", pid); snap.billNo.trim().ifEmpty { null }?.let { put("supplierBillNo", it) }
+                put("items", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(PurchaseItemReq.serializer()), snap.lines.map { PurchaseItemReq(it.productId, it.q, it.p, it.salePrice.takeIf { s -> s.isNotBlank() }?.let { s -> Fmt.parseMoney(s) }) }))
+                put("discount", snap.disc)
+                put("payments", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(PaymentReq.serializer()), snap.payList.mapIndexed { i, p -> PaymentReq(p.method, payAmounts.getOrElse(i) { 0 }) }.filter { it.amount > 0 }))
+                note?.let { put("note", it) }
+            }
+            saving = true
+            scope.launch {
+                val r = repo.api.putJson("/api/purchases/$editId", body.toString(), JsonObject.serializer())
+                withContext(Dispatchers.Main) {
+                    saving = false
+                    when (r) {
+                        is Out.Ok -> { repo.syncNow(); repo.saveText(key, null); nav.popBackStack() }
+                        is Out.Fail -> err = r.message
+                        else -> err = "নেট নেই। এডিট সেভ করতে নেট লাগে, লেখা রাখা আছে।"
+                    }
+                }
+            }
+            return
+        }
+        saving = true
         scope.launch {
             when (mode) {
                 PurMode.Purchase -> {
@@ -229,6 +276,24 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
             }
             withContext(Dispatchers.Main) {
                 repo.saveText(key, null)
+                if (mode == PurMode.Purchase) {
+                    // বিক্রির মতো: নেট থাকলে সেভ হতেই কেনার পুরো পাতা খোলে; না হলে ফোনে জমা থাকে আর উপরে খবর
+                    repo.syncNow()
+                    var sid: String? = null
+                    val until = System.currentTimeMillis() + 10_000
+                    while (System.currentTimeMillis() < until) {
+                        val o = repo.outbox.first().firstOrNull { it.clientKey == snap.clientKey }
+                        if (o == null || o.state == "failed") break
+                        if (o.state == "done") { sid = o.serverId; break }
+                        kotlinx.coroutines.delay(400)
+                    }
+                    saving = false
+                    if (sid != null) {
+                        nav.navigate("purchase-saved/$sid") { popUpTo(nav.currentBackStackEntry?.destination?.route ?: "purchase/new") { inclusive = true }; launchSingleTop = true }
+                        return@withContext
+                    }
+                }
+                saving = false
                 if (fromOrderId != null) nav.popBackStack() else { lastKey = snap.clientKey; d = PDraft() }
             }
         }
@@ -258,7 +323,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "পেছনে") } },
             actions = {
-                if (buy && d.orderId == null) {
+                if (buy && d.orderId == null && editId == null) {
                     // Cash / Credit, বিক্রির পাতার মতো; Cash = পুরো টাকা দেওয়া
                     Row(Modifier.padding(end = 4.dp).border(1.dp, brand, RoundedCornerShape(50)).padding(2.dp)) {
                         listOf(false to "Cash", true to "Credit").forEach { (cr, label) ->
@@ -277,6 +342,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
                 if (d.lines.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.Delete, contentDescription = "সব মুছুন") }
             },
         )
+        loadErr?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         if (!loaded) { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
         lastKey?.let { k -> outbox.firstOrNull { it.clientKey == k } }?.let { o ->
             Surface(color = if (o.state == "failed") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -324,7 +390,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
                 d.partyId?.let { id -> parties.firstOrNull { it.e.id == id }?.let { p -> if (p.balance != 0L) Text(if (p.balance < 0) "আগের দেনা ${tk(-p.balance)}" else "আগের পাওনা ${tk(p.balance)}", style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 2.dp)) } }
             }
             if (buy) item { OutlinedTextField(d.billNo, { set(d.copy(billNo = it.take(40))) }, label = { Text("সাপ্লায়ারের মেমো নং (ইচ্ছা হলে)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-            if (buy && d.orderId == null) item {
+            if (buy && d.orderId == null && editId == null) item {
                 OutlinedButton(onClick = { nav.go("photo/purchase") }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.PhotoCamera, null); Text("  খাতা বা মেমোর ছবি থেকে") }
             }
             itemsIndexed(d.lines, key = { _, l -> l.uid }) { i, l ->
@@ -415,8 +481,8 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
         Surface(tonalElevation = 3.dp) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
-                Button(onClick = { save() }, enabled = d.lines.isNotEmpty() && loaded, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                    Text("সেভ করুন · ${tk(total)}", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { save() }, enabled = d.lines.isNotEmpty() && loaded && !saving && loadErr == null, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("সেভ করুন · ${tk(total)}", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -424,7 +490,7 @@ fun PurchaseScreen(repo: Repo, nav: NavHostController, mode: PurMode, fromOrderI
     if (pick) PartyPicker(repo, parties.filter { it.e.type == "supplier" }, onDismiss = { pick = false }, type = "supplier") { p -> set(d.copy(partyId = p.e.id, partyName = p.e.name)); pick = false }
     if (pickDate) DatePick(d.date ?: todayDhaka(), { pickDate = false }) { set(d.copy(date = it)); pickDate = false }
     if (pickDue) DatePick(d.dueDate ?: todayDhaka(), { pickDue = false }) { set(d.copy(dueDate = it)); pickDue = false }
-    if (confirmClear) Confirm("সব মুছবেন?", "এই লেখার সব লাইন মুছে যাবে।", "মুছুন", { set(PDraft(clientKey = if (fromOrderId == null) Repo.newKey() else d.clientKey, partyId = d.partyId, partyName = d.partyName, orderId = d.orderId, advanceAvail = d.advanceAvail, credit = d.credit)); confirmClear = false }, { confirmClear = false })
+    if (confirmClear) Confirm("সব মুছবেন?", "এই লেখার সব লাইন মুছে যাবে।", "মুছুন", { set(PDraft(clientKey = if (fromOrderId == null && editId == null) Repo.newKey() else d.clientKey, partyId = d.partyId, partyName = d.partyName, orderId = d.orderId, advanceAvail = d.advanceAvail, credit = d.credit)); confirmClear = false }, { confirmClear = false })
 }
 
 // কেনার "নতুন আইটেম লাইন": পণ্য খোঁজা, পরিমাণ, কেনা দাম, বিক্রি দাম, মোট, বাতিল / ঠিক আছে

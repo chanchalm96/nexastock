@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
 import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -314,6 +315,25 @@ class SmokeTest {
         rule.onNodeWithText("সেভ করুন", substring = true).performClick()
         rule.waitUntil(30000) { runBlocking { repo.outbox.first() }.any { it.kind == "purchase" && it.state == "done" } }
         rule.waitUntil(30000) { runBlocking { repo.products.first().first { it.e.name == name }.stock } == 1.0 }
+        // সেভ হতেই কেনার পুরো পাতা খোলে (বিক্রির মতো)
+        waitText("সেভ হয়েছে")
+        waitText("মোট পরিমাণ")
+        val sid = runBlocking { repo.outbox.first() }.first { it.kind == "purchase" && it.state == "done" && it.title == sup.e.name }.serverId!!
+        // কেনা এডিট: পরিমাণ ১ থেকে ২, সেভে সার্ভারে বদলায় আর স্টক ২ হয়
+        rule.runOnUiThread { nav.navigate("purchase-edit/$sid") }
+        waitText("কেনা এডিট")
+        waitText(name)
+        rule.onNodeWithText(name).performClick()
+        waitText("কেনা দাম ৳ (প্রতিটা)")
+        rule.onNodeWithText("পরিমাণ").performTextReplacement("2")
+        rule.onNodeWithText("ঠিক আছে").performClick()
+        waitText("সর্বমোট মূল্য")
+        rule.onNodeWithText("সেভ করুন", substring = true).performClick()
+        rule.waitUntil(30000) {
+            val r = runBlocking { repo.op("purchaseGet", kotlinx.serialization.json.buildJsonObject { put("id", kotlinx.serialization.json.JsonPrimitive(sid)) }, com.nexastock.app.data.PurchaseDetail.serializer()) }
+            r is com.nexastock.app.data.Out.Ok && r.data.items.firstOrNull()?.qty == 2.0
+        }
+        rule.waitUntil(30000) { runBlocking { repo.syncNow(); repo.products.first().first { it.e.name == name }.stock } == 2.0 }
     }
 
     // ইংরেজি বাছলে লেখা ইংরেজিতে; যেসব বাংলা থেকে যায় সেগুলো লগে দেখায়

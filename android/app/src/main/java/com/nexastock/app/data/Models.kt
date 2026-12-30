@@ -115,7 +115,7 @@ data class SaleRow(
 
 @Serializable data class SalesList(val count: Int = 0, val total: Double = 0.0, val due: Double = 0.0, val items: List<SaleRow> = emptyList())
 
-@Serializable data class DetailParty(val id: String, val name: String, val phone: String? = null)
+@Serializable data class DetailParty(val id: String, val name: String, val phone: String? = null, val balance: Long? = null)
 @Serializable data class DetailItem(val productId: String? = null, val name: String, val unit: String = "", val qty: Double = 0.0, val price: Long = 0, val discount: Long = 0, val total: Long = 0, val profit: Long? = null)
 
 @Serializable

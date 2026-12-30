@@ -14,8 +14,8 @@ android {
         applicationId = "com.nexastock.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.1"
+        versionCode = 8
+        versionName = "0.5.2"
         // সব হিসাব nexastock.com-এর সাথেই; অন্য সার্ভারে পরীক্ষার জন্য -PbaseUrl=... দিয়ে বদলানো যায়
         val baseUrl = (project.findProperty("baseUrl") as String?) ?: "https://nexastock.com"
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")

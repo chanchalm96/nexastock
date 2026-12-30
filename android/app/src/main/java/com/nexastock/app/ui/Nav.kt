@@ -261,6 +261,8 @@ fun NexaApp(repo: Repo) {
                     composable("purchase-from/{id}") { PurchaseScreen(repo, nav, PurMode.Purchase, fromOrderId = it.arguments?.getString("id")) }
                     composable("purchases") { PurchasesScreen(repo, nav) }
                     composable("purchase/{id}") { PurchaseDetailScreen(repo, nav, it.arguments?.getString("id") ?: "") }
+                    composable("purchase-saved/{id}") { PurchaseDetailScreen(repo, nav, it.arguments?.getString("id") ?: "", saved = true) }
+                    composable("purchase-edit/{id}") { PurchaseScreen(repo, nav, PurMode.Purchase, editId = it.arguments?.getString("id")) }
                     composable("dues") { DuesScreen(repo, nav) }
                     composable("parties") { DuesScreen(repo, nav, allParties = true) }
                     composable("party/{id}") { PartyScreen(repo, nav, it.arguments?.getString("id") ?: "") }

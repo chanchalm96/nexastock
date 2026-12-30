@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -77,7 +78,7 @@ fun DuesScreen(repo: Repo, nav: NavHostController, allParties: Boolean = false) 
     val openDrawer = LocalOpenDrawer.current
     val canAdd = me?.can(if (type == "supplier") "purchase" else "editParties") == true
     androidx.compose.material3.Scaffold(
-        topBar = { TopAppBar(title = { Text(if (allParties) "কাস্টমার ও সাপ্লায়ার" else "বাকির খাতা") }, navigationIcon = { IconButton(onClick = openDrawer) { Icon(Icons.Filled.Menu, "মেনু") } }) },
+        topBar = { TopAppBar(title = { Text(if (allParties) "কাস্টমার ও সাপ্লায়ার" else "বাকির খাতা") }, navigationIcon = { IconButton(onClick = openDrawer) { Icon(Icons.Filled.Menu, "মেনু") } }, actions = { if (allParties && me?.can("purchase") == true) IconButton(onClick = { nav.go("import/parties") }) { Icon(Icons.Filled.UploadFile, "Excel থেকে আনা") } }) },
         floatingActionButton = { if (canAdd) androidx.compose.material3.ExtendedFloatingActionButton(onClick = { nav.go("party-form/$type/new") }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(if (type == "supplier") "নতুন সাপ্লায়ার" else "নতুন কাস্টমার") }) },
     ) { pad ->
     Column(Modifier.fillMaxSize().padding(pad)) {

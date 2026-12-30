@@ -4,8 +4,9 @@ import { t as tr } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { BASE_COLUMNS, headerKey, type BaseColumn } from "@/lib/product-columns";
-import { parseMoney, parseQty, toBn } from "@/lib/format";
+import { BASE_COLUMNS, type BaseColumn } from "@/lib/product-columns";
+import { autoMapProducts, productIssues, productRows } from "@/lib/import-map";
+import { toBn } from "@/lib/format";
 import { importAction, previewImportAction } from "../actions";
 import { FileDrop } from "@/components/file-drop";
 import { readRows } from "@/lib/sheet-read";
@@ -41,16 +42,7 @@ export function Importer({ fields }: { fields: Field[] }) {
       if (nonEmpty.length < 2) throw new Error(tr("ফাইলে হেডার আর অন্তত একটা সারি থাকতে হবে"));
       const h = nonEmpty[0].map((c) => String(c ?? "").trim());
       // হেডার দেখে কলাম নিজে থেকে মেলানো
-      const used = new Set<Target>();
-      const m = h.map((name): Target => {
-        const k = headerKey(name);
-        const base = BASE_COLUMNS.find((c) => c.aliases.includes(k) || headerKey(c.label) === k);
-        const field = fields.find((f) => headerKey(f.label) === k || headerKey(f.key) === k);
-        const t: Target = base ? base.id : field ? `attr:${field.key}` : "";
-        if (!t || used.has(t)) return "";
-        used.add(t);
-        return t;
-      });
+      const m = autoMapProducts(h, fields);
       setFile(f.name);
       setSource(detectSource(h, "products"));
       setHeader(h);
@@ -62,48 +54,13 @@ export function Importer({ fields }: { fields: Field[] }) {
     }
   }
 
-  const rows: ImportRow[] = useMemo(() => {
-    return data.map((r) => {
-      const out: ImportRow = { name: "", attributes: {} };
-      map.forEach((t, i) => {
-        const raw = r[i];
-        if (!t || raw === null || raw === undefined) return;
-        const s = String(raw).trim();
-        if (t.startsWith("attr:")) out.attributes![t.slice(5)] = s;
-        else if (t === "purchasePrice" || t === "salePrice") out[t] = parseMoney(s);
-        else if (t === "wholesalePrice" || t === "mrp") out[t] = s ? parseMoney(s) : null;
-        else if (t === "stock") out.stock = parseQty(s);
-        else if (t === "lowStock") out.lowStock = s ? parseQty(s) : null;
-        else out[t as "name" | "code" | "category" | "unit"] = s;
-      });
-      return out;
-    });
-  }, [data, map]);
+  const rows: ImportRow[] = useMemo(() => productRows(data, map), [data, map]);
 
   const hasName = map.includes("name");
   const valid = rows.filter((r) => r.name?.trim()).length;
 
   // ইমপোর্টের আগে সমস্যা দেখানো
-  const issues = useMemo(() => {
-    const named = rows.filter((r) => r.name?.trim());
-    const codes = new Map<string, number>();
-    const names = new Map<string, number>();
-    for (const r of named) {
-      const c = r.code?.trim();
-      if (c) codes.set(c, (codes.get(c) ?? 0) + 1);
-      else {
-        const k = r.name!.trim().toLowerCase().replace(/\s+/g, " ");
-        names.set(k, (names.get(k) ?? 0) + 1);
-      }
-    }
-    const extra = (m: Map<string, number>) => [...m.values()].reduce((a, n) => a + (n > 1 ? n - 1 : 0), 0);
-    return {
-      noName: rows.length - named.length,
-      zeroPrice: map.includes("salePrice") ? named.filter((r) => !r.salePrice).length : 0,
-      noCode: named.filter((r) => !r.code?.trim()).length,
-      dup: extra(codes) + extra(names),
-    };
-  }, [rows, map]);
+  const issues = useMemo(() => productIssues(rows, map), [rows, map]);
 
   useEffect(() => {
     setExisting(null);

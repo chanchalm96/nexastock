@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,6 +86,7 @@ fun ProductsScreen(repo: Repo, nav: NavHostController) {
             TopAppBar(
                 title = { Text("প্রোডাক্ট (${bn(base.size)})") },
                 navigationIcon = { IconButton(onClick = openDrawer) { Icon(Icons.Filled.Menu, "মেনু") } },
+                actions = { if (me?.can("editProducts") == true) IconButton(onClick = { nav.go("import/products") }) { Icon(Icons.Filled.UploadFile, "Excel থেকে আনা") } },
             )
         },
         floatingActionButton = { if (me?.can("editProducts") == true) ExtendedFloatingActionButton(onClick = { nav.go("product-form/new") }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("নতুন প্রোডাক্ট") }) },

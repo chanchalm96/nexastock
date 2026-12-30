@@ -156,6 +156,40 @@ class SmokeTest {
         open("catalog-setup", "প্রোডাক্টের বাড়তি ঘর")
         open("photo/sale", "খাতার ছবি থেকে বিক্রি")
         open("photo/purchase", "খাতার ছবি থেকে কেনা")
+        open("import/products", "Excel থেকে প্রোডাক্ট আনা")
+        open("import/parties", "Excel থেকে কাস্টমার/সাপ্লায়ার আনা")
+    }
+
+    // ফোন থেকে পাঠানো CSV: আগে দেখা (HishabPati চেনা, কলাম মেলানো), তারপর ইমপোর্ট; একই ফাইল আবার দিলে দুইবার যোগ হয় না
+    @Test fun importFromPhone() {
+        assumeTrue(BuildConfig.BASE_URL.startsWith("http://localhost"))
+        val repo = App.repo(rule.activity)
+        rule.onNodeWithTag("phone").performTextInput("01700000000")
+        rule.onNodeWithTag("password").performTextInput("demo1234")
+        rule.onAllNodesWithText("লগইন")[1].performClick()
+        waitText("নতুন বিক্রি")
+        rule.waitUntil(30000) { runBlocking { repo.products.first().isNotEmpty() } && !repo.sync.value.running }
+        val n = System.currentTimeMillis() % 100000
+        fun b64(s: String) = android.util.Base64.encodeToString(s.toByteArray(), android.util.Base64.NO_WRAP)
+        fun body(kind: String, file: String, csv: String, offset: Int? = null) = kotlinx.serialization.json.buildJsonObject {
+            put("kind", kotlinx.serialization.json.JsonPrimitive(kind)); put("fileName", kotlinx.serialization.json.JsonPrimitive(file)); put("data", kotlinx.serialization.json.JsonPrimitive(b64(csv)))
+            if (offset != null) put("offset", kotlinx.serialization.json.JsonPrimitive(offset))
+        }
+        val prod = "Item Name,Item Code,Sale Price,Purchase Price,Stock\nটেস্ট ইমপোর্ট A$n,IMP-A$n,150,100,3\nটেস্ট ইমপোর্ট B$n,IMP-B$n,90,60,0\n,,,,\n"
+        val pv = runBlocking { repo.op("importPreview", body("products", "items.csv", prod), com.nexastock.app.data.ImportPreview.serializer()) }
+        assertTrue("preview: $pv", pv is com.nexastock.app.data.Out.Ok)
+        val p = (pv as com.nexastock.app.data.Out.Ok).data
+        assertTrue(p.map.toString(), p.map.contains("name") && p.map.contains("code") && p.map.contains("salePrice"))
+        assertEquals(2, p.valid)
+        val r1 = runBlocking { repo.op("importRun", body("products", "items.csv", prod, 0), com.nexastock.app.data.ImportRunRes.serializer()) } as com.nexastock.app.data.Out.Ok
+        assertEquals(2, r1.data.created)
+        val r2 = runBlocking { repo.op("importRun", body("products", "items.csv", prod, 0), com.nexastock.app.data.ImportRunRes.serializer()) } as com.nexastock.app.data.Out.Ok
+        assertEquals(0, r2.data.created)
+        val party = "Name,Phone,Type,Balance\nটেস্ট পার্টি $n,0181${(1000000 + n).toString().takeLast(7)},Customer,500\nCash Sale,,Customer,0\n"
+        val pp = runBlocking { repo.op("importPreview", body("parties", "parties.csv", party), com.nexastock.app.data.ImportPreview.serializer()) } as com.nexastock.app.data.Out.Ok
+        assertEquals(1, pp.data.valid)
+        val pr = runBlocking { repo.op("importRun", body("parties", "parties.csv", party, 0), com.nexastock.app.data.ImportRunRes.serializer()) } as com.nexastock.app.data.Out.Ok
+        assertEquals(1, pr.data.created)
     }
 
     // অ্যাপের নতুন কাজ (ইউজার, অ্যাকাউন্ট, ক্যাটাগরি, ঘর, খাতার মেলানো) সার্ভার নেয় কিনা

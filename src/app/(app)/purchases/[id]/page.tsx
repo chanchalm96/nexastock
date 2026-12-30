@@ -2,7 +2,7 @@ import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireCtx } from "@/lib/auth";
-import { getPurchase } from "@/server/purchases";
+import { canEditPurchase, getPurchase } from "@/server/purchases";
 import { isUuid } from "@/server/ledger";
 import { methodLabel } from "@/lib/business-types";
 import { dateText, qtyText, tk, toBn } from "@/lib/format";
@@ -11,8 +11,9 @@ import { can } from "@/lib/permissions";
 import { VoidButton } from "@/components/void-button";
 import { voidPurchaseAction } from "../actions";
 
-export default async function PurchasePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const ctx = await requireCtx("purchase");
   if (!isUuid(id)) notFound();
   const p = await getPurchase(ctx.shop.id, id);
@@ -22,11 +23,17 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
       <PageHeader title={t("কেনা #{0}", toBn(p.pur.billNo))} sub={t("{0}{1}", dateText(p.pur.date), p.pur.supplierBillNo ? t(" · মেমো {0}", p.pur.supplierBillNo) : "")} back="/purchases"
         actions={
           !p.pur.voidedAt && can(ctx.role, "deleteRecords") ? (
-            <VoidButton action={voidPurchaseAction.bind(null, p.pur.id)} label={t("কেনা বাতিল")} confirmText={t("কেনাটা বাতিল করবেন? স্টক কমবে, দেওয়া টাকা ফেরত যোগ হবে আর সাপ্লায়ারের দেনা কমবে। এটা ফেরানো যাবে না।")} />
+            <div className="flex flex-wrap gap-2">
+              {canEditPurchase(p.pur) && <Link href={`/purchases/${p.pur.id}/edit`} className="btn-secondary">{t("এডিট")}</Link>}
+              <VoidButton action={voidPurchaseAction.bind(null, p.pur.id)} label={t("কেনা বাতিল")} confirmText={t("কেনাটা বাতিল করবেন? স্টক কমবে, দেওয়া টাকা ফেরত যোগ হবে আর সাপ্লায়ারের দেনা কমবে। এটা ফেরানো যাবে না।")} />
+            </div>
           ) : undefined
         }
       />
       <PageBody className="max-w-3xl space-y-4">
+        {sp.saved === "edit" && !p.pur.voidedAt && (
+          <p className="rounded-lg bg-brand-50 p-3 font-semibold text-brand-700">{t("কেনা #{0} এডিট হয়েছে", toBn(p.pur.billNo))}</p>
+        )}
         {p.pur.voidedAt && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t("এই কেনা বাতিল করা হয়েছে। স্টক, টাকা আর সাপ্লায়ারের দেনা আগের অবস্থায় ফেরানো আছে।")}</p>}
         <div className="card p-4">
           <div className="text-sm text-slate-500">{t("সাপ্লায়ার")}</div>

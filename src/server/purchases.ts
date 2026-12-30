@@ -374,9 +374,10 @@ export async function listPurchases(shopId: string, o: { from?: string; to?: str
 
 export async function getPurchase(shopId: string, id: string) {
   const [row] = await db
-    .select({ pur: PU, party: schema.parties })
+    .select({ pur: PU, party: schema.parties, by: schema.users.name })
     .from(PU)
     .innerJoin(schema.parties, eq(schema.parties.id, PU.partyId))
+    .leftJoin(schema.users, eq(schema.users.id, PU.createdBy))
     .where(and(eq(PU.id, id), eq(PU.shopId, shopId)));
   if (!row) return null;
   const items = await db.select().from(schema.purchaseItems).where(eq(schema.purchaseItems.purchaseId, id));

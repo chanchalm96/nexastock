@@ -1,12 +1,17 @@
 // Excel (.xlsx) বা CSV ফাইল থেকে সারি পড়া, ফাঁকা সারি বাদ দিয়ে
 export async function readRows(f: File): Promise<unknown[][]> {
-  const name = f.name.toLowerCase();
+  return readRowsFrom(f.name, await f.arrayBuffer(), f.type);
+}
+
+// ফাইলের নাম আর বাইট থেকে (সার্ভারে, Android অ্যাপের পাঠানো ফাইল)
+export async function readRowsFrom(fileName: string, buf: ArrayBuffer, mime = ""): Promise<unknown[][]> {
+  const name = fileName.toLowerCase();
   let rows: unknown[][];
-  if (name.endsWith(".csv") || f.type === "text/csv") {
-    rows = parseCsv(stripBom(await f.text()));
+  if (name.endsWith(".csv") || mime === "text/csv") {
+    rows = parseCsv(stripBom(new TextDecoder().decode(buf)));
   } else {
     const { readSheet } = await import("read-excel-file/universal-single-thread");
-    rows = (await readSheet(await f.arrayBuffer())) as unknown[][];
+    rows = (await readSheet(buf)) as unknown[][];
   }
   return rows.filter((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
 }

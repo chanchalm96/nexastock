@@ -4,38 +4,16 @@ import { t } from "@/lib/i18n";
 import { safe } from "@/lib/api-client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { headerKey } from "@/lib/product-columns";
-import { parseMoney, toBn } from "@/lib/format";
+import { PARTY_COLS, autoMapParties, partyIssues, partyRows, type PartyCol } from "@/lib/import-map";
+import { toBn } from "@/lib/format";
 import { importPartiesAction, previewPartiesAction } from "../actions";
 import { FileDrop } from "@/components/file-drop";
 import { readRows } from "@/lib/sheet-read";
 import { detectSource, isWalkIn } from "@/lib/import-sources";
 import type { PartyImportRow } from "@/server/parties";
 
-type Col = "name" | "type" | "phone" | "email" | "category" | "address" | "amount" | "side" | "";
-const COLS: { id: Col; label: string; aliases: string[] }[] = [
-  { id: "name", label: "নাম", aliases: ["name", "party", "party name", "customer", "customer name", "supplier name", "নাম"] },
-  { id: "type", label: "ধরন (কাস্টমার/সাপ্লায়ার)", aliases: ["type", "party type", "ধরন", "পার্টির ধরন"] },
-  { id: "phone", label: "ফোন", aliases: ["phone", "mobile", "phone number", "mobile number", "contact", "ফোন", "মোবাইল"] },
-  { id: "email", label: "ইমেইল", aliases: ["email", "e-mail", "email address", "mail", "ইমেইল"] },
-  { id: "category", label: "ক্যাটাগরি", aliases: ["category", "group", "customer group", "customer category", "ক্যাটাগরি", "গ্রুপ"] },
-  { id: "address", label: "ঠিকানা", aliases: ["address", "ঠিকানা"] },
-  { id: "amount", label: "আগের বাকি (টাকা)", aliases: ["balance", "due", "amount", "opening balance", "initial balance", "previous due", "বাকি", "ব্যালান্স", "আগের বাকি"] },
-  { id: "side", label: "পাওনা না দেনা", aliases: ["due type", "balance type", "type of balance", "পাওনা/দেনা"] },
-];
-
-function readType(s: string): "customer" | "supplier" | null {
-  const k = s.toLowerCase();
-  if (k.includes("supplier") || k.includes("সাপ্লায়ার") || k.includes("vendor")) return "supplier";
-  if (k.includes("customer") || k.includes("কাস্টমার") || k.includes("ক্রেতা")) return "customer";
-  return null;
-}
-function readSide(s: string): "receivable" | "payable" | null {
-  const k = s.toLowerCase();
-  if (k.includes("receiv") || k.includes("পাওনা")) return "receivable";
-  if (k.includes("payab") || k.includes("দেনা")) return "payable";
-  return null;
-}
+type Col = PartyCol;
+const COLS = PARTY_COLS;
 
 export function PartyImporter() {
   const [file, setFile] = useState<string | null>(null);
@@ -56,15 +34,7 @@ export function PartyImporter() {
       const rows = await readRows(f);
       if (rows.length < 2) throw new Error(t("ফাইলে হেডার আর অন্তত একটা সারি থাকতে হবে"));
       const h = rows[0].map((c) => String(c ?? "").trim());
-      const used = new Set<Col>();
-      setMap(
-        h.map((name) => {
-          const c = COLS.find((x) => x.aliases.includes(headerKey(name)));
-          if (!c || used.has(c.id)) return "";
-          used.add(c.id);
-          return c.id;
-        }),
-      );
+      setMap(autoMapParties(h));
       setFile(f.name);
       setSource(detectSource(h, "parties"));
       setHeader(h);
@@ -75,45 +45,9 @@ export function PartyImporter() {
     }
   }
 
-  const rows: PartyImportRow[] = useMemo(
-    () =>
-      data.map((r) => {
-        const get = (c: Col) => {
-          const i = map.indexOf(c);
-          return i >= 0 && r[i] !== null && r[i] !== undefined ? String(r[i]).trim() : "";
-        };
-        let amount = parseMoney(get("amount"));
-        let side = readSide(get("side"));
-        const type = readType(get("type")) ?? defType;
-        if (amount < 0) {
-          amount = -amount;
-          side = side ?? (type === "customer" ? "payable" : "receivable");
-        }
-        return { type, name: get("name"), phone: get("phone") || null, email: get("email") || null, category: get("category") || null, address: get("address") || null, amount, side };
-      }),
-    [data, map, defType],
-  );
+  const rows: PartyImportRow[] = useMemo(() => partyRows(data, map, defType), [data, map, defType]);
   const hasName = map.includes("name");
-  const issues = useMemo(() => {
-    const named = rows.filter((r) => r.name);
-    const walkIn = named.filter((r) => isWalkIn(r.name)).length;
-    const seen = new Set<string>();
-    let dup = 0;
-    for (const r of named) {
-      if (isWalkIn(r.name)) continue;
-      const k = `${r.type}:${r.phone ? String(r.phone).replace(/\D/g, "").slice(-10) : r.name.toLowerCase().replace(/\s+/g, " ")}`;
-      if (seen.has(k)) dup++;
-      else seen.add(k);
-    }
-    return {
-      noName: rows.length - named.length,
-      walkIn,
-      dup,
-      customers: named.filter((r) => r.type === "customer" && !isWalkIn(r.name)).length,
-      suppliers: named.filter((r) => r.type === "supplier" && !isWalkIn(r.name)).length,
-      withDue: named.filter((r) => (r.amount ?? 0) > 0 && !isWalkIn(r.name)).length,
-    };
-  }, [rows]);
+  const issues = useMemo(() => partyIssues(rows), [rows]);
   const valid = rows.filter((r) => r.name && !isWalkIn(r.name)).length;
 
   useEffect(() => {

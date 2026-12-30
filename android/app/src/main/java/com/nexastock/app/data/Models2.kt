@@ -122,3 +122,10 @@ data class ProductInput(
 @Serializable data class RecoveryJ(val code: String = "")
 @Serializable data class AccountJ(val hasRecovery: Boolean = false)
 @Serializable data class ExistingJ(val existing: Boolean = false)
+@Serializable data class ImportTarget(val id: String, val label: String)
+@Serializable data class ImportPreview(
+    val kind: String = "products", val header: List<String> = emptyList(), val map: List<String> = emptyList(), val source: String? = null,
+    val total: Int = 0, val valid: Int = 0, val existing: Int = 0, val issues: Map<String, Int> = emptyMap(),
+    val targets: List<ImportTarget> = emptyList(), val sample: List<List<kotlinx.serialization.json.JsonElement>> = emptyList(),
+)
+@Serializable data class ImportRunRes(val created: Int = 0, val updated: Int = 0, val skipped: Int = 0, val errors: List<String> = emptyList(), val next: Int? = null, val total: Int = 0)

@@ -149,6 +149,8 @@ fun NexaApp(repo: Repo) {
         "ম্যানেজমেন্ট" to listOf(
             MenuItem("প্রোডাক্ট", Icons.Outlined.Inventory2, "products"),
             MenuItem("কাস্টমার ও সাপ্লায়ার", Icons.Outlined.Groups, "parties"),
+            MenuItem("Excel থেকে প্রোডাক্ট আনা", Icons.Outlined.Inventory2, "import/products", can("editProducts")),
+            MenuItem("Excel থেকে কাস্টমার/সাপ্লায়ার আনা", Icons.Outlined.Groups, "import/parties", can("purchase")),
             MenuItem("মেয়াদ শেষের মাল", Icons.Outlined.EventBusy, "expiry"),
             MenuItem("কে কী বদলাল", Icons.Outlined.History, "activity", can("users")),
             MenuItem("ইউজার", Icons.Outlined.Groups, "users", can("users")),
@@ -274,6 +276,7 @@ fun NexaApp(repo: Repo) {
                     composable("doc/{kind}/{id}") { DocDetailScreen(repo, nav, it.arguments?.getString("kind") ?: "quote", it.arguments?.getString("id") ?: "") }
                     composable("settings") { SettingsScreen(repo, nav) }
                     composable("more") { MoreScreen(repo, nav) }
+                    composable("import/{kind}") { ImportScreen(repo, nav, it.arguments?.getString("kind") ?: "products") }
                     composable("users") { UsersScreen(repo, nav) }
                     composable("account") { AccountScreen(repo, nav) }
                     composable("subscription") { SubscriptionScreen(repo, nav) }

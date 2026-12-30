@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { lowStockCount } from "@/server/products";
 import { logoVersion } from "@/server/logo";
 import { t, trList } from "@/lib/i18n";
@@ -36,21 +37,29 @@ const NAV: (NavItem & { need?: Action })[] = trList([
   { href: "/support", label: "সাপোর্ট", icon: "support", group: "ম্যানেজমেন্ট" },
 ]);
 
+
+// দোকানের ভেতরের পাতা সার্চ ইঞ্জিনে যাবে না
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const items = NAV.filter((n) => !n.need || can(ctx.role, n.need)).map(({ need: _n, ...rest }) => rest);
+  // মেনু আর ঘণ্টার জন্য দরকারি সব কোয়েরি একসাথে চালানো (একটার পর একটা চালালে প্রতিটায় ডাটাবেস পর্যন্ত আসা-যাওয়ার সময় যোগ হয়)
+  const [low, logoV, raw, hasCode] = await Promise.all([
+    can(ctx.role, "viewProducts") ? lowStockCount(ctx.shop.id).catch(() => 0) : Promise.resolve(0),
+    logoVersion(ctx.shop.id).catch(() => null),
+    shopAlerts(ctx.shop.id, { stock: can(ctx.role, "viewProducts"), dues: can(ctx.role, "collectDue") }).catch(() => []),
+    ctx.role === "owner" ? hasRecoveryCode(ctx.user.id).catch(() => true) : Promise.resolve(true),
+  ]);
   // কম স্টকের সংখ্যা মেনুতে
-  if (can(ctx.role, "viewProducts")) {
-    const low = await lowStockCount(ctx.shop.id).catch(() => 0);
+  if (low) {
     const p = items.find((i) => i.href === "/products");
-    if (p && low) p.badge = toBn(low);
+    if (p) p.badge = toBn(low);
   }
   if (ctx.isSuperAdmin) items.push({ href: "/admin", label: t("সুপার অ্যাডমিন"), icon: "admin", group: t("ম্যানেজমেন্ট") });
   const sub = subscriptionState(ctx.shop);
-  const logoV = await logoVersion(ctx.shop.id).catch(() => null);
 
   // ঘণ্টার খবর
-  const raw = await shopAlerts(ctx.shop.id, { stock: can(ctx.role, "viewProducts"), dues: can(ctx.role, "collectDue") }).catch(() => []);
   const alerts: BellItem[] = raw.map((a) =>
     a.kind === "out"
       ? { sig: a.sig, href: a.href, tone: "red" as const, text: t("{0}টা মালের স্টক শেষ।", toBn(a.count ?? 0)) }
@@ -65,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (can(ctx.role, "subscription") && sub.daysLeft <= 7) {
     alerts.unshift({ sig: `sub:${sub.status}:${sub.daysLeft}`, href: "/subscription", tone: "red", text: sub.status === "expired" || sub.status === "grace" ? t("সাবস্ক্রিপশনের মেয়াদ শেষ।") : t("সাবস্ক্রিপশনের আর {0} দিন বাকি।", toBn(sub.daysLeft)) });
   }
-  if (ctx.role === "owner" && !(await hasRecoveryCode(ctx.user.id).catch(() => true))) {
+  if (!hasCode) {
     alerts.push({ sig: "code", href: "/account", tone: "slate", text: t("পাসওয়ার্ড ভুলে গেলে ফেরত পেতে রিকভারি কোড বানিয়ে রাখুন।") });
   }
 

@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
 import { initLang } from "@/lib/i18n-server";
 import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { ForgotForm } from "./form";
+
+
+export const metadata: Metadata = { title: "পাসওয়ার্ড ভুলে গেছেন?", robots: { index: false, follow: true } };
 
 export default async function ForgotPage() {
   await initLang();

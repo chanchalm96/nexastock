@@ -14,8 +14,8 @@ android {
         applicationId = "com.nexastock.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
         // সব হিসাব nexastock.com-এর সাথেই; অন্য সার্ভারে পরীক্ষার জন্য -PbaseUrl=... দিয়ে বদলানো যায়
         val baseUrl = (project.findProperty("baseUrl") as String?) ?: "https://nexastock.com"
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
@@ -38,6 +38,8 @@ android {
         }
     }
     compileOptions {
+        // java.time (তারিখ) Android 7-এও চালাতে
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -57,6 +59,7 @@ ksp {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
     implementation(project(":core"))
 
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

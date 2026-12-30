@@ -178,6 +178,7 @@ fun PartyScreen(repo: Repo, nav: NavHostController, id: String) {
                     if (can) Button(onClick = { collect = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         Text(if (p.e.type == "customer") "বাকি আদায়" else "সাপ্লায়ারকে শোধ")
                     }
+                    PartyShareBlock(repo, p.e.id, p.e.type == "customer", p.balance > 0)
                 }
             }
             if (pending.isNotEmpty()) {

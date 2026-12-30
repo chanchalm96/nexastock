@@ -273,6 +273,8 @@ fun SaleDetailScreen(repo: Repo, nav: NavHostController, id: String) {
                     x.note?.let { Text("নোট: $it", style = MaterialTheme.typography.bodySmall) }
                 }
             }
+            if (!x.voided) item { SaleShareRow(repo, id) }
+            if (!x.voided) item { BtPrintButton(repo, nav, x) }
             if (!x.voided) item { SaleActions(repo, nav, id) { s = null; reloadTick++ } }
             item { androidx.compose.foundation.layout.Spacer(Modifier.padding(16.dp)) }
         }

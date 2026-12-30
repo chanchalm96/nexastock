@@ -26,6 +26,10 @@ import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddShoppingCart
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Calculate
@@ -132,6 +136,7 @@ fun NexaApp(repo: Repo) {
             MenuItem("খাতার ছবি থেকে কেনা", Icons.Outlined.PhotoCamera, "photo/purchase", can("purchase")),
             MenuItem("সাপ্লায়ারকে মাল ফেরত", Icons.Outlined.LocalShipping, "purchase/return", can("purchase")),
             MenuItem("পারচেজ অর্ডার", Icons.Outlined.PendingActions, "orders/purchase", can("purchase")),
+            MenuItem("কী কিনতে হবে", Icons.Outlined.AddShoppingCart, "restock", can("reports")),
         ),
         "হিসাব" to listOf(
             MenuItem("বাকির খাতা", Icons.Outlined.Book, "dues"),
@@ -144,8 +149,11 @@ fun NexaApp(repo: Repo) {
         "ম্যানেজমেন্ট" to listOf(
             MenuItem("প্রোডাক্ট", Icons.Outlined.Inventory2, "products"),
             MenuItem("কাস্টমার ও সাপ্লায়ার", Icons.Outlined.Groups, "parties"),
+            MenuItem("মেয়াদ শেষের মাল", Icons.Outlined.EventBusy, "expiry"),
+            MenuItem("কে কী বদলাল", Icons.Outlined.History, "activity", can("users")),
             MenuItem("ইউজার", Icons.Outlined.Groups, "users", can("users")),
             MenuItem("সেটিংস", Icons.Outlined.Settings, "settings"),
+            MenuItem("এই ফোন: লক ও প্রিন্টার", Icons.Outlined.Lock, "printer"),
             MenuItem("আমার অ্যাকাউন্ট", Icons.Outlined.SupportAgent, "account"),
             MenuItem("সাবস্ক্রিপশন", Icons.Outlined.Payments, "subscription", can("subscription")),
             MenuItem("সাপোর্ট", Icons.Outlined.SupportAgent, "support"),
@@ -270,6 +278,10 @@ fun NexaApp(repo: Repo) {
                     composable("account") { AccountScreen(repo, nav) }
                     composable("subscription") { SubscriptionScreen(repo, nav) }
                     composable("support") { SupportScreen(nav) }
+                    composable("restock") { RestockScreen(repo, nav) }
+                    composable("expiry") { ExpiryScreen(repo, nav) }
+                    composable("activity") { ActivityScreen(repo, nav) }
+                    composable("printer") { PrinterScreen(repo, nav) }
                     composable("logo") { LogoScreen(repo, nav) }
                     composable("catalog-setup") { CatalogSetupScreen(repo, nav) }
                     composable("photo/{kind}") { PhotoScreen(repo, nav, it.arguments?.getString("kind") ?: "sale") }

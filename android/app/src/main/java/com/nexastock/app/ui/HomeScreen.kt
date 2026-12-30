@@ -165,6 +165,8 @@ fun HomeScreen(repo: Repo, nav: NavHostController) {
                 }
             }
 
+            SetupCard(repo, nav)
+
             // দ্রুত কাজ
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Quick("নতুন বিক্রি", Icons.Outlined.PointOfSale, Brand, Modifier.weight(1f)) { nav.tab("sale") }

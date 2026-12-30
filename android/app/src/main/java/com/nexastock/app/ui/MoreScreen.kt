@@ -52,6 +52,8 @@ fun MoreScreen(repo: Repo, nav: NavHostController) {
                 KV("মোবাইল", me?.user?.phone ?: "")
                 KV("রোল", me?.roleLabel ?: "")
             }
+            AppLockRow(repo)
+            OutlinedButton(onClick = { nav.go("printer") }, modifier = Modifier.fillMaxWidth()) { Text("Bluetooth প্রিন্টার") }
             OutlinedButton(onClick = { repo.syncNow() }, modifier = Modifier.fillMaxWidth()) { Text("এখন সিঙ্ক করুন") }
             if (me?.can("expense") == true) OutlinedButton(onClick = { nav.go("expense") }, modifier = Modifier.fillMaxWidth()) { Text("খরচ") }
             OutlinedButton(onClick = { nav.go("account") }, modifier = Modifier.fillMaxWidth()) { Text("আমার অ্যাকাউন্ট") }

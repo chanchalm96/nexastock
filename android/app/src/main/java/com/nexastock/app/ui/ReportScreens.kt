@@ -251,6 +251,7 @@ fun CashScreen(repo: Repo, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val l = loadOp("cash") { repo.op("cash", buildJsonObject { }, CashInfo.serializer()) }
     var adj by remember { mutableStateOf(false) }
+    var countTick by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Top("ক্যাশ ও মাধ্যম", nav) { TextButton(onClick = { adj = true }) { Text("+ সমন্বয়") } }
         LoadBox(l) { c ->
@@ -262,6 +263,8 @@ fun CashScreen(repo: Repo, nav: NavHostController) {
                         if (c.balances.isEmpty()) Text("কোনো লেনদেন নেই")
                     }
                 }
+                item { CashCountBlock(repo, c.balances["cash"] ?: 0.0) { countTick++; l.reload(); repo.syncNow() } }
+                item { CashCountHistory(repo, countTick) }
                 item { Text("হাতে গুনে মিল না পেলে \"+ সমন্বয়\" দিয়ে ঠিক করুন। এতে লাভ-ক্ষতি বদলায় না।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item { Text("আগের সমন্বয়", style = MaterialTheme.typography.titleSmall) }
                 if (c.recent.isEmpty()) item { Empty("কোনো সমন্বয় নেই") }

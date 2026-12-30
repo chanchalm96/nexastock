@@ -23,7 +23,7 @@ export function LoginForm() {
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? t("অপেক্ষা করুন...") : t("লগইন")}
       </button>
-      <p className="text-center text-xs text-slate-500">{t("একবার লগইন করলে ৬০ দিন পর্যন্ত আর লগইন লাগবে না, কোনো OTP লাগবে না।")}</p>
+      <p className="text-center text-xs text-slate-500">{t("একবার লগইন করলে নিজে লগআউট না করা পর্যন্ত লগইন থাকে, কোনো OTP লাগবে না।")}</p>
     </form>
   );
 }

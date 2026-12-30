@@ -360,6 +360,7 @@
 "একটা যোগ করুন": "Add one",
 "একদিনের সব লেনদেন এক পাতায়": "Every transaction of a day on one page",
 "একবার লগইন করলে নিজে লগআউট না করা পর্যন্ত লগইন থাকে, কোনো OTP লাগবে না।": "Once you log in, you stay logged in until you log out yourself. No OTP needed.",
+"একবার লগইন করলে ৬০ দিন পর্যন্ত আর লগইন লাগবে না, কোনো OTP লাগবে না।": "Once you log in, you stay logged in for up to 60 days. No OTP needed.",
 "একবারে সর্বোচ্চ ৫০০০ সারি": "At most 5000 rows at a time",
 "একসাথে চলে এমন মডেল (প্রতি লাইনে একটা দল, কমা দিয়ে)": "Models that share parts (one group per line, separated by commas)",
 "এক্সেসরিজ": "Accessories",

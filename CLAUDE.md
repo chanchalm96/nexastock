@@ -106,6 +106,8 @@ npm run lint                  # টাইপ চেক
   - Android অ্যাপের জন্য নতুন op: saleShare, partyShare, promiseSet, cashCounts, cashCount, dailySummary, activity, restock, expiring, topProducts, setup, qrGet, qrSave। রিপোর্ট op-এ reorder/expiry নিজে থেকেই আসে।
   - টেস্ট: `tests/share-restock.test.ts`, `tests/activity-cash.test.ts`।
   - টাকা লাগে বলে বানানো হয়নি (চানচলের সিদ্ধান্ত বাকি): নিজে থেকে যাওয়া SMS বা WhatsApp Business API, বিকাশ পেমেন্ট গেটওয়ে, Play Store অ্যাকাউন্ট ($25)।
+  - লাইভ (৩০ ডিসেম্বর, চানচলের অনুমতিতে): মাইগ্রেশন 0013 প্রোডাকশন Neon-এ বসানো, তারপর লাইভ ব্রাঞ্চে push।
+  - Android 0.5.0 (`android/`, এখন এই ব্রাঞ্চেও; README-তে তালিকা): বিক্রির পাতায় WhatsApp রসিদ, পার্টির পাতায় তাগাদা ও বাকির তারিখ, ক্যাশ পাতায় নগদ গোনা ও আজকের হিসাব, কী কিনতে হবে, মেয়াদ শেষের মাল, কে কী বদলাল, হোমে শুরুর ধাপ, অ্যাপ লক (ফোনের নিজের লক), Bluetooth থার্মাল প্রিন্টার (বাংলা রসিদ ছবি করে ESC/POS)। java.time-এর জন্য core library desugaring। APK একই `debug.keystore`-এ সই, তাই আগের অ্যাপের ওপর বসে। বানাতে Android SDK লাগে (`/opt/android-sdk`, `android/local.properties`)।
 
 প্রথম ভার্সনে রাখা হবে না (চানচলের সিদ্ধান্ত, ২২ ডিসেম্বর ২০২৬): অনলাইন শপ, SMS, ব্যাংক, বারকোড।
 

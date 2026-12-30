@@ -202,7 +202,12 @@ export function PurchaseScreen({
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    if (!order) syncCatalog(true); // স্টক ও দাম বদলেছে
+    if (!order) {
+      // বিক্রির মতো: সেভ হলে সরাসরি সেই কেনার বিস্তারিত পাতা
+      syncCatalog(true); // স্টক ও দাম বদলেছে
+      router.push(`/purchases/${r.data.id}?saved=1`);
+      return;
+    }
     setState({ kind: "done", ...r.data });
   }
 

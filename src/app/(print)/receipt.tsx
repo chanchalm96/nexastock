@@ -19,6 +19,8 @@ export type ReceiptData = {
   validUntil?: string | null; // কোটেশনে
   quote?: boolean; // কোটেশনে "ধন্যবাদ, আবার আসবেন" না দিয়ে অন্য লেখা
   qr?: { data: string; label: string | null } | null; // দোকানের পেমেন্ট QR
+  purchase?: boolean; // কেনার মেমো: "সাপ্লায়ার", শর্ত/স্বাক্ষর/ধন্যবাদ ছাড়া
+  sub?: string | null; // তারিখের নিচে ছোট লেখা (যেমন সাপ্লায়ারের মেমো নং)
 };
 
 export type PrintSize = "58mm" | "80mm" | "a5" | "a4";
@@ -48,10 +50,11 @@ export function Receipt({ r }: { r: ReceiptData }) {
           <div className="mt-1 font-semibold">{r.title} #{toBn(r.number)}</div>
           <div>{dateText(r.date)}, {timeText(r.createdAt)}</div>
           {r.validUntil && <div>{t("মেয়াদ: {0} পর্যন্ত", dateText(r.validUntil))}</div>}
+          {r.sub && <div>{r.sub}</div>}
         </div>
         {(r.party || r.customerName) && (
           <div className="mt-1 border-t border-dashed border-black pt-1">
-            {t("কাস্টমার:")} {r.party?.name ?? r.customerName}
+            {r.purchase ? t("সাপ্লায়ার:") : t("কাস্টমার:")} {r.party?.name ?? r.customerName}
             {r.party?.phone && <> ({toBn(r.party.phone)})</>}
           </div>
         )}
@@ -87,7 +90,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
           ))}
         </div>
         {r.note && <div className="mt-1">{t("নোট:")} {r.note}</div>}
-        {r.shop.settings.invoiceTerms?.trim() && (
+        {!r.purchase && r.shop.settings.invoiceTerms?.trim() && (
           <div className="mt-2 border-t border-dashed border-black pt-1" style={{ fontSize: thermal ? "10px" : "12px" }}>
             <div className="font-semibold">{t("শর্ত")}</div>
             {r.shop.settings.invoiceTerms
@@ -97,7 +100,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
               .map((l, k) => <div key={k}>• {l}</div>)}
           </div>
         )}
-        {r.shop.settings.showSignature && (
+        {!r.purchase && r.shop.settings.showSignature && (
           <div className="mt-8 flex justify-between gap-4" style={{ fontSize: thermal ? "10px" : "12px" }}>
             <div className="flex-1 border-t border-black pt-0.5 text-center">{t("কাস্টমারের স্বাক্ষর")}</div>
             <div className="flex-1 border-t border-black pt-0.5 text-center">{t("দোকানের স্বাক্ষর")}</div>
@@ -111,8 +114,8 @@ export function Receipt({ r }: { r: ReceiptData }) {
           </div>
         )}
         <div className="mt-2 border-t border-dashed border-black pt-1 text-center">
-          {r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
-          <div>{r.quote ? t("এটা শুধু দামের হিসাব, বিল নয়।") : t("ধন্যবাদ, আবার আসবেন")}</div>
+          {!r.purchase && r.shop.settings.invoiceFooter && <div>{r.shop.settings.invoiceFooter}</div>}
+          {!r.purchase && <div>{r.quote ? t("এটা শুধু দামের হিসাব, বিল নয়।") : t("ধন্যবাদ, আবার আসবেন")}</div>}
           <div style={{ fontSize: "9px" }} className="mt-1">NexaStock</div>
         </div>
       </div>

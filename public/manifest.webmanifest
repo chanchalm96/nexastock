@@ -1,7 +1,7 @@
 {
   "name": "NexaStock",
   "short_name": "NexaStock",
-  "description": "দোকানের হিসাব আর স্টক",
+  "description": "বাংলাদেশের দোকানের জন্য বাংলায় POS, স্টক আর হিসাবের সফটওয়্যার",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",

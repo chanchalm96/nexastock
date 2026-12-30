@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,6 +7,13 @@ import { BUSINESS_TYPES } from "@/lib/business-types";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { toBn } from "@/lib/format";
 import { SignupForm } from "./form";
+
+
+export const metadata: Metadata = {
+  title: "ফ্রি অ্যাকাউন্ট খুলুন",
+  description: "আপনার দোকানের জন্য NexaStock অ্যাকাউন্ট খুলুন। বিক্রি, স্টক, বাকি আর হিসাব এক জায়গায়। প্রথম ৩০ দিন ফ্রি, কোনো কার্ড লাগবে না।",
+  alternates: { canonical: "/signup" },
+};
 
 export default async function SignupPage() {
   if (await getCtx()) redirect("/");

@@ -14,9 +14,12 @@ const url = process.env.DATABASE_URL ?? "postgres://missing-database-url@localho
 const client =
   globalThis.__nexaSql ??
   postgres(url, {
-    max: process.env.NODE_ENV === "production" ? 5 : 10,
+    max: 10,
     prepare: false,
-    idle_timeout: 20,
+    // খোলা সংযোগ ৪ মিনিট রাখা: আগে ২০ সেকেন্ড পরেই বন্ধ হতো, তাই একটু থেমে পরের পাতা খুললেই
+    // Neon-এ আবার নতুন সংযোগ (TLS + লগইন) বানাতে হতো। Neon ৫ মিনিট কাজ না পেলে ঘুমায়, তার আগেই বন্ধ হয়।
+    idle_timeout: 240,
+    connect_timeout: 15,
   });
 if (process.env.NODE_ENV !== "production") globalThis.__nexaSql = client;
 

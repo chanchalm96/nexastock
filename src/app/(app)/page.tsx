@@ -42,8 +42,28 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const ctx = await requireCtx();
   const sp = await searchParams;
   const full = can(ctx.role, "reports");
-  const needCode = ctx.role === "owner" && !(await hasRecoveryCode(ctx.user.id));
   const today = todayDhaka();
+  const days = sp.range === "30" ? 30 : 7;
+  // বেছে নেওয়া সময়ের হিসাব (HishabPati-র ফিল্টারের মতো): আজ, ৭ দিন, এই মাস, এই বছর, নিজের তারিখ
+  const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const periods: [string, string, string, string][] = [
+    ["today", tr("আজ"), today, today],
+    ["7", tr("৭ দিন"), addDays(today, -6), today],
+    ["month", tr("এই মাস"), monthStart(today), today],
+    ["year", tr("এই বছর"), `${today.slice(0, 4)}-01-01`, today],
+  ];
+  const custom = sp.p === "custom" && isDate(sp.from) && isDate(sp.to);
+  const chosen = custom ? null : periods.find((x) => x[0] === sp.p) ?? periods[2];
+  const pFrom = custom ? (sp.from! <= sp.to! ? sp.from! : sp.to!) : chosen![2];
+  const pTo = custom ? (sp.from! <= sp.to! ? sp.to! : sp.from!) : chosen![3];
+  // সব কোয়েরি একসাথে শুরু (একটার পর একটা অপেক্ষা করলে প্রতিটায় ডাটাবেস পর্যন্ত আসা-যাওয়ার সময় যোগ হয়)
+  const codeP = ctx.role === "owner" ? hasRecoveryCode(ctx.user.id) : Promise.resolve(true);
+  const mainP = full ? Promise.all([shopDashboard(ctx.shop.id, days), periodSummary(ctx.shop.id, pFrom, pTo)]) : null;
+  const todayP = full ? null : salesSummary(ctx.shop.id, today, today);
+  const setupP = full && ctx.role === "owner" ? setupSteps(ctx.shop.id, ctx.user.id) : Promise.resolve(null);
+  // আগে কোনো await ভাঙলে বাকিগুলো যেন "unhandled rejection" না হয়
+  for (const x of [mainP, todayP, setupP]) x?.catch(() => {});
+  const needCode = ctx.role === "owner" && !(await codeP);
   const first = ctx.user.name.split(" ")[0];
 
   const actions = [
@@ -97,7 +117,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   );
 
   if (!full) {
-    const s = await salesSummary(ctx.shop.id, today, today);
+    const s = await todayP!;
     return (
       <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
         {header}
@@ -111,26 +131,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     );
   }
 
-  const days = sp.range === "30" ? 30 : 7;
-  // বেছে নেওয়া সময়ের হিসাব (HishabPati-র ফিল্টারের মতো): আজ, ৭ দিন, এই মাস, এই বছর, নিজের তারিখ
-  const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
-  const periods: [string, string, string, string][] = [
-    ["today", tr("আজ"), today, today],
-    ["7", tr("৭ দিন"), addDays(today, -6), today],
-    ["month", tr("এই মাস"), monthStart(today), today],
-    ["year", tr("এই বছর"), `${today.slice(0, 4)}-01-01`, today],
-  ];
-  const custom = sp.p === "custom" && isDate(sp.from) && isDate(sp.to);
-  const chosen = custom ? null : periods.find((x) => x[0] === sp.p) ?? periods[2];
-  const pFrom = custom ? (sp.from! <= sp.to! ? sp.from! : sp.to!) : chosen![2];
-  const pTo = custom ? (sp.from! <= sp.to! ? sp.to! : sp.from!) : chosen![3];
-  const [d, ps] = await Promise.all([shopDashboard(ctx.shop.id, days), periodSummary(ctx.shop.id, pFrom, pTo)]);
+  const [d, ps] = await mainP!;
   const flowIn = d.series.reduce((a, x) => a + x.in, 0);
   const flowOut = d.series.reduce((a, x) => a + x.out, 0);
   const methods = Object.entries(d.balances).filter(([, v]) => v).sort((a, b) => (a[0] === "cash" ? -1 : b[0] === "cash" ? 1 : b[1] - a[1]));
   const moneyTotal = methods.reduce((a, [, v]) => a + v, 0);
   const labels = d.series.map((x) => (days === 7 ? DAYS[new Date(`${x.date}T00:00:00Z`).getUTCDay()] : toBn(Number(x.date.slice(8, 10)))));
-  const setup = ctx.role === "owner" ? await setupSteps(ctx.shop.id, ctx.user.id) : null;
+  const setup = await setupP;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">

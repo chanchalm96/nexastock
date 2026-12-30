@@ -77,22 +77,28 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   const id = sha(token);
+  // সেশন, ইউজার, দোকান আর সদস্যপদ এক কোয়েরিতে (প্রতিটা পাতায় ডাটাবেসে একবারই যাওয়া)
   const rows = await db
-    .select({ s: schema.sessions, u: schema.users })
+    .select({
+      s: schema.sessions,
+      u: schema.users,
+      shop: schema.shops,
+      role: schema.shopMembers.role,
+      active: schema.shopMembers.active,
+    })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .leftJoin(
+      schema.shopMembers,
+      and(eq(schema.shopMembers.shopId, schema.sessions.shopId), eq(schema.shopMembers.userId, schema.sessions.userId)),
+    )
+    .leftJoin(schema.shops, eq(schema.shops.id, schema.shopMembers.shopId))
     .where(eq(schema.sessions.id, id))
     .limit(1);
   const row = rows[0];
   if (!row || row.s.expiresAt < new Date() || !row.s.shopId) return null;
-
-  const m = await db
-    .select({ shop: schema.shops, role: schema.shopMembers.role, active: schema.shopMembers.active })
-    .from(schema.shopMembers)
-    .innerJoin(schema.shops, eq(schema.shops.id, schema.shopMembers.shopId))
-    .where(and(eq(schema.shopMembers.shopId, row.s.shopId), eq(schema.shopMembers.userId, row.u.id)))
-    .limit(1);
-  if (!m[0] || !m[0].active || m[0].shop.suspendedAt) return null;
+  if (!row.shop || !row.role || !row.active || row.shop.suspendedAt) return null;
+  const m = [{ shop: row.shop, role: row.role }];
 
   // মেয়াদ অর্ধেকের কম বাকি থাকলে আবার বাড়িয়ে দাও
   if (row.s.expiresAt.getTime() - Date.now() < (SESSION_DAYS / 2) * DAY) {

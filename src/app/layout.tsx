@@ -12,8 +12,11 @@ const bn = Hind_Siliguri({
 });
 
 export const metadata: Metadata = {
-  title: "NexaStock",
-  description: "দোকানের হিসাব আর স্টক",
+  metadataBase: new URL("https://nexastock.com"),
+  title: { default: "NexaStock", template: "%s | NexaStock" },
+  description: "বাংলাদেশের দোকানের জন্য বাংলায় POS, স্টক আর হিসাবের সফটওয়্যার।",
+  applicationName: "NexaStock",
+  openGraph: { siteName: "NexaStock", type: "website", images: [{ url: "/og.png", width: 1200, height: 630, alt: "NexaStock" }] },
   manifest: "/manifest.webmanifest",
   icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "NexaStock", statusBarStyle: "default" },

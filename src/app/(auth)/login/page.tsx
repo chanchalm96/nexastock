@@ -1,8 +1,16 @@
+import type { Metadata } from "next";
 import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/auth";
 import { LoginForm } from "./form";
+
+
+export const metadata: Metadata = {
+  title: "লগইন",
+  description: "NexaStock-এ মোবাইল নম্বর আর পাসওয়ার্ড দিয়ে লগইন করুন। একবার লগইন করলে নিজে লগআউট না করা পর্যন্ত লগইন থাকে।",
+  alternates: { canonical: "/login" },
+};
 
 export default async function LoginPage() {
   if (await getCtx()) redirect("/");

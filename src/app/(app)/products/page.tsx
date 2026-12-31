@@ -8,14 +8,17 @@ import { PageBody, PageHeader, Empty } from "@/components/page";
 import { SearchBox } from "@/components/search-box";
 import { Pager } from "@/components/pager";
 import { ProductList } from "./product-list";
+import { toListRow } from "./list-row";
 
-const SIZE = 50;
+const SIZES = [100, 200, 500];
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; low?: string; page?: string; sort?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; low?: string; page?: string; sort?: string; size?: string }> }) {
   const ctx = await requireCtx("viewProducts");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const sort = parseStockSort(sp.sort);
+  const SIZE = SIZES.includes(Number(sp.size)) ? Number(sp.size) : SIZES[0];
+  const sizeParam = SIZE !== SIZES[0] ? String(SIZE) : undefined;
   const [fields, cats, list, totals] = await Promise.all([
     getFields(ctx.shop.id),
     getCategories(ctx.shop.id),
@@ -48,13 +51,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <form className="flex gap-2">
               {sp.q && <input type="hidden" name="q" value={sp.q} />}
               {sort && <input type="hidden" name="sort" value={sort} />}
+              {sizeParam && <input type="hidden" name="size" value={sizeParam} />}
               <select name="cat" defaultValue={sp.cat ?? ""} className="input w-auto">
                 <option value="">{t("সব ক্যাটাগরি")}</option>
                 {cats.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
               </select>
               <button className="btn-secondary">{t("দেখান")}</button>
             </form>
-            <Link href={`/products?${new URLSearchParams(Object.entries({ q: sp.q, cat: sp.cat, sort, low: sp.low === "1" ? undefined : "1" }).filter(([, v]) => v) as [string, string][]).toString()}`} className={`btn-secondary whitespace-nowrap ${sp.low === "1" ? "border-amber-400 bg-amber-50" : ""}`}>
+            <Link href={`/products?${new URLSearchParams(Object.entries({ q: sp.q, cat: sp.cat, sort, size: sizeParam, low: sp.low === "1" ? undefined : "1" }).filter(([, v]) => v) as [string, string][]).toString()}`} className={`btn-secondary whitespace-nowrap ${sp.low === "1" ? "border-amber-400 bg-amber-50" : ""}`}>
               {t("কম স্টক")} {totals.low ? `(${toBn(totals.low)})` : ""}
             </Link>
             {sp.low === "1" && totals.low > 0 && (
@@ -64,19 +68,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
 
         <ProductList
-          rows={list.rows.map((p) => ({
-            id: p.id,
-            name: p.name,
-            code: p.code,
-            attributes: p.attributes,
-            category: p.category,
-            cost: showCost ? p.avgCost || p.purchasePrice : null,
-            salePrice: p.salePrice,
-            stock: p.stock,
-            unit: p.unit,
-            isService: p.isService,
-            lowStock: p.lowStock,
-          }))}
+          rows={list.rows.map((p) => toListRow(p, showCost))}
+          total={list.count}
+          offset={(page - 1) * SIZE}
+          q={sp.q ?? ""}
           serverQ={sp.q ?? ""}
           cols={cols.map((c) => ({ key: c.key, label: c.label }))}
           showCost={showCost}
@@ -84,7 +79,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           catId={sp.cat || null}
           lowOnly={sp.low === "1"}
           sort={sort ?? null}
-          params={{ cat: sp.cat, low: sp.low }}
+          params={{ cat: sp.cat, low: sp.low, size: sizeParam }}
+          liveMax={SIZE}
           catNames={Object.fromEntries(cats.map((c) => [c.id, c.name]))}
           empty={
             <Empty>
@@ -93,7 +89,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               )}
             </Empty>
           }
-          footer={<Pager page={page} total={list.count} size={SIZE} params={{ q: sp.q, cat: sp.cat, low: sp.low, sort }} />}
+          footer={<Pager page={page} total={list.count} size={SIZE} sizes={SIZES} params={{ q: sp.q, cat: sp.cat, low: sp.low, sort }} />}
         />
       </PageBody>
     </>

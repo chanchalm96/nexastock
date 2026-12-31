@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { qtyText, tk, toBn } from "@/lib/format";
 import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
@@ -22,7 +22,6 @@ export type ListRow = {
   lowStock: number | null;
 };
 
-const LIVE_MAX = 50;
 
 function isLow(p: ListRow, defaultLow: number | null) {
   const lim = p.lowStock ?? defaultLow;
@@ -41,6 +40,10 @@ export function ProductList({
   catNames,
   sort,
   params,
+  liveMax = 100,
+  total,
+  offset = 0,
+  q: urlQ = "",
   empty,
   footer,
 }: {
@@ -54,11 +57,27 @@ export function ProductList({
   catNames: Record<string, string>;
   sort: StockSort | null;
   params: Record<string, string | undefined>;
+  liveMax?: number;
+  /** সার্ভারের মোট মিল আর এই পাতার শুরু; ফোনে নিচে টানলে বাকিটা আসে */
+  total?: number;
+  offset?: number;
+  q?: string;
   empty: ReactNode;
   footer: ReactNode;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [, setTick] = useState(0);
+  // ফোনে নিচে টানলে আরও: সার্ভারের পরের সারি, আর লিখতে লিখতে সার্চে আরও দেখানো
+  const [more, setMore] = useState<ListRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [liveShow, setLiveShow] = useState(liveMax);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const listKey = `${urlQ}|${catId}|${lowOnly}|${sort}|${offset}|${rows.length}|${rows[0]?.id ?? ""}`;
+  useEffect(() => {
+    setMore([]);
+    setMoreFailed(false);
+  }, [listKey]);
 
   useEffect(() => {
     syncCatalog();
@@ -77,6 +96,7 @@ export function ProductList({
   // সার্ভার নতুন লেখার ফলাফল পাঠালে নিজের হিসাব ছেড়ে দাও
   const q = (typed ?? serverQ).trim();
   const live = typed !== null && q !== serverQ.trim() && q !== "" && catalogReady();
+  useEffect(() => setLiveShow(liveMax), [q, liveMax]);
 
   let shown = rows;
   let liveCount = 0;
@@ -97,8 +117,47 @@ export function ProductList({
     }));
     const filtered = sortByStock(lowOnly ? mapped.filter((p) => isLow(p, defaultLow)) : mapped, sort ?? undefined);
     liveCount = filtered.length;
-    shown = filtered.slice(0, LIVE_MAX);
+    shown = filtered.slice(0, liveShow);
   }
+  const phoneRows = live ? shown : [...rows, ...more];
+  const serverLeft = !live && total !== undefined && offset + rows.length + more.length < total;
+  const liveLeft = live && liveCount > shown.length;
+
+  const loadMore = async () => {
+    if (live) {
+      setLiveShow((n) => n + liveMax);
+      return;
+    }
+    if (loading || !serverLeft) return;
+    setLoading(true);
+    setMoreFailed(false);
+    try {
+      const u = new URLSearchParams(Object.entries({ q: urlQ || undefined, cat: catId ?? undefined, low: lowOnly ? "1" : undefined, sort: sort ?? undefined,
+        offset: String(offset + rows.length + more.length), limit: "100" }).filter(([, v]) => v) as [string, string][]);
+      const res = await fetch(`/api/products/list?${u}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { rows: ListRow[] };
+      setMore((m) => {
+        const seen = new Set([...rows, ...m].map((r) => r.id));
+        return [...m, ...data.rows.filter((r) => !seen.has(r.id))];
+      });
+    } catch {
+      setMoreFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const loadRef = useRef(loadMore);
+  loadRef.current = loadMore;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const ob = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting) && window.matchMedia("(max-width: 767px)").matches) loadRef.current();
+    }, { rootMargin: "400px" });
+    ob.observe(el);
+    return () => ob.disconnect();
+  });
 
   // স্টকের তীর: চাপলে কম থেকে বেশি → বেশি থেকে কম → আগের মতো (নাম অনুযায়ী)
   const next: StockSort | null = sort === null ? "stock_asc" : sort === "stock_asc" ? "stock_desc" : null;
@@ -117,7 +176,7 @@ export function ProductList({
       {live && (
         <div className="mb-2 text-xs text-slate-500">
           {t("মোট")} {toBn(liveCount)}{t("টা প্রোডাক্ট")}
-          {liveCount > LIVE_MAX && <> · {t("প্রথম {0}টা দেখানো হচ্ছে", toBn(LIVE_MAX))}</>}
+          {liveCount > shown.length && <> · <span className="hidden md:inline">{t("প্রথম {0}টা দেখানো হচ্ছে", toBn(shown.length))}</span></>}
         </div>
       )}
       {/* বড় স্ক্রিনে টেবিল */}
@@ -169,7 +228,7 @@ export function ProductList({
             <SortIcon className="h-3.5 w-3.5" /> {sort ? sortTitle : t("স্টক অনুযায়ী সাজান")}
           </Link>
         </div>
-        {shown.map((p) => {
+        {phoneRows.map((p) => {
           const low = isLow(p, defaultLow);
           return (
             <Link key={p.id} href={`/products/${p.id}`} className="card block p-3">
@@ -190,7 +249,20 @@ export function ProductList({
           );
         })}
       </div>
-      {!live && footer}
+      {/* ফোনে নিচে টানলে পরের ১০০টা নিজে আসে; পাতা ভাগ শুধু বড় পর্দায় */}
+      {(serverLeft || liveLeft) && (
+        <div ref={sentinel} className="py-4 text-center text-sm text-slate-500 md:hidden">
+          {loading ? t("আরও আনছি…") : moreFailed ? (
+            <button type="button" onClick={loadMore} className="btn-secondary">{t("আবার চেষ্টা করুন")}</button>
+          ) : (
+            <button type="button" onClick={loadMore} className="btn-secondary">{t("আরও দেখুন")}</button>
+          )}
+        </div>
+      )}
+      {!live && !serverLeft && total !== undefined && total > rows.length && (
+        <div className="py-3 text-center text-xs text-slate-400 md:hidden">{t("সব দেখানো হয়েছে")} ({toBn(total)})</div>
+      )}
+      {!live && <div className="hidden md:block">{footer}</div>}
     </>
   );
 }

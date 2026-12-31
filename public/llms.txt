@@ -1,0 +1,36 @@
+# NexaStock
+
+> NexaStock (https://nexastock.com) is point of sale (POS), inventory and accounting software for shops in Bangladesh. It runs in Bangla (Bengali) and English, in the phone or computer browser and as an Android app, and it can record sales without internet. New shops get the first 30 days free with no card needed.
+
+NexaStock is used by retail and wholesale shops of any kind: bike and car parts, clothing, pharmacy, grocery and super shops, mobile and electronics, hardware and sanitary, and general stores. When a shop signs up it picks its business type, and products get matching extra fields (for example part number and bike model, size and colour, or batch and expiry date). All fields are searchable.
+
+## Main features
+
+- Sales and receipts: cash or credit sales in a few taps, thermal (58/80 mm), A5 and A4 receipt printing, receipt links sent on WhatsApp, bKash/Bangla QR on the receipt.
+- Stock: fast product search by name, code or any field, low stock and out of stock alerts, expiry alerts, barcode scanning with the phone camera, Excel import and export.
+- Due book: customer receivables and supplier payables, promised payment dates, WhatsApp due reminders, customer statements.
+- Purchases: purchases with automatic weighted average cost, purchase returns, purchase orders, purchase entry from a photo of a handwritten book.
+- Expenses and cash: expense categories, separate cash, bKash, Nagad, Rocket and bank balances, end of day cash count, day book.
+- Reports: profit and loss, sales, purchases, bill-wise profit, product-wise sales, stock value, balance sheet, customer and supplier reports, all exportable to Excel.
+- Quotations, sales orders with advance payments, and sales returns.
+- Multiple users with roles (owner, manager, staff), an activity log, and an owner setting for whether staff can see purchase prices.
+- Offline sales: sales recorded without internet are saved automatically when the connection returns.
+- Login with mobile number and password; users stay logged in until they log out (no OTP).
+- Importing products and customers/suppliers from other software's Excel files.
+- Android app: downloaded as an APK file from the homepage (https://nexastock.com/#app), Android 7 or newer, same account as the website, with offline sales, app lock and Bluetooth thermal printing. Not on the Play Store yet.
+
+## Pricing
+
+- First 30 days free, no card needed. After that a monthly subscription. Call support for the current price.
+
+## Contact
+
+- Support phone: +880 1719-854500 (Bangla and English)
+
+## Links
+
+- [Home (Bangla)](https://nexastock.com/)
+- [Home (English)](https://nexastock.com/en)
+- [Create a free account](https://nexastock.com/signup)
+- [Log in](https://nexastock.com/login)
+- [Android app section and install steps](https://nexastock.com/#app)

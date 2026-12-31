@@ -15,6 +15,7 @@ const LABEL: Record<string, string> = trMap({
   order_cancel: "অর্ডার বাতিল",
   stock_adjust: "স্টক বদল",
   price_change: "দাম বদল",
+  product_bulk: "প্রোডাক্ট একসাথে বদল",
   cash_adjust: "নগদ যোগ/তোলা",
   cash_count: "নগদ গোনা",
   settings: "সেটিংস",
@@ -29,6 +30,7 @@ const TONE: Record<string, string> = {
   expense_void: "bg-red-50 text-red-700",
   sale_edit: "bg-amber-50 text-amber-700",
   price_change: "bg-amber-50 text-amber-700",
+  product_bulk: "bg-amber-50 text-amber-700",
   stock_adjust: "bg-amber-50 text-amber-700",
 };
 

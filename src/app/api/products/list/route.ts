@@ -17,6 +17,7 @@ async function handleGET(req: Request) {
     q: sp.get("q") || undefined,
     categoryId: sp.get("cat") || undefined,
     low: sp.get("low") === "1",
+    onlyInactive: sp.get("off") === "1",
     sort: parseStockSort(sp.get("sort")),
     limit,
     offset,

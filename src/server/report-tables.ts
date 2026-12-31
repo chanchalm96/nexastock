@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 // টেবিল আকারের রিপোর্ট: একই হিসাব পেজে দেখানো আর Excel-এ নামানো দুই কাজেই লাগে
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { methodLabel } from "@/lib/business-types";
 import { cashKindLabel, itemSales } from "./reports";
@@ -257,7 +257,8 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
         db
           .select({ v: sql<number>`coalesce(sum(greatest(${P.stock}, 0) * ${P.avgCost}), 0)::float8` })
           .from(P)
-          .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false))),
+          // বন্ধ করা মালের স্টকও দোকানের সম্পদ, তাই স্টক থাকলে ধরা হয়
+          .where(and(eq(P.shopId, shopId), or(eq(P.active, true), sql`${P.stock} <> 0`), eq(P.isService, false))),
         db
           .select({
             rec: sql<number>`coalesce(sum(${PA.balance}) filter (where ${PA.balance} > 0), 0)::float8`,
@@ -447,13 +448,13 @@ async function reportTableRaw(shopId: string, kind: TableReport, from: string, t
     case "stock": {
       const P = schema.products;
       const data = await db
-        .select({ id: P.id, name: P.name, code: P.code, unit: P.unit, stock: P.stock, avgCost: P.avgCost, salePrice: P.salePrice })
+        .select({ id: P.id, name: P.name, code: P.code, unit: P.unit, stock: P.stock, avgCost: P.avgCost, salePrice: P.salePrice, active: P.active })
         .from(P)
-        .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false)))
+        .where(and(eq(P.shopId, shopId), or(eq(P.active, true), sql`${P.stock} <> 0`), eq(P.isService, false)))
         .orderBy(desc(sql`greatest(${P.stock}, 0) * ${P.avgCost}`), P.name)
         .limit(5000);
       const rows = data.map((p) => ({
-        cells: [p.code ? `${p.name} · ${p.code}` : p.name, p.stock, p.avgCost, Math.round(Math.max(0, p.stock) * p.avgCost), Math.round(Math.max(0, p.stock) * p.salePrice)],
+        cells: [`${p.code ? `${p.name} · ${p.code}` : p.name}${p.active ? "" : ` (${t("বন্ধ")})`}`, p.stock, p.avgCost, Math.round(Math.max(0, p.stock) * p.avgCost), Math.round(Math.max(0, p.stock) * p.salePrice)],
         href: `/products/${p.id}`,
       }));
       return {

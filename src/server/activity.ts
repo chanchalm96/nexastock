@@ -14,6 +14,7 @@ export type ActivityAction =
   | "order_cancel"
   | "stock_adjust"
   | "price_change"
+  | "product_bulk"
   | "cash_adjust"
   | "cash_count"
   | "settings"

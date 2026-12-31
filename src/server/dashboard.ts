@@ -1,6 +1,6 @@
 // দোকানের ড্যাশবোর্ডের সব সংখ্যা এক জায়গায়। সব কোয়েরিতে shop_id।
 import { isLowSql, lowLimitSql } from "@/server/products";
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, todayDhaka } from "@/lib/format";
 import { balances } from "./cash";
@@ -71,11 +71,12 @@ export async function shopDashboard(shopId: string, days: 7 | 30 = 7) {
       .select({
         value: sql<number>`coalesce(sum(greatest(${P.stock}, 0) * ${P.avgCost}), 0)::float8`,
         saleValue: sql<number>`coalesce(sum(greatest(${P.stock}, 0) * ${P.salePrice}), 0)::float8`,
-        products: sql<number>`count(*)::int`,
-        outOfStock: sql<number>`count(*) filter (where ${P.stock} <= 0)::int`,
+        outOfStock: sql<number>`count(*) filter (where ${P.active} and ${P.stock} <= 0)::int`,
+        products: sql<number>`count(*) filter (where ${P.active})::int`,
       })
       .from(P)
-      .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false))),
+      // বন্ধ করা মালের স্টকও স্টকের দামে ধরা হয়
+      .where(and(eq(P.shopId, shopId), or(eq(P.active, true), sql`${P.stock} <> 0`), eq(P.isService, false))),
     db
       .select({ id: P.id, name: P.name, stock: P.stock, unit: P.unit, lowStock: lowLimitSql.mapWith(Number) })
       .from(P)

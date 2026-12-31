@@ -5,6 +5,7 @@ import { setProductImage } from "@/server/product-images";
 import { revalidatePath } from "next/cache";
 import { actionCtx, run } from "@/lib/auth";
 import * as svc from "@/server/products";
+import * as bulk from "@/server/products-bulk";
 import type { ImportRow, ProductInput } from "@/server/products";
 
 const actor = (c: Awaited<ReturnType<typeof actionCtx>>) => ({ shopId: c.shop.id, userId: c.user.id });
@@ -104,5 +105,62 @@ export async function quickProductSetup() {
       fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })),
       categories: categories.map((x) => ({ id: x.id, name: x.name })),
     };
+  });
+}
+
+// ---------- একসাথে বাছা মালের কাজ (শুধু মালিক) ----------
+const bulkDone = () => {
+  revalidatePath("/products");
+};
+
+export async function bulkCategoryAction(ids: string[], categoryId: string | null) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    const r = await bulk.bulkSetCategory(actor(c), ids, categoryId);
+    bulkDone();
+    return r;
+  });
+}
+
+export async function bulkFieldAction(ids: string[], key: string, value: string) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    const r = await bulk.bulkSetField(actor(c), ids, key, value);
+    bulkDone();
+    return r;
+  });
+}
+
+export async function bulkPricePreviewAction(ids: string[], change: bulk.PriceChange) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords", { write: false });
+    return bulk.previewBulkPrice(c.shop.id, ids, change);
+  });
+}
+
+export async function bulkPriceAction(ids: string[], change: bulk.PriceChange) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    const r = await bulk.bulkPrice(actor(c), ids, change);
+    bulkDone();
+    return r;
+  });
+}
+
+export async function bulkActiveAction(ids: string[], active: boolean) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    const r = await bulk.bulkActive(actor(c), ids, active);
+    bulkDone();
+    return r;
+  });
+}
+
+export async function bulkDeleteAction(ids: string[]) {
+  return run(async () => {
+    const c = await actionCtx("deleteRecords");
+    const r = await bulk.bulkDelete(actor(c), ids);
+    bulkDone();
+    return r;
   });
 }

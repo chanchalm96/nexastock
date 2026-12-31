@@ -243,6 +243,8 @@ export type ProductListOpts = {
   limit?: number;
   offset?: number;
   includeInactive?: boolean;
+  /** শুধু বন্ধ করা মাল (মুছতে গিয়ে বা হাতে বন্ধ করা) */
+  onlyInactive?: boolean;
   /** স্টক অনুযায়ী সাজানো: কম থেকে বেশি বা বেশি থেকে কম (সার্ভিস সবসময় শেষে) */
   sort?: StockSort;
 };
@@ -251,7 +253,8 @@ export { parseStockSort, sortByStock, type StockSort } from "@/lib/stock-sort";
 
 export async function listProducts(shopId: string, o: ProductListOpts = {}) {
   const conds = [eq(P.shopId, shopId)];
-  if (!o.includeInactive) conds.push(eq(P.active, true));
+  if (o.onlyInactive) conds.push(eq(P.active, false));
+  else if (!o.includeInactive) conds.push(eq(P.active, true));
   if (o.categoryId) conds.push(eq(P.categoryId, o.categoryId));
   if (o.low) conds.push(isLowSql);
   // সার্চ থাকলে বিক্রির পাতার মতো বড় সার্চ: প্রতিটা শব্দ আলাদা, কাছাকাছি বানান, বাংলা/উচ্চারণে লেখাও
@@ -306,13 +309,15 @@ export async function stockHistory(shopId: string, productId: string, limit = 50
 export async function stockTotals(shopId: string) {
   const [r] = await db
     .select({
-      items: sql<number>`count(*)::int`,
+      items: sql<number>`count(*) filter (where ${P.active})::int`,
       qty: sql<number>`coalesce(sum(${P.stock}) filter (where ${P.stock} > 0), 0)::float8`,
       value: sql<number>`coalesce(sum(round(${P.stock} * ${P.avgCost})) filter (where ${P.stock} > 0), 0)::float8`,
       low: sql<number>`count(*) filter (where ${P.active} and ${isLowSql})::int`,
+      off: sql<number>`count(*) filter (where not ${P.active})::int`,
     })
     .from(P)
-    .where(and(eq(P.shopId, shopId), eq(P.active, true), eq(P.isService, false)));
+    // বন্ধ করা মালের স্টকও স্টকের দামে ধরা হয়
+    .where(and(eq(P.shopId, shopId), eq(P.isService, false)));
   return r;
 }
 

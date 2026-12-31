@@ -8,7 +8,7 @@ import { BASE_COLUMNS } from "@/lib/product-columns";
 
 // /products/export        -> সব প্রোডাক্টের Excel
 // /products/export?sample=1 -> ইমপোর্টের নমুনা ফাইল
-async function handleGET(req: Request) {
+async function handleGET(req: Request, onlyIds?: Set<string>) {
   const ctx = await requireCtx("viewProducts");
   const url = new URL(req.url);
   const sample = url.searchParams.get("sample") === "1";
@@ -33,8 +33,9 @@ async function handleGET(req: Request) {
   } else {
     let offset = 0;
     for (;;) {
-      const { rows: page } = await listProducts(ctx.shop.id, { limit: 1000, offset, low });
+      const { rows: page } = await listProducts(ctx.shop.id, { limit: 1000, offset, low: onlyIds ? false : low, includeInactive: !!onlyIds });
       for (const p of page) {
+        if (onlyIds && !onlyIds.has(p.id)) continue;
         const v: Record<string, string | number> = {
           name: p.name,
           code: p.code ?? "",
@@ -54,7 +55,7 @@ async function handleGET(req: Request) {
     }
   }
   const buf = await writeExcelFile([header, ...rows]).toBuffer();
-  const name = sample ? "nexastock-product-sample.xlsx" : "nexastock-products.xlsx";
+  const name = sample ? "nexastock-product-sample.xlsx" : onlyIds ? "nexastock-products-selected.xlsx" : "nexastock-products.xlsx";
   return new Response(new Uint8Array(buf), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -64,3 +65,15 @@ async function handleGET(req: Request) {
 }
 
 export const GET = (req: Request) => withLang(() => handleGET(req));
+
+// বাছা মাল: ফর্মে ids (কমা দিয়ে), অনেক মাল হলেও ঠিকানা লম্বা হয় না
+async function handlePOST(req: Request) {
+  const form = await req.formData();
+  const ids = String(form.get("ids") ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  return handleGET(req, new Set(ids.slice(0, 5000)));
+}
+
+export const POST = (req: Request) => withLang(() => handlePOST(req));

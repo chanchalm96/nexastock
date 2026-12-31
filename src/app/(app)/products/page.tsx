@@ -2,7 +2,7 @@ import { t } from "@/lib/i18n";
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { can, canSeeCost } from "@/lib/permissions";
-import { getCategories, getFields, listProducts, stockTotals } from "@/server/products";
+import { getCategories, getFields, listProducts, parseStockSort, stockTotals } from "@/server/products";
 import { tk, toBn } from "@/lib/format";
 import { PageBody, PageHeader, Empty } from "@/components/page";
 import { SearchBox } from "@/components/search-box";
@@ -11,14 +11,15 @@ import { ProductList } from "./product-list";
 
 const SIZE = 50;
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; low?: string; page?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; low?: string; page?: string; sort?: string }> }) {
   const ctx = await requireCtx("viewProducts");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
+  const sort = parseStockSort(sp.sort);
   const [fields, cats, list, totals] = await Promise.all([
     getFields(ctx.shop.id),
     getCategories(ctx.shop.id),
-    listProducts(ctx.shop.id, { q: sp.q, categoryId: sp.cat, low: sp.low === "1", limit: SIZE, offset: (page - 1) * SIZE }),
+    listProducts(ctx.shop.id, { q: sp.q, categoryId: sp.cat, low: sp.low === "1", sort, limit: SIZE, offset: (page - 1) * SIZE }),
     stockTotals(ctx.shop.id),
   ]);
   const cols = fields.filter((f) => f.showInList).slice(0, 3);
@@ -46,13 +47,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <div className="flex gap-2">
             <form className="flex gap-2">
               {sp.q && <input type="hidden" name="q" value={sp.q} />}
+              {sort && <input type="hidden" name="sort" value={sort} />}
               <select name="cat" defaultValue={sp.cat ?? ""} className="input w-auto">
                 <option value="">{t("সব ক্যাটাগরি")}</option>
                 {cats.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
               </select>
               <button className="btn-secondary">{t("দেখান")}</button>
             </form>
-            <Link href={sp.low === "1" ? "/products" : "/products?low=1"} className={`btn-secondary whitespace-nowrap ${sp.low === "1" ? "border-amber-400 bg-amber-50" : ""}`}>
+            <Link href={`/products?${new URLSearchParams(Object.entries({ q: sp.q, cat: sp.cat, sort, low: sp.low === "1" ? undefined : "1" }).filter(([, v]) => v) as [string, string][]).toString()}`} className={`btn-secondary whitespace-nowrap ${sp.low === "1" ? "border-amber-400 bg-amber-50" : ""}`}>
               {t("কম স্টক")} {totals.low ? `(${toBn(totals.low)})` : ""}
             </Link>
             {sp.low === "1" && totals.low > 0 && (
@@ -81,6 +83,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           defaultLow={ctx.shop.settings.defaultLowStock ?? null}
           catId={sp.cat || null}
           lowOnly={sp.low === "1"}
+          sort={sort ?? null}
+          params={{ cat: sp.cat, low: sp.low }}
           catNames={Object.fromEntries(cats.map((c) => [c.id, c.name]))}
           empty={
             <Empty>
@@ -89,7 +93,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               )}
             </Empty>
           }
-          footer={<Pager page={page} total={list.count} size={SIZE} params={{ q: sp.q, cat: sp.cat, low: sp.low }} />}
+          footer={<Pager page={page} total={list.count} size={SIZE} params={{ q: sp.q, cat: sp.cat, low: sp.low, sort }} />}
         />
       </PageBody>
     </>

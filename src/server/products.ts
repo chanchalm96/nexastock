@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { sortByStock, type StockSort } from "@/lib/stock-sort";
 import { and, asc, desc, eq, inArray, sql, lte, isNotNull } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { productSearchText } from "@/lib/search";
@@ -242,7 +243,11 @@ export type ProductListOpts = {
   limit?: number;
   offset?: number;
   includeInactive?: boolean;
+  /** স্টক অনুযায়ী সাজানো: কম থেকে বেশি বা বেশি থেকে কম (সার্ভিস সবসময় শেষে) */
+  sort?: StockSort;
 };
+
+export { parseStockSort, sortByStock, type StockSort } from "@/lib/stock-sort";
 
 export async function listProducts(shopId: string, o: ProductListOpts = {}) {
   const conds = [eq(P.shopId, shopId)];
@@ -257,7 +262,7 @@ export async function listProducts(shopId: string, o: ProductListOpts = {}) {
       .leftJoin(schema.categories, eq(schema.categories.id, P.categoryId))
       .where(and(...conds));
     const items = all.map((r) => ({ ...r.p, category: r.category, s: r.p.searchText }));
-    const found = broadSearch(items, o.q, 5000);
+    const found = sortByStock(broadSearch(items, o.q, 5000), o.sort);
     const off = o.offset ?? 0;
     return {
       rows: found.slice(off, off + (o.limit ?? 50)).map(({ s: _s, ...r }) => r),
@@ -273,8 +278,11 @@ export async function listProducts(shopId: string, o: ProductListOpts = {}) {
     .from(P)
     .leftJoin(schema.categories, eq(schema.categories.id, P.categoryId))
     .where(where)
-    // নামের শুরুতে মিললে আগে দেখাও
-    .orderBy(asc(P.name))
+    .orderBy(
+      ...(o.sort
+        ? [asc(P.isService), o.sort === "stock_asc" ? asc(P.stock) : desc(P.stock), asc(P.name)]
+        : [asc(P.name)]),
+    )
     .limit(o.limit ?? 50)
     .offset(o.offset ?? 0);
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(P).where(where);

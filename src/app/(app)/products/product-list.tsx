@@ -5,6 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { qtyText, tk, toBn } from "@/lib/format";
 import { catalogReady, onCatalogChange, searchCatalog, syncCatalog } from "@/lib/product-cache";
+import { sortByStock, type StockSort } from "@/lib/stock-sort";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 export type ListRow = {
   id: string;
@@ -37,6 +39,8 @@ export function ProductList({
   catId,
   lowOnly,
   catNames,
+  sort,
+  params,
   empty,
   footer,
 }: {
@@ -48,6 +52,8 @@ export function ProductList({
   catId: string | null;
   lowOnly: boolean;
   catNames: Record<string, string>;
+  sort: StockSort | null;
+  params: Record<string, string | undefined>;
   empty: ReactNode;
   footer: ReactNode;
 }) {
@@ -89,10 +95,20 @@ export function ProductList({
       isService: p.isService,
       lowStock: p.lowStock ?? null,
     }));
-    const filtered = lowOnly ? mapped.filter((p) => isLow(p, defaultLow)) : mapped;
+    const filtered = sortByStock(lowOnly ? mapped.filter((p) => isLow(p, defaultLow)) : mapped, sort ?? undefined);
     liveCount = filtered.length;
     shown = filtered.slice(0, LIVE_MAX);
   }
+
+  // স্টকের তীর: চাপলে কম থেকে বেশি → বেশি থেকে কম → আগের মতো (নাম অনুযায়ী)
+  const next: StockSort | null = sort === null ? "stock_asc" : sort === "stock_asc" ? "stock_desc" : null;
+  const sortHref = (() => {
+    const u = new URLSearchParams(Object.entries({ ...params, q: q || undefined, sort: next ?? undefined }).filter(([, v]) => v) as [string, string][]);
+    const qs = u.toString();
+    return qs ? `/products?${qs}` : "/products";
+  })();
+  const SortIcon = sort === "stock_asc" ? ArrowUp : sort === "stock_desc" ? ArrowDown : ArrowUpDown;
+  const sortTitle = sort === "stock_asc" ? t("কম স্টক আগে") : sort === "stock_desc" ? t("বেশি স্টক আগে") : t("স্টক অনুযায়ী সাজান");
 
   if (shown.length === 0) return <>{live ? <div className="card p-8 text-center text-slate-500">{t("কিছু পাওয়া যায়নি")}</div> : empty}</>;
 
@@ -114,7 +130,12 @@ export function ProductList({
               <th>{t("ক্যাটাগরি")}</th>
               {showCost && <th className="text-right">{t("কেনা দাম")}</th>}
               <th className="text-right">{t("বিক্রি দাম")}</th>
-              <th className="text-right">{t("স্টক")}</th>
+              <th className="text-right">
+                <Link href={sortHref} scroll={false} title={sortTitle} aria-label={sortTitle}
+                  className={`inline-flex items-center gap-1 rounded px-1 hover:text-brand-700 ${sort ? "text-brand-700" : ""}`}>
+                  {t("স্টক")} <SortIcon className="h-3.5 w-3.5" />
+                </Link>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -143,6 +164,11 @@ export function ProductList({
       </div>
       {/* মোবাইলে কার্ড */}
       <div className="space-y-2 md:hidden">
+        <div className="flex justify-end">
+          <Link href={sortHref} scroll={false} className={`btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs ${sort ? "border-brand-500 text-brand-700" : ""}`}>
+            <SortIcon className="h-3.5 w-3.5" /> {sort ? sortTitle : t("স্টক অনুযায়ী সাজান")}
+          </Link>
+        </div>
         {shown.map((p) => {
           const low = isLow(p, defaultLow);
           return (

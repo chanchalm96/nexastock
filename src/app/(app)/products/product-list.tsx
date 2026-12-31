@@ -22,7 +22,6 @@ export type ListRow = {
   lowStock: number | null;
 };
 
-const LIVE_MAX = 50;
 
 function isLow(p: ListRow, defaultLow: number | null) {
   const lim = p.lowStock ?? defaultLow;
@@ -41,6 +40,7 @@ export function ProductList({
   catNames,
   sort,
   params,
+  liveMax = 100,
   empty,
   footer,
 }: {
@@ -54,6 +54,7 @@ export function ProductList({
   catNames: Record<string, string>;
   sort: StockSort | null;
   params: Record<string, string | undefined>;
+  liveMax?: number;
   empty: ReactNode;
   footer: ReactNode;
 }) {
@@ -97,7 +98,7 @@ export function ProductList({
     }));
     const filtered = sortByStock(lowOnly ? mapped.filter((p) => isLow(p, defaultLow)) : mapped, sort ?? undefined);
     liveCount = filtered.length;
-    shown = filtered.slice(0, LIVE_MAX);
+    shown = filtered.slice(0, liveMax);
   }
 
   // স্টকের তীর: চাপলে কম থেকে বেশি → বেশি থেকে কম → আগের মতো (নাম অনুযায়ী)
@@ -117,7 +118,7 @@ export function ProductList({
       {live && (
         <div className="mb-2 text-xs text-slate-500">
           {t("মোট")} {toBn(liveCount)}{t("টা প্রোডাক্ট")}
-          {liveCount > LIVE_MAX && <> · {t("প্রথম {0}টা দেখানো হচ্ছে", toBn(LIVE_MAX))}</>}
+          {liveCount > liveMax && <> · {t("প্রথম {0}টা দেখানো হচ্ছে", toBn(liveMax))}</>}
         </div>
       )}
       {/* বড় স্ক্রিনে টেবিল */}

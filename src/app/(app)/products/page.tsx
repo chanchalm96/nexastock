@@ -8,6 +8,7 @@ import { PageBody, PageHeader, Empty } from "@/components/page";
 import { SearchBox } from "@/components/search-box";
 import { Pager } from "@/components/pager";
 import { ProductList } from "./product-list";
+import { toListRow } from "./list-row";
 
 const SIZES = [100, 200, 500];
 
@@ -67,19 +68,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
 
         <ProductList
-          rows={list.rows.map((p) => ({
-            id: p.id,
-            name: p.name,
-            code: p.code,
-            attributes: p.attributes,
-            category: p.category,
-            cost: showCost ? p.avgCost || p.purchasePrice : null,
-            salePrice: p.salePrice,
-            stock: p.stock,
-            unit: p.unit,
-            isService: p.isService,
-            lowStock: p.lowStock,
-          }))}
+          rows={list.rows.map((p) => toListRow(p, showCost))}
+          total={list.count}
+          offset={(page - 1) * SIZE}
+          q={sp.q ?? ""}
           serverQ={sp.q ?? ""}
           cols={cols.map((c) => ({ key: c.key, label: c.label }))}
           showCost={showCost}

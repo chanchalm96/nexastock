@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
 import androidx.work.Configuration
@@ -127,6 +129,15 @@ class SmokeTest {
         }
         open("products", "প্রোডাক্ট (")
         waitText("কেনা দাম ৳") // মালিক প্রোডাক্টের তালিকায় গড় কেনা দাম দেখে
+        // স্টকের তীর: কম স্টক আগে → বেশি স্টক আগে → আগের মতো
+        rule.onNodeWithTag("stockSort").performClick(); waitText("কম স্টক আগে")
+        val lowest = runBlocking { repo.products.first() }.filter { it.e.active && !it.e.isService }.minBy { it.stock }
+        try { waitText(lowest.name, 10000) } catch (e: Throwable) {
+            val seen = rule.onRoot().printToString().lines().filter { "Text" in it }.take(25).joinToString("\n")
+            throw AssertionError("কম স্টকের মাল উপরে আসেনি: ${lowest.name} ${lowest.stock}; $seen", e)
+        }
+        rule.onNodeWithTag("stockSort").performClick(); waitText("বেশি স্টক আগে")
+        rule.onNodeWithTag("stockSort").performClick(); waitText("স্টক অনুযায়ী সাজান")
         val pid = runBlocking { repo.products.first().first { it.e.code == "CP-R15" }.e.id }
         open("product/$pid", "স্টকের ইতিহাস")
         open("product-form/new", "নতুন প্রোডাক্ট")

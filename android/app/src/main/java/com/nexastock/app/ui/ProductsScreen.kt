@@ -2,6 +2,20 @@
 
 package com.nexastock.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.ui.platform.testTag
+
+import androidx.compose.material.icons.filled.SwapVert
+
+import androidx.compose.material.icons.filled.ArrowDownward
+
+import androidx.compose.material.icons.filled.ArrowUpward
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -80,7 +94,17 @@ fun ProductsScreen(repo: Repo, nav: NavHostController) {
     val hideMoney = remember { repo.loadText("hideMoney") == "1" }
     val base = remember(all, filter) { when (filter) { "low" -> all.filter { it.isLow && it.e.active }; "off" -> all.filter { !it.e.active }; else -> all.filter { it.e.active } } }
     // লিখতে লিখতেই ফল: পুরো তালিকা ফোনে আছে, নেট লাগে না
-    val shown = remember(q, base) { if (q.isBlank()) base.take(300) else Search.search(base, q, 300) }
+    // স্টকের তীর: "" নাম অনুযায়ী, "asc" কম স্টক আগে, "desc" বেশি স্টক আগে; সার্ভিস সবসময় শেষে (সাইটের মতো)
+    var sort by rememberSaveable { mutableStateOf("") }
+    val shown = remember(q, base, sort) {
+        val m = if (q.isBlank()) base else Search.search(base, q, if (sort.isEmpty()) 300 else Int.MAX_VALUE)
+        val s = when (sort) {
+            "asc" -> m.sortedWith(compareBy<Product> { it.e.isService }.thenBy { it.stock })
+            "desc" -> m.sortedWith(compareBy<Product> { it.e.isService }.thenByDescending { it.stock })
+            else -> m
+        }
+        s.take(300)
+    }
     val openDrawer = LocalOpenDrawer.current
     Scaffold(
         topBar = {
@@ -103,9 +127,18 @@ fun ProductsScreen(repo: Repo, nav: NavHostController) {
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("all" to "সব চালু", "low" to "কম স্টক", "off" to "বন্ধ").forEach { (k, l) -> FilterChip(filter == k, { filter = k }, { Text(l) }) }
             }
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(sort.isNotEmpty(), { sort = when (sort) { "" -> "asc"; "asc" -> "desc"; else -> "" } },
+                    { Text(when (sort) { "asc" -> "কম স্টক আগে"; "desc" -> "বেশি স্টক আগে"; else -> "স্টক অনুযায়ী সাজান" }) },
+                    leadingIcon = { Icon(when (sort) { "asc" -> Icons.Filled.ArrowUpward; "desc" -> Icons.Filled.ArrowDownward; else -> Icons.Filled.SwapVert }, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("stockSort"))
+            }
             if (all.isEmpty()) Empty("প্রোডাক্টের তালিকা এখনো আসেনি। নেট চালু করে সিঙ্ক করুন।")
             else if (shown.isEmpty()) Empty("কিছু পাওয়া যায়নি")
-            LazyColumn(Modifier.fillMaxSize()) {
+            // সাজানো, সার্চ বা ফিল্টার বদলালে তালিকা মাথা থেকে দেখায় (না হলে আগের প্রথম মালের জায়গায় থেকে যায়)
+            val listState = rememberLazyListState()
+            LaunchedEffect(sort, q, filter) { listState.scrollToItem(0) }
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 items(shown, key = { it.e.id }) { p ->
                     ProductRow(p, showCost = me?.seeCost == true && !hideMoney) { nav.go("product/${p.e.id}") }
                     HorizontalDivider()

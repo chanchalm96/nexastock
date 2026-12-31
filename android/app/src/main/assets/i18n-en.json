@@ -1918,5 +1918,8 @@
 "সাপ্লায়ারের কাছে পাওনা": "Receivable from supplier",
 "দেনা থাকল": "Left payable",
 "কেনা এডিট": "Edit purchase",
-"মোট পরিমাণ": "Total quantity"
+"মোট পরিমাণ": "Total quantity",
+"কম স্টক আগে": "Low stock first",
+"বেশি স্টক আগে": "High stock first",
+"স্টক অনুযায়ী সাজান": "Sort by stock"
 }
